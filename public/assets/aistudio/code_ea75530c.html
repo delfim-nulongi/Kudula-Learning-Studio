@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+
+<html class="light" lang="pt"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "tertiary-container": "#07006c",
+          "primary-fixed-dim": "#bec6e0",
+          "on-tertiary": "#ffffff",
+          "on-tertiary-container": "#7073ff",
+          "inverse-primary": "#bec6e0",
+          "surface-container-high": "#dce9ff",
+          "outline": "#76777d",
+          "tertiary-fixed-dim": "#c0c1ff",
+          "on-surface-variant": "#45464d",
+          "outline-variant": "#c6c6cd",
+          "on-secondary-fixed": "#001e2f",
+          "surface-container-highest": "#d3e4fe",
+          "on-tertiary-fixed-variant": "#2f2ebe",
+          "on-primary": "#ffffff",
+          "inverse-surface": "#213145",
+          "on-primary-fixed-variant": "#3f465c",
+          "error": "#ba1a1a",
+          "on-tertiary-fixed": "#07006c",
+          "surface-bright": "#f8f9ff",
+          "background": "#f8f9ff",
+          "on-secondary": "#ffffff",
+          "primary": "#000000",
+          "surface-container": "#e5eeff",
+          "secondary-fixed-dim": "#89ceff",
+          "surface-container-low": "#eff4ff",
+          "primary-container": "#131b2e",
+          "on-primary-fixed": "#131b2e",
+          "secondary": "#006591",
+          "on-surface": "#0b1c30",
+          "on-error": "#ffffff",
+          "secondary-container": "#39b8fd",
+          "on-error-container": "#93000a",
+          "surface-dim": "#cbdbf5",
+          "on-secondary-container": "#004666",
+          "inverse-on-surface": "#eaf1ff",
+          "surface-container-lowest": "#ffffff",
+          "surface-tint": "#565e74",
+          "primary-fixed": "#dae2fd",
+          "tertiary": "#000000",
+          "on-primary-container": "#7c839b",
+          "surface": "#f8f9ff",
+          "secondary-fixed": "#c9e6ff",
+          "on-secondary-fixed-variant": "#004c6e",
+          "on-background": "#0b1c30",
+          "tertiary-fixed": "#e1e0ff",
+          "error-container": "#ffdad6",
+          "surface-variant": "#d3e4fe"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.125rem",
+          "lg": "0.25rem",
+          "xl": "0.5rem",
+          "full": "0.75rem"
+        },
+        "spacing": {
+          "gutter": "1rem",
+          "space-xl": "1.5rem",
+          "space-lg": "1rem",
+          "space-xs": "0.25rem",
+          "space-sm": "0.5rem",
+          "margin": "1rem",
+          "space-md": "0.75rem"
+        },
+        "fontFamily": {
+          "label-sm": [
+            "JetBrains Mono"
+          ],
+          "body-md": [
+            "Inter"
+          ],
+          "label-md": [
+            "JetBrains Mono"
+          ],
+          "headline-lg": [
+            "Inter"
+          ],
+          "display-lg": [
+            "Inter"
+          ],
+          "body-sm": [
+            "Inter"
+          ],
+          "headline-sm": [
+            "Inter"
+          ],
+          "body-lg": [
+            "Inter"
+          ],
+          "headline-lg-mobile": [
+            "Inter"
+          ],
+          "headline-md": [
+            "Inter"
+          ],
+          "label-lg": [
+            "JetBrains Mono"
+          ]
+        },
+        "fontSize": {
+          "label-sm": [
+            "0.6875rem",
+            {
+              "lineHeight": "0.875rem",
+              "letterSpacing": "0.02em",
+              "fontWeight": "500"
+            }
+          ],
+          "body-md": [
+            "0.875rem",
+            {
+              "lineHeight": "1.375rem",
+              "fontWeight": "400"
+            }
+          ],
+          "label-md": [
+            "0.75rem",
+            {
+              "lineHeight": "1rem",
+              "letterSpacing": "0em",
+              "fontWeight": "500"
+            }
+          ],
+          "headline-lg": [
+            "1.75rem",
+            {
+              "lineHeight": "2.25rem",
+              "letterSpacing": "-0.02em",
+              "fontWeight": "600"
+            }
+          ],
+          "display-lg": [
+            "2.25rem",
+            {
+              "lineHeight": "2.75rem",
+              "letterSpacing": "-0.025em",
+              "fontWeight": "700"
+            }
+          ],
+          "body-sm": [
+            "0.75rem",
+            {
+              "lineHeight": "1.125rem",
+              "fontWeight": "400"
+            }
+          ],
+          "headline-sm": [
+            "1rem",
+            {
+              "lineHeight": "1.5rem",
+              "letterSpacing": "-0.01em",
+              "fontWeight": "600"
+            }
+          ],
+          "body-lg": [
+            "1rem",
+            {
+              "lineHeight": "1.625rem",
+              "fontWeight": "400"
+            }
+          ],
+          "headline-lg-mobile": [
+            "1.5rem",
+            {
+              "lineHeight": "2rem",
+              "letterSpacing": "-0.015em",
+              "fontWeight": "600"
+            }
+          ],
+          "headline-md": [
+            "1.25rem",
+            {
+              "lineHeight": "1.75rem",
+              "letterSpacing": "-0.015em",
+              "fontWeight": "600"
+            }
+          ],
+          "label-lg": [
+            "0.875rem",
+            {
+              "lineHeight": "1.25rem",
+              "letterSpacing": "-0.01em",
+              "fontWeight": "500"
+            }
+          ]
+        }
+      }
+    }
+  };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-14 bg-surface-container-lowest shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex flex-col items-center py-space-sm justify-between"><div class="flex flex-col items-center gap-space-md"><div class="w-9 h-9 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-sm"><span class="font-label-lg text-label-lg font-bold text-secondary-container tracking-tighter">KD</span></div><nav class="flex flex-col items-center gap-space-xs" data-active-classes="bg-surface-container-high text-secondary font-bold rounded-lg shadow-sm"><a class="w-10 h-10 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="inicio" href="#" title="Início"><span class="material-symbols-outlined text-[20px]">grid_view</span></a><a class="w-10 h-10 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="biblioteca" href="#" title="Biblioteca"><span class="material-symbols-outlined text-[20px]">local_library</span></a><a class="w-10 h-10 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="revisao" href="#" title="Revisão"><span class="material-symbols-outlined text-[20px]">fact_check</span></a><a aria-current="page" class="w-10 h-10 flex items-center justify-center transition-colors bg-surface-container-high text-secondary font-bold rounded-lg shadow-sm" data-path="carreira" href="#" title="Carreira"><span class="material-symbols-outlined text-[20px]">trending_up</span></a><a class="w-10 h-10 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="comunidade" href="#" title="Comunidade"><span class="material-symbols-outlined text-[20px]">groups</span></a></nav></div><div class="flex flex-col items-center gap-space-xs"><a class="w-10 h-10 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="configuracoes" href="#" title="Configurações"><span class="material-symbols-outlined text-[20px]">settings</span></a><div class="w-8 h-8 rounded-full bg-secondary-container/30 flex items-center justify-center" title="Kudu Terminal Ready"><span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span></div></div></aside><div class="pl-14"><header class="fixed top-0 left-14 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-xl"><div class="flex items-center gap-space-sm"><span class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">Kudula</span><span class="font-label-sm text-label-sm px-space-xs py-0.5 bg-surface-container text-secondary rounded uppercase tracking-wider font-semibold">Enterprise RAG</span></div><nav class="hidden lg:flex items-center gap-space-lg" data-active-classes="text-secondary font-semibold"><a class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="inicio" href="#">Início</a><a class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="biblioteca" href="#">Biblioteca</a><a class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="revisao" href="#">Revisão</a><a aria-current="page" class="transition-colors text-secondary font-semibold" data-path="carreira" href="#">Carreira</a><a class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-colors" data-path="comunidade" href="#">Comunidade</a></nav></div><div class="flex items-center gap-space-md"><div class="hidden sm:flex items-center gap-space-xs px-space-sm py-1 bg-surface-container-low rounded-lg text-on-surface-variant"><span class="font-label-sm text-label-sm font-semibold text-secondary">ISPTEC</span><span class="text-outline-variant font-label-sm">•</span><span class="font-label-sm text-label-sm text-on-surface-variant truncate max-w-[190px]">BFA Mesa de Mercados</span></div><button class="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">search</span></button><button class="w-8 h-8 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors relative" type="button"><span class="material-symbols-outlined text-[18px]">notifications</span><span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-secondary rounded-full"></span></button><div class="flex items-center gap-space-sm pl-space-xs"><div class="text-right hidden md:block"><div class="font-body-sm text-body-sm text-on-surface font-semibold leading-tight">Cláudia Silva</div><div class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Analista Sénior</div></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="w-full pt-16 pb-12 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Command & Breadcrumb Strip -->
+<div class="w-full bg-surface-container-lowest px-space-lg py-space-sm shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm flex-wrap">
+<div class="flex items-center gap-1.5 font-label-md text-label-md text-on-surface-variant">
+<span class="hover:text-on-surface cursor-pointer">Carreira</span>
+<span class="text-outline-variant font-label-sm">/</span>
+<span class="hover:text-on-surface cursor-pointer">BFA Talatona</span>
+<span class="text-outline-variant font-label-sm">/</span>
+<span class="text-secondary font-semibold">Mesa de Mercados &amp; ALM</span>
+<span class="text-outline-variant font-label-sm">/</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high font-label-sm text-label-sm text-secondary font-medium">Onboarding Dia 1</span>
+</div>
+<span class="hidden xl:inline text-outline-variant">|</span>
+<div class="inline-flex items-center gap-1.5 px-space-sm py-0.5 bg-surface-container rounded font-label-sm text-label-sm text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Torre B, Piso 7 · Desk 04Q</span>
+</div>
+</div>
+<!-- Live Execution Badges -->
+<div class="flex items-center gap-space-xs flex-wrap">
+<div class="inline-flex items-center gap-1.5 px-space-sm py-1 bg-surface-container-low rounded font-label-sm text-label-sm text-on-surface">
+<span class="w-2 h-2 rounded-full bg-secondary-container"></span>
+<span class="font-semibold text-secondary">BBG #BFA-BBG-88219</span>
+<span class="text-on-surface-variant">ATIVO</span>
+</div>
+<div class="inline-flex items-center gap-1.5 px-space-sm py-1 bg-surface-container-low rounded font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-[14px] text-secondary">sync_alt</span>
+<span class="font-medium">FEED BNA D+1 &amp; BODIVA</span>
+</div>
+<div class="inline-flex items-center gap-1.5 px-space-sm py-1 bg-primary-container text-on-primary rounded font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary-container">psychology</span>
+<span>Tutor Kudu: Modo Desk Ativo</span>
+</div>
+</div>
+</div>
+<!-- Main Trading Desk Cockpit (3 Columns) -->
+<div class="w-full p-space-md grid grid-cols-1 lg:grid-cols-12 gap-space-md">
+<!-- COLUMN 1: Bloomberg & Market Terminal Feed (4 Cols) -->
+<div class="lg:col-span-4 flex flex-col gap-space-md">
+<!-- Bloomberg Dark Terminal Look -->
+<div class="bg-primary-container rounded-xl p-space-md text-on-primary shadow-md flex flex-col gap-space-md relative overflow-hidden">
+<div class="absolute -right-10 -bottom-10 w-44 h-44 bg-secondary-container/10 rounded-full blur-2xl pointer-events-none"></div>
+<!-- Terminal Header -->
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="px-space-xs py-0.5 bg-secondary-container text-primary-container rounded font-label-sm text-label-sm font-bold tracking-wider">BBG PROFESSIONAL</span>
+<span class="font-label-sm text-label-sm text-on-primary-container">B-PIPE v8.9.2</span>
+</div>
+<div class="flex items-center gap-1 font-label-sm text-label-sm text-secondary-container">
+<span class="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span>
+<span>FEED REAL-TIME</span>
+</div>
+</div>
+<!-- Currency & FX Matrix -->
+<div class="grid grid-cols-2 gap-space-xs">
+<div class="bg-inverse-surface rounded-lg p-space-sm flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">USD / AOA</span>
+<span class="font-label-sm text-label-sm px-1 rounded bg-error-container text-on-error-container font-semibold">+18.2% Inf.</span>
+</div>
+<div class="mt-1 flex items-baseline gap-1">
+<span class="font-label-lg text-label-lg text-surface-bright font-bold">924.50</span>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">AOA</span>
+</div>
+<div class="font-label-sm text-label-sm text-on-primary-container mt-0.5">Mesa BFA Ask: 928.10</div>
+</div>
+<div class="bg-inverse-surface rounded-lg p-space-sm flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">EUR / AOA</span>
+<span class="font-label-sm text-label-sm text-secondary-container">BNA Ref</span>
+</div>
+<div class="mt-1 flex items-baseline gap-1">
+<span class="font-label-lg text-label-lg text-surface-bright font-bold">1,012.30</span>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">AOA</span>
+</div>
+<div class="font-label-sm text-label-sm text-on-primary-container mt-0.5">Spread BNA: +0.45%</div>
+</div>
+<div class="bg-inverse-surface rounded-lg p-space-sm flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">LIR (Luanda Interbank)</span>
+<span class="font-label-sm text-label-sm text-on-primary-container">O/N</span>
+</div>
+<div class="mt-1 flex items-baseline gap-1">
+<span class="font-label-lg text-label-lg text-surface-bright font-bold">19.50%</span>
+<span class="material-symbols-outlined text-[14px] text-secondary-container">trending_flat</span>
+</div>
+<div class="font-label-sm text-label-sm text-on-primary-container mt-0.5">Volume: 42.1B AOA</div>
+</div>
+<div class="bg-inverse-surface rounded-lg p-space-sm flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">OTNR 2028 (BODIVA)</span>
+<span class="font-label-sm text-label-sm text-secondary-container font-semibold">Yield</span>
+</div>
+<div class="mt-1 flex items-baseline gap-1">
+<span class="font-label-lg text-label-lg text-surface-bright font-bold">17.85%</span>
+<span class="font-label-sm text-label-sm text-secondary-container">-12 bps</span>
+</div>
+<div class="font-label-sm text-label-sm text-on-primary-container mt-0.5">Indexado USD</div>
+</div>
+</div>
+<!-- Terminal Mini Depth Chart SVG -->
+<div class="bg-inverse-surface rounded-lg p-space-sm flex flex-col gap-1">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-primary-fixed-dim">BOOK ORDER DEPTH (BNA LEILÃO FX)</span>
+<span class="text-secondary-container font-semibold">D+1 LIQUIDAÇÃO</span>
+</div>
+<!-- Depth Visualizer SVG -->
+<svg class="w-full h-14 text-secondary-container" viewbox="0 0 320 60">
+<path d="M 0 50 L 40 45 L 80 42 L 120 35 L 140 25 L 150 10 L 160 10 L 170 30 L 200 38 L 240 42 L 280 48 L 320 52" fill="none" stroke="currentColor" stroke-width="2"></path>
+<path d="M 0 50 L 40 45 L 80 42 L 120 35 L 140 25 L 150 10 L 160 10 L 170 30 L 200 38 L 240 42 L 280 48 L 320 52 L 320 60 L 0 60 Z" fill="currentColor" fill-opacity="0.12"></path>
+<line stroke="#7c839b" stroke-dasharray="2,2" x1="155" x2="155" y1="0" y2="60"></line>
+<circle cx="150" cy="10" fill="#39b8fd" r="3"></circle>
+<text class="font-label-sm text-[9px]" fill="#bec6e0" x="10" y="20">BID: $12.8M</text>
+<text class="font-label-sm text-[9px]" fill="#7c839b" x="240" y="20">ASK: $4.4M</text>
+</svg>
+</div>
+<!-- Book Order Items -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-primary-container px-1">
+<span>Ordens Estruturadas Desk</span>
+<span>Maturidade / Montante</span>
+</div>
+<div class="p-space-xs bg-inverse-surface rounded flex items-center justify-between font-label-sm text-label-sm">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span>
+<span class="text-surface-bright font-semibold">BFA Bid: Bens Essenciais</span>
+</div>
+<div class="text-right">
+<span class="text-surface-bright font-bold">$8,400,000</span>
+<span class="text-on-primary-container block text-[10px]">Pendente BNA</span>
+</div>
+</div>
+<div class="p-space-xs bg-inverse-surface rounded flex items-center justify-between font-label-sm text-label-sm">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-fixed-dim"></span>
+<span class="text-surface-bright font-semibold">NDF Grossista Alimentar</span>
+</div>
+<div class="text-right">
+<span class="text-surface-bright font-bold">30 Dias (FWD)</span>
+<span class="text-secondary-container block text-[10px]">Strike: 955.00</span>
+</div>
+</div>
+</div>
+<!-- Live News Wire Ticker -->
+<div class="bg-inverse-surface rounded-lg p-space-sm flex flex-col gap-1">
+<div class="flex items-center gap-1.5 font-label-sm text-label-sm text-secondary-container font-semibold">
+<span class="material-symbols-outlined text-[14px]">rss_feed</span>
+<span>BNA / BODIVA LIVE TICKER</span>
+</div>
+<p class="font-body-sm text-body-sm text-primary-fixed-dim leading-snug">
+            [10:14] <strong class="text-surface-bright">COMUNICADO BNA:</strong> Reafirmação da cadência semanal de leilões cambiais primários. Indexação das OT-NR com taxa Euribor 6M mantida conforme Circular 03/2024.
+          </p>
+</div>
+</div>
+<!-- Desk Infrastructure Node Spec -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm text-on-surface">Infraestrutura BFA</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container font-label-sm text-label-sm text-secondary font-semibold">Node 07-BFA</span>
+</div>
+<div class="grid grid-cols-2 gap-space-xs font-label-sm text-label-sm">
+<div class="bg-surface-container-low p-space-xs rounded">
+<span class="text-on-surface-variant block">Latência B-PIPE:</span>
+<span class="font-semibold text-on-surface">12ms (Direct-Wire)</span>
+</div>
+<div class="bg-surface-container-low p-space-xs rounded">
+<span class="text-on-surface-variant block">Base Vetorial:</span>
+<span class="font-semibold text-secondary">pgvector / 1536d</span>
+</div>
+</div>
+</div>
+</div>
+<!-- COLUMN 2: Cláudia's Quant Pipeline & Missions (5 Cols) -->
+<div class="lg:col-span-5 flex flex-col gap-space-md">
+<!-- Welcome Hero Banner for Cláudia -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md relative overflow-hidden">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 bg-secondary/10 text-secondary rounded font-semibold">BFA TALATONA · ONBOARDING</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">14 de Outubro, 2024</span>
+</div>
+<h2 class="font-headline-lg text-headline-lg text-on-surface font-semibold mt-1">
+              Bem-vinda à Mesa, Cláudia Silva!
+            </h2>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">
+              Posto de Trabalho ALM &amp; Derivados configurado. Integração da tua tese do ISPTEC com os modelos de hedging do BFA pronta para calibração.
+            </p>
+</div>
+<div class="w-12 h-12 rounded-full bg-secondary-container/20 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[26px]">badge</span>
+</div>
+</div>
+<!-- Mentors Signature Strip -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container-low rounded-lg">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold font-label-sm text-label-sm">
+              HD
+            </div>
+<div>
+<span class="font-body-sm text-body-sm text-on-surface font-semibold block leading-tight">Dr. Hélder Domingos</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Diretor de Mercados &amp; ALM</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-on-secondary font-bold font-label-sm text-label-sm">
+              KS
+            </div>
+<div>
+<span class="font-body-sm text-body-sm text-on-surface font-semibold block leading-tight">Dra. Kátia dos Santos</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Lead Quant &amp; Derivados</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Quant Missions / Day 1 Objectives -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">Missões do Dia 1 (ALM Desk)</span>
+<span class="px-space-xs py-0.5 rounded-full bg-secondary-container/30 text-on-secondary-container font-label-sm text-label-sm font-bold">2/3 Em Curso</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">SLA: 17:00</span>
+</div>
+<!-- Mission 1: Active Calibration -->
+<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col gap-space-sm relative overflow-hidden">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center font-label-sm text-label-sm font-bold">01</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">Calibração pgvector com B-PIPE</span>
+</div>
+<span class="font-label-sm text-label-sm font-bold text-secondary px-space-xs py-0.5 bg-surface-container rounded">85% Completo</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Ingestão concluída de 4.200 cotações históricas da BODIVA e leilões cambiais do BNA. Em ajuste fino dos limiares de sensibilidade para capturar dispersão cambial do mercado informal (Candongueiro).
+          </p>
+<!-- Interactive Micro Progress Bar -->
+<div class="w-full bg-surface-container-highest h-2 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 85%;"></div>
+</div>
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant pt-1">
+<span class="inline-flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-secondary">memory</span>
+              Embeddings gerados: 128 chunks / 8ms
+            </span>
+<span class="font-medium text-secondary">Calibração ativa</span>
+</div>
+</div>
+<!-- Mission 2: NDF Structuring -->
+<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col gap-space-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm font-bold">02</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">Estruturação de Proposta NDF (Alimentar)</span>
+</div>
+<span class="font-label-sm text-label-sm font-semibold text-secondary-container px-space-xs py-0.5 bg-primary-container text-on-primary rounded">Em Revisão</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Modelagem do contrato Non-Deliverable Forward a 30 dias para importador de grande superfície (Kero / Candando). Verificação de conformidade regulatória com a <strong>Circular BNA 03/2024</strong>.
+          </p>
+<div class="flex items-center gap-space-sm font-label-sm text-label-sm">
+<span class="px-space-xs py-0.5 rounded bg-surface-container font-mono text-secondary">USD/AOA 955.00 Strike</span>
+<span class="text-outline-variant">•</span>
+<span class="text-on-surface-variant">Notional: $2,500,000.00</span>
+</div>
+</div>
+<!-- Mission 3: Spread Alert -->
+<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col gap-space-sm">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant flex items-center justify-center font-label-sm text-label-sm font-bold">03</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">Alerta de Spread Informal (São Paulo / Rocha Pinto)</span>
+</div>
+<span class="font-label-sm text-label-sm font-bold text-on-surface-variant px-space-xs py-0.5 bg-surface-container rounded">Monitor Ativo</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Gatilho configurado para alertar a mesa se o desvio intradiário entre o canal formal e informal ultrapassar <strong>2.5%</strong> antes do fecho da câmara de compensação.
+          </p>
+</div>
+<!-- Action Buttons Group -->
+<div class="flex flex-wrap items-center gap-space-xs pt-space-xs">
+<button class="h-9 px-space-md bg-primary text-on-primary rounded-lg font-label-md text-label-md font-semibold hover:bg-on-surface transition-colors flex items-center gap-1.5 shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px] text-secondary-container">play_arrow</span>
+<span>Executar Sandbox pgvector</span>
+</button>
+<button class="h-9 px-space-md bg-secondary text-on-secondary rounded-lg font-label-md text-label-md font-semibold hover:bg-secondary/90 transition-colors flex items-center gap-1.5 shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+<span>Validar NDF no BFA Core</span>
+</button>
+<button class="h-9 px-space-sm bg-surface-container-high text-on-surface-variant rounded-lg font-label-md text-label-md font-medium hover:bg-surface-container transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[16px]">contact_support</span>
+<span>Aconselhamento Dr. Hélder</span>
+</button>
+</div>
+</div>
+</div>
+<!-- COLUMN 3: Tutor Kudu Trading Desk Copilot (3 Cols) -->
+<div class="lg:col-span-3 flex flex-col gap-space-md">
+<!-- Copilot Main Card -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<!-- Header -->
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-space-xs">
+<div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-secondary-container shadow-sm">
+<span class="material-symbols-outlined text-[18px]">psychology</span>
+</div>
+<div>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold block leading-tight">Tutor Kudu</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium leading-tight">Mentor de Onboarding Quant</span>
+</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-secondary-container animate-ping"></span>
+</div>
+<!-- Socratic Whisper Card -->
+<div class="p-space-md bg-surface-container-low rounded-xl flex flex-col gap-space-xs relative overflow-hidden">
+<div class="flex items-center gap-1.5 text-secondary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[16px]">tips_and_updates</span>
+<span>Socratic Whisper · Desk Real-Time</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface leading-relaxed">
+            "Cláudia, repara como a liquidez matinal nos leilões do BNA refletiu diretamente a <strong>teoria de pass-through cambial</strong> que defendeste na tua prova do ISPTEC."
+          </p>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed mt-1">
+            "Repara no spread entre a taxa fixa do balcão e a cotação no terminal Bloomberg 4: o prémio de risco cambial incorporou os 18 bps de queda na yield das OT-NR."
+          </p>
+<!-- Verified Grounding Tag -->
+<div class="mt-space-xs inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container font-label-sm text-label-sm text-secondary">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+<span>Grounding: Tese Cláudia Silva (ISPTEC 2024, Cap. 4)</span>
+</div>
+</div>
+<!-- Interactive Copilot Query Input -->
+<div class="bg-surface-container-low rounded-lg p-space-sm flex flex-col gap-space-xs">
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>Interrogar Modelo ALM</span>
+<span class="text-secondary">Ctrl + Space</span>
+</div>
+<div class="relative">
+<input class="w-full h-9 bg-surface-container-lowest px-space-sm rounded font-body-sm text-body-sm text-on-surface placeholder:text-outline-variant outline-none focus:ring-1 focus:ring-secondary transition-all" placeholder="Ex: Simular NDF com taxa de 940 vs leilão..." type="text"/>
+<button class="absolute right-1 top-1 w-7 h-7 bg-primary text-on-primary rounded flex items-center justify-center hover:bg-secondary transition-colors" type="button">
+<span class="material-symbols-outlined text-[14px]">arrow_upward</span>
+</button>
+</div>
+</div>
+<!-- Day 1 Checklist -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-semibold tracking-wider uppercase">Checklist de Credenciação</span>
+<div class="p-space-xs bg-surface-container-low rounded flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-secondary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Assinatura mTLS Bancária</span>
+</div>
+<span class="font-label-sm text-label-sm font-semibold text-secondary">Validada</span>
+</div>
+<div class="p-space-xs bg-surface-container-low rounded flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-secondary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Bloomberg &amp; Refinitiv Eikon</span>
+</div>
+<span class="font-label-sm text-label-sm font-semibold text-secondary">Ativo</span>
+</div>
+<div class="p-space-xs bg-surface-container-low rounded flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-secondary">check_circle</span>
+<span class="font-body-sm text-body-sm text-on-surface">Kudula Learning Studio API</span>
+</div>
+<span class="font-label-sm text-label-sm font-mono text-secondary">8ms BFA</span>
+</div>
+<div class="p-space-xs bg-surface-container rounded flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">schedule</span>
+<span class="font-body-sm text-body-sm text-on-surface font-medium">Briefing Trading Desk</span>
+</div>
+<span class="font-label-sm text-label-sm font-bold text-on-surface">11:30</span>
+</div>
+</div>
+</div>
+<!-- Regulatory Quick Card -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-on-surface-variant font-medium">COMPLIANCE CAMBIAL</span>
+<span class="text-secondary font-semibold">100% AUDITADO</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Todas as operações da sandbox derivam do referencial estipulado na <strong>Circular BNA n.º 03/2024</strong> e livros de ordens verificados pela <strong>BODIVA</strong>.
+        </p>
+</div>
+</div>
+</div>
+<!-- Bottom Workspace Context Bar -->
+<div class="w-full bg-surface-container-low px-space-lg py-space-xs flex flex-col md:flex-row items-center justify-between gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<div class="flex items-center gap-space-md flex-wrap">
+<span class="inline-flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<strong class="text-on-surface font-semibold">Ambiente:</strong> BFA Talatona Production Sandbox #419,820
+      </span>
+<span class="hidden md:inline text-outline-variant">•</span>
+<span><strong class="text-on-surface font-semibold">Grounding Regulatório:</strong> Circular BNA 03/2024 &amp; BODIVA Verificado</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="text-secondary font-medium">Sincronizado com MICK Carreira &amp; ISPTEC Alumni Network</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container text-on-surface font-mono font-bold">DESK-04Q</span>
+</div>
+</div>
+</div></main><footer class="fixed bottom-0 left-14 right-0 h-10 bg-surface-container-lowest/95 backdrop-blur-md shadow-[0_-1px_6px_rgba(0,0,0,0.03)] z-30 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><span class="inline-flex items-center gap-1.5 font-label-sm text-label-sm text-on-surface-variant"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>RAG Pipeline Conectado</span><span class="hidden md:inline font-label-sm text-label-sm text-on-surface-variant">Latência: 112ms</span><span class="hidden md:inline font-label-sm text-label-sm text-secondary font-medium">Sincronizado ISPTEC Repository Node #04</span></div><div class="flex items-center gap-space-lg"><span class="font-label-sm text-label-sm text-on-surface-variant">Contexto Ativo: Finanças &amp; Mercados de Capitais</span><span class="font-label-sm text-label-sm text-on-surface font-semibold">v2.4.0-academic</span></div></footer></div></body></html>

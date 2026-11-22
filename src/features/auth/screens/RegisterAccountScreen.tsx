@@ -1,0 +1,721 @@
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  BookOpenCheck,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  FolderKanban,
+  GraduationCap,
+  Lightbulb,
+  Lock,
+  Mail,
+  Phone,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react';
+import { Button } from '@/src/components/ui/Button';
+import { ErrorState } from '@/src/components/ui/States';
+import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
+import { useApp } from '@/src/stores/appContext';
+import type { AccountProfileType, AgeBand, ProblemDetails } from '@/src/types/contracts';
+import { AuthSplitShell } from '../components/AuthSplitShell';
+import {
+  evaluatePasswordPolicy,
+  PasswordStrengthMeter,
+} from '../components/PasswordStrengthMeter';
+
+interface RegisterAccountScreenProps {
+  onGoLogin: () => void;
+}
+
+const PROFILE_CARDS: Array<{
+  id: AccountProfileType;
+  title: string;
+  subtitle: string;
+  emailPlaceholder: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    id: 'general_education',
+    title: 'Ensino Geral',
+    subtitle: '7.ª a 13.ª classe',
+    emailPlaceholder: 'aluno@escola.ao',
+    icon: <BookOpenCheck className="h-4 w-4" />,
+  },
+  {
+    id: 'university',
+    title: 'Universitário',
+    subtitle: 'ISPTEC, UAN, UCAN...',
+    emailPlaceholder: 'estudante@isptec.co.ao',
+    icon: <GraduationCap className="h-4 w-4" />,
+  },
+  {
+    id: 'professional',
+    title: 'Profissional',
+    subtitle: 'Academias, IT, finanças',
+    emailPlaceholder: 'formando@academia.ao',
+    icon: <Briefcase className="h-4 w-4" />,
+  },
+  {
+    id: 'autodidact',
+    title: 'Autodidata',
+    subtitle: 'Percurso independente',
+    emailPlaceholder: 'o.teu.nome@gmail.com',
+    icon: <Lightbulb className="h-4 w-4" />,
+  },
+];
+
+const SCHOOL_GRADES_CYCLE_1 = ['7.ª Classe', '8.ª Classe', '9.ª Classe'];
+const SCHOOL_GRADES_CYCLE_2 = ['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'];
+
+const ANGOLA_UNIVERSITIES = [
+  'ISPTEC — Instituto Superior Politécnico de Tecnologias e Ciências',
+  'UAN — Universidade Agostinho Neto',
+  'UCAN — Universidade Católica de Angola',
+  'ISUTIC — Instituto Superior de Tecnologias de Informação e Comunicação',
+  'UMA — Universidade Metodista de Angola',
+  'Outra Instituição de Ensino Superior',
+];
+
+const FOUR_PILLARS = [
+  {
+    icon: <FolderKanban className="h-4 w-4 text-[#38BDF8]" />,
+    title: 'Multi-Fontes Sem Atrito',
+    desc: 'Organiza PDFs, textos, apontamentos e documentos de estudo numa biblioteca unificada.',
+  },
+  {
+    icon: <BookOpen className="h-4 w-4 text-[#38BDF8]" />,
+    title: 'Retenção e Progresso',
+    desc: 'Acompanha a tua evolução por disciplina com estudo estruturado e revisão contínua.',
+  },
+  {
+    icon: <Building2 className="h-4 w-4 text-[#38BDF8]" />,
+    title: 'Multi-Institucional',
+    desc: 'Concebido para universidades, academias técnicas, centros de formação e autodidatas.',
+  },
+  {
+    icon: <Sparkles className="h-4 w-4 text-[#38BDF8]" />,
+    title: 'Tutor Kudu Contextual',
+    desc: 'Explicações claras e sínteses ancoradas nas tuas próprias fontes de estudo.',
+  },
+];
+
+/**
+ * SCR-03 / SCR-153 (e SCR-110 para perfil Autodidata) — Criar Nova Conta (Registo Multi-Institucional)
+ */
+export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps) {
+  const { adoptAuthSession, pushToast } = useApp();
+
+  const [profileType, setProfileType] = useState<AccountProfileType>('general_education');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [institution, setInstitution] = useState(ANGOLA_UNIVERSITIES[0]);
+  const [schoolName, setSchoolName] = useState('');
+  const [gradeLevel, setGradeLevel] = useState('10.ª Classe');
+  const [ageBand, setAgeBand] = useState<AgeBand>('16_to_17');
+  const [guardianContactEmail, setGuardianContactEmail] = useState('');
+  const [customInstitution, setCustomInstitution] = useState('');
+  const [studyFocus, setStudyFocus] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [problem, setProblem] = useState<ProblemDetails | null>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
+
+  const selectedCard = PROFILE_CARDS.find((c) => c.id === profileType) ?? PROFILE_CARDS[0];
+  const policy = evaluatePasswordPolicy(password, 'register');
+  const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
+  const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  const isMinorBand = ageBand === 'under_16' || ageBand === '16_to_17';
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setProblem(null);
+    setClientError(null);
+
+    if (!policy.isValid) {
+      setClientError(
+        'A palavra-passe deve cumprir os 3 critérios: 8+ caracteres, letra maiúscula e número ou símbolo.',
+      );
+      return;
+    }
+    if (password !== confirmPassword) {
+      setClientError('As palavras-passe introduzidas não coincidem.');
+      return;
+    }
+    if (!acceptedTerms) {
+      setClientError('É necessário aceitar os Termos de Serviço e a Política de Privacidade.');
+      return;
+    }
+
+    const trimmedGuardian = guardianContactEmail.trim();
+    if (
+      profileType === 'general_education' &&
+      isMinorBand &&
+      trimmedGuardian &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedGuardian)
+    ) {
+      setClientError('O e-mail do encarregado de educação não tem um formato válido.');
+      return;
+    }
+
+    const resolvedInstitution =
+      profileType === 'general_education'
+        ? schoolName.trim() || 'Ensino Secundário / Médio'
+        : profileType === 'university'
+          ? institution
+          : profileType === 'professional'
+            ? customInstitution.trim() || 'Academia / Formação Profissional'
+            : studyFocus.trim()
+              ? `Autodidata · ${studyFocus.trim()}`
+              : 'Percurso Autodidata';
+
+    setSubmitting(true);
+    try {
+      const res = await kudulaApi.registerAccount({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim() || undefined,
+        password,
+        profileType,
+        institution: resolvedInstitution,
+        gradeLevel: profileType === 'general_education' ? gradeLevel : undefined,
+        ageBand: profileType === 'general_education' ? ageBand : undefined,
+        guardianContactEmail:
+          profileType === 'general_education' && isMinorBand && trimmedGuardian
+            ? trimmedGuardian
+            : undefined,
+      });
+      await adoptAuthSession(res.data, { fromRegistration: true });
+      pushToast({
+        tone: 'success',
+        title: 'Conta Kudula criada com sucesso',
+        description: `Bem-vindo, ${res.data.user.name}. Vamos configurar o teu espaço de estudo.`,
+      });
+    } catch (err) {
+      if (err instanceof KudulaApiError) {
+        setProblem(err.problem);
+      } else {
+        setClientError('Não foi possível concluir o registo. Tente novamente.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthSplitShell
+      ratio="asymmetric"
+      screenCode={
+        profileType === 'autodidact'
+          ? 'SCR-03 / SCR-110 · Conta Autodidata'
+          : profileType === 'general_education'
+            ? 'SCR-03 · Estudante Ensino Geral (7.ª–13.ª)'
+            : 'SCR-03 · Registo Multi-Institucional'
+      }
+      leftHeaderBadge="Acesso Multi-Institucional"
+      leftContent={
+        <div className="space-y-6">
+          <div className="space-y-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
+              Começa a tua jornada de aprendizagem com clareza.
+            </h1>
+            <p className="text-xs sm:text-sm leading-relaxed text-[#CBD5E1]">
+              Aprende ao teu próprio ritmo ou integrado na tua instituição. Une universidades,
+              academias técnicas, centros de formação profissional e o teu percurso autodidata num
+              único workspace.
+            </p>
+          </div>
+
+          {/* 4 Pillars Card matching SCR-03 reference */}
+          <div className="rounded-xl border border-white/10 bg-[#1B263B]/75 p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
+                4 Pilares da Experiência Kudula
+              </span>
+              <span className="font-mono text-[10px] text-[#94A3B8]">Core 1.0</span>
+            </div>
+            <div className="space-y-2.5">
+              {FOUR_PILLARS.map((pillar) => (
+                <div
+                  key={pillar.title}
+                  className="flex items-start gap-3 rounded-lg bg-white/[0.04] p-2.5"
+                >
+                  <span className="mt-0.5 shrink-0">{pillar.icon}</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">{pillar.title}</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#CBD5E1]">
+                      {pillar.desc}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      }
+      leftFooter={
+        <div className="rounded-lg border border-white/10 bg-white/[0.04] p-3 text-[11px] leading-relaxed text-[#CBD5E1]">
+          <span className="font-semibold text-[#BAE6FD]">Ecossistema Conectado:</span> ISPTEC · UAN
+          · UCAN · ISUTIC · Academias Técnicas · Centros Profissionais · Comunidades Autodidatas
+        </div>
+      }
+      rightContent={
+        <div className="w-full space-y-5">
+          {/* Header */}
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+                Criar Conta Kudula
+              </h2>
+              <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+                Regista-te em menos de 2 minutos para iniciar o teu espaço de aprendizagem.
+              </p>
+            </div>
+            <span className="rounded-md border border-[var(--color-accent-cyan)]/30 bg-[var(--color-accent-cyan)]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--color-accent-cyan)]">
+              Acesso Livre
+            </span>
+          </div>
+
+          {/* 4 Interactive Profile Selector Cards (SCR-03 & SCR-110) */}
+          <div className="space-y-2">
+            <span className="block text-xs font-medium text-[var(--color-text-secondary)]">
+              Seleciona o teu perfil de entrada:
+            </span>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Perfil de conta">
+              {PROFILE_CARDS.map((card) => {
+                const selected = profileType === card.id;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setProfileType(card.id)}
+                    className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                      selected
+                        ? 'border-[var(--color-action-primary)] bg-[#131B2E] text-white dark:bg-[var(--color-action-primary)]/18 dark:text-[var(--color-text-primary)]'
+                        : 'border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={
+                          selected
+                            ? 'text-[#38BDF8] dark:text-[var(--color-accent-cyan)]'
+                            : 'text-[var(--color-text-secondary)]'
+                        }
+                      >
+                        {card.icon}
+                      </span>
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          selected ? 'bg-[#38BDF8]' : 'bg-[var(--color-border-strong)]'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold leading-tight">{card.title}</p>
+                      <p
+                        className={`mt-0.5 text-[11px] ${
+                          selected
+                            ? 'text-[#CBD5E1] dark:text-[var(--color-text-secondary)]'
+                            : 'text-[var(--color-text-muted)]'
+                        }`}
+                      >
+                        {card.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {problem && <ErrorState problem={problem} />}
+          {clientError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-[var(--color-status-error)]/30 bg-[var(--color-status-error)]/8 px-3.5 py-2.5 text-xs font-medium text-[var(--color-status-error)]"
+            >
+              {clientError}
+            </div>
+          )}
+
+          {/* Registration Form */}
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {/* Full Name */}
+            <div className="space-y-1">
+              <label
+                htmlFor="reg-fullname"
+                className="block text-xs font-medium text-[var(--color-text-primary)]"
+              >
+                Nome Completo
+              </label>
+              <div className="relative">
+                <User
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                  aria-hidden="true"
+                />
+                <input
+                  id="reg-fullname"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex.: Cláudia dos Santos Silva"
+                  className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Contextual General Education / Institutional / Autodidact Field */}
+            {profileType === 'general_education' && (
+              <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 p-3.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="reg-grade"
+                      className="block text-xs font-medium text-[var(--color-text-primary)]"
+                    >
+                      Classe escolar
+                    </label>
+                    <select
+                      id="reg-grade"
+                      value={gradeLevel}
+                      onChange={(e) => setGradeLevel(e.target.value)}
+                      className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    >
+                      <optgroup label="I Ciclo Secundário (7.ª a 9.ª)">
+                        {SCHOOL_GRADES_CYCLE_1.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="II Ciclo / Ensino Médio (10.ª a 13.ª)">
+                        {SCHOOL_GRADES_CYCLE_2.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="reg-ageband"
+                      className="block text-xs font-medium text-[var(--color-text-primary)]"
+                    >
+                      Faixa etária
+                    </label>
+                    <select
+                      id="reg-ageband"
+                      value={ageBand}
+                      onChange={(e) => setAgeBand(e.target.value as AgeBand)}
+                      className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    >
+                      <option value="under_16">Menos de 16 anos</option>
+                      <option value="16_to_17">16 a 17 anos</option>
+                      <option value="18_plus">18 anos ou mais</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="reg-school"
+                    className="block text-xs font-medium text-[var(--color-text-primary)]"
+                  >
+                    Escola, Colégio ou Instituto Médio (opcional)
+                  </label>
+                  <input
+                    id="reg-school"
+                    type="text"
+                    value={schoolName}
+                    onChange={(e) => setSchoolName(e.target.value)}
+                    placeholder="Ex.: Liceu Mutu-ya-Kevela, IMIL, Colégio São José..."
+                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  />
+                </div>
+
+                {isMinorBand && (
+                  <div className="space-y-2.5 rounded-lg border border-[var(--color-action-primary)]/25 bg-[var(--color-bg-surface)] p-3">
+                    <div className="flex items-start gap-2 text-xs">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
+                      <div>
+                        <p className="font-semibold text-[var(--color-text-primary)]">
+                          Modo Seguro Pedagógico activado automaticamente
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
+                          Linguagem adaptada, ambiente privado sem partilha pública e protecção reforçada para menores. Não recolhemos data de nascimento.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="reg-guardian-email"
+                        className="block text-[11px] font-medium text-[var(--color-text-primary)]"
+                      >
+                        E-mail do Encarregado de Educação (opcional)
+                      </label>
+                      <input
+                        id="reg-guardian-email"
+                        type="email"
+                        value={guardianContactEmail}
+                        onChange={(e) => setGuardianContactEmail(e.target.value)}
+                        placeholder="encarregado@exemplo.ao (opcional)"
+                        className="h-9 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-3 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {profileType === 'university' && (
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-university"
+                  className="block text-xs font-medium text-[var(--color-text-primary)]"
+                >
+                  Universidade / Instituto
+                </label>
+                <select
+                  id="reg-university"
+                  value={institution}
+                  onChange={(e) => setInstitution(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                >
+                  {ANGOLA_UNIVERSITIES.map((uni) => (
+                    <option key={uni} value={uni}>
+                      {uni}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {profileType === 'professional' && (
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-org"
+                  className="block text-xs font-medium text-[var(--color-text-primary)]"
+                >
+                  Academia, Centro de Formação ou Empresa (opcional)
+                </label>
+                <input
+                  id="reg-org"
+                  type="text"
+                  value={customInstitution}
+                  onChange={(e) => setCustomInstitution(e.target.value)}
+                  placeholder="Ex.: Academia de Engenharia / Equipa de Dados"
+                  className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {profileType === 'autodidact' && (
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-focus"
+                  className="block text-xs font-medium text-[var(--color-text-primary)]"
+                >
+                  Área principal de estudo independente (opcional)
+                </label>
+                <input
+                  id="reg-focus"
+                  type="text"
+                  value={studyFocus}
+                  onChange={(e) => setStudyFocus(e.target.value)}
+                  placeholder="Ex.: Ciência da Computação, Economia, Inglês Técnico"
+                  className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {/* Email & Phone Dual Column */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-email"
+                  className="block text-xs font-medium text-[var(--color-text-primary)]"
+                >
+                  E-mail Académico ou Pessoal
+                </label>
+                <div className="relative">
+                  <Mail
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={selectedCard.emailPlaceholder}
+                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-phone"
+                  className="block text-xs font-medium text-[var(--color-text-primary)]"
+                >
+                  Telemóvel (Angola)
+                </label>
+                <div className="relative">
+                  <Phone
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+244 923 000 000"
+                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Password & Confirm Dual Column */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-password"
+                  className="block text-xs font-medium text-[var(--color-text-primary)]"
+                >
+                  Palavra-passe
+                </label>
+                <div className="relative">
+                  <Lock
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-password"
+                    type={showPass ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-9 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPass ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                    onClick={() => setShowPass((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                  >
+                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <label
+                    htmlFor="reg-confirm"
+                    className="block text-xs font-medium text-[var(--color-text-primary)]"
+                  >
+                    Confirmar Palavra-passe
+                  </label>
+                  {passwordsMatch && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-status-success)]">
+                      <CheckCircle2 className="h-3 w-3" />
+                      <span>Coincidem</span>
+                    </span>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-confirm"
+                    type={showConfirm ? 'text' : 'password'}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className={`h-10 w-full rounded-lg border bg-[var(--color-bg-surface)] pl-9 pr-9 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none ${
+                      passwordsMismatch
+                        ? 'border-[var(--color-status-error)]'
+                        : 'border-[var(--color-border-strong)] focus:border-[var(--color-action-primary)]'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showConfirm ? 'Ocultar confirmação' : 'Mostrar confirmação'}
+                    onClick={() => setShowConfirm((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                  >
+                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Password Strength Meter */}
+            <PasswordStrengthMeter password={password} mode="register" />
+
+            {/* Legal Consent (APD Angola Lei 22/11) */}
+            <label className="flex items-start gap-2.5 pt-1 text-xs text-[var(--color-text-secondary)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[var(--color-border-strong)] accent-[var(--color-action-primary)]"
+              />
+              <span className="leading-snug">
+                Aceito os <strong className="text-[var(--color-text-primary)]">Termos de Serviço</strong>{' '}
+                e a Política de Proteção de Dados Pessoais em conformidade com a{' '}
+                <strong className="text-[var(--color-text-primary)]">APD Angola (Lei n.º 22/11)</strong>.
+              </span>
+            </label>
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              loading={submitting}
+              rightIcon={<ArrowRight className="h-4 w-4" />}
+              className="w-full"
+            >
+              Criar Conta Kudula
+            </Button>
+          </form>
+
+          {/* Back to Login */}
+          <p className="text-center text-xs text-[var(--color-text-secondary)]">
+            Já tens uma conta activa?{' '}
+            <button
+              type="button"
+              onClick={onGoLogin}
+              className="font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
+            >
+              Entrar na Conta
+            </button>
+          </p>
+        </div>
+      }
+    />
+  );
+}

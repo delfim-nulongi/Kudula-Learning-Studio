@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+
+<html class="light" lang="pt"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;family=JetBrains+Mono:wght@100..900&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"error":"#ba1a1a","surface-container-low":"#eff4ff","surface-tint":"#565e74","on-secondary":"#ffffff","on-tertiary":"#ffffff","on-background":"#0b1c30","on-tertiary-container":"#7073ff","secondary-fixed":"#c9e6ff","surface-bright":"#f8f9ff","outline-variant":"#c6c6cd","surface-variant":"#d3e4fe","inverse-on-surface":"#eaf1ff","tertiary-fixed":"#e1e0ff","on-secondary-container":"#004666","background":"#f8f9ff","inverse-surface":"#213145","surface-container":"#e5eeff","on-primary":"#ffffff","primary-fixed":"#dae2fd","surface-container-high":"#dce9ff","on-tertiary-fixed-variant":"#2f2ebe","primary-container":"#131b2e","outline":"#76777d","on-tertiary-fixed":"#07006c","primary":"#000000","on-secondary-fixed-variant":"#004c6e","secondary":"#006591","secondary-container":"#39b8fd","tertiary-container":"#07006c","on-error":"#ffffff","error-container":"#ffdad6","on-surface":"#0b1c30","inverse-primary":"#bec6e0","on-primary-container":"#7c839b","tertiary":"#000000","surface-dim":"#cbdbf5","surface-container-lowest":"#ffffff","on-secondary-fixed":"#001e2f","tertiary-fixed-dim":"#c0c1ff","surface-container-highest":"#d3e4fe","on-primary-fixed":"#131b2e","surface":"#f8f9ff","on-primary-fixed-variant":"#3f465c","primary-fixed-dim":"#bec6e0","secondary-fixed-dim":"#89ceff","on-error-container":"#93000a","on-surface-variant":"#45464d"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xs":"0.25rem","space-sm":"0.5rem","space-xl":"1.5rem","gutter":"1rem","space-md":"0.75rem","space-lg":"1rem","margin":"1rem"},"fontFamily":{"label-sm":["JetBrains Mono"],"headline-lg":["Inter"],"headline-md":["Inter"],"headline-sm":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"],"label-lg":["JetBrains Mono"],"headline-lg-mobile":["Inter"],"label-md":["JetBrains Mono"],"display-lg":["Inter"],"body-md":["Inter"]},"fontSize":{"label-sm":["0.6875rem",{"lineHeight":"0.875rem","letterSpacing":"0.02em","fontWeight":"500"}],"headline-lg":["1.75rem",{"lineHeight":"2.25rem","letterSpacing":"-0.02em","fontWeight":"600"}],"headline-md":["1.25rem",{"lineHeight":"1.75rem","letterSpacing":"-0.015em","fontWeight":"600"}],"headline-sm":["1rem",{"lineHeight":"1.5rem","letterSpacing":"-0.01em","fontWeight":"600"}],"body-sm":["0.75rem",{"lineHeight":"1.125rem","fontWeight":"400"}],"body-lg":["1rem",{"lineHeight":"1.625rem","fontWeight":"400"}],"label-lg":["0.875rem",{"lineHeight":"1.25rem","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-lg-mobile":["1.5rem",{"lineHeight":"2rem","letterSpacing":"-0.015em","fontWeight":"600"}],"label-md":["0.75rem",{"lineHeight":"1rem","letterSpacing":"0em","fontWeight":"500"}],"display-lg":["2.25rem",{"lineHeight":"2.75rem","letterSpacing":"-0.025em","fontWeight":"700"}],"body-md":["0.875rem",{"lineHeight":"1.375rem","fontWeight":"400"}]}}}};</script></head><body class="bg-background font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-16 bg-surface-container-lowest z-50 flex flex-col items-center justify-between py-space-md shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col items-center gap-space-lg w-full"><a class="w-10 h-10 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-sm hover:opacity-90 transition-opacity" data-path="inicio" href="#" title="Kudula Core"><span class="material-symbols-outlined text-[22px] text-secondary-container">token</span></a><nav class="flex flex-col items-center gap-space-xs w-full px-space-xs" data-active-classes="bg-primary-container text-on-primary rounded-xl font-bold"><a class="w-12 h-11 flex flex-col items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="inicio" href="#" title="Início"><span class="material-symbols-outlined text-[20px]">home</span><span class="font-label-sm text-label-sm scale-90 mt-0.5">Início</span></a><a class="w-12 h-11 flex flex-col items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="biblioteca" href="#" title="Biblioteca"><span class="material-symbols-outlined text-[20px]">auto_stories</span><span class="font-label-sm text-label-sm scale-90 mt-0.5">Biblio</span></a><a class="w-12 h-11 flex flex-col items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="estudio" href="#" title="Estúdio / Cursos"><span class="material-symbols-outlined text-[20px]">terminal</span><span class="font-label-sm text-label-sm scale-90 mt-0.5">Estúdio</span></a><a class="w-12 h-11 flex flex-col items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="arena" href="#" title="Arena / Duelos"><span class="material-symbols-outlined text-[20px]">swords</span><span class="font-label-sm text-label-sm scale-90 mt-0.5">Arena</span></a><a class="w-12 h-11 flex flex-col items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="carreira-mick" href="#" title="Carreira / MICK"><span class="material-symbols-outlined text-[20px]">hub</span><span class="font-label-sm text-label-sm scale-90 mt-0.5">Carreira</span></a></nav></div><div class="flex flex-col items-center gap-space-xs w-full px-space-xs pb-space-xs"><a class="w-12 h-11 flex flex-col items-center justify-center rounded-xl text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="configuracoes" href="#" title="Configurações"><span class="material-symbols-outlined text-[20px]">settings</span><span class="font-label-sm text-label-sm scale-90 mt-0.5">Ajustes</span></a><a class="w-10 h-10 mt-space-xs rounded-full bg-surface-container-high flex items-center justify-center text-on-surface hover:ring-2 hover:ring-secondary transition-all" data-path="perfil" href="#" title="Perfil de Usuário"><span class="material-symbols-outlined text-[18px]">person</span></a></div></aside><div class="pl-16"><header class="fixed top-0 left-16 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-gutter"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-secondary text-[24px]">neurology</span><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight font-semibold">Kudula <span class="text-on-surface-variant font-normal">Cognitive Workspace</span></span></div><div class="hidden md:flex items-center gap-space-xs px-space-sm py-1 bg-surface-container-low rounded-lg text-on-surface-variant font-label-sm text-label-sm"><span class="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span><span>RAG v3: Grounded Vector Engine (342ms)</span></div></div><div class="flex items-center gap-space-md"><div class="hidden sm:flex items-center gap-space-sm bg-surface-container-low px-space-sm py-1.5 rounded-lg"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span class="font-label-sm text-label-sm text-on-surface">Memória Cognitiva Sincronizada</span></div><button class="flex items-center gap-space-sm pl-space-sm pr-space-xs py-1 rounded-xl bg-surface-container hover:bg-surface-container-high transition-colors text-left" type="button"><div class="flex flex-col text-right hidden lg:block"><span class="font-label-md text-label-md text-on-surface leading-tight font-semibold">Cláudia Silva</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-none">Eng. Informática &amp; Econ. Quantitativa</span></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><span class="material-symbols-outlined text-on-surface-variant text-[18px]">expand_more</span></button></div></header><main class="relative pt-14 w-full min-h-screen bg-background"><div class="flex flex-col w-full">
+<div class="p-gutter lg:p-space-xl flex flex-col gap-space-lg max-w-[1560px] mx-auto w-full">
+<!-- Breadcrumb & Page Header -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md pb-space-xs">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<a class="hover:text-secondary flex items-center gap-1 transition-colors" href="#">
+<span class="material-symbols-outlined text-[14px]">home</span>
+            Início
+          </a>
+<span class="text-outline-variant">/</span>
+<span class="text-on-surface font-semibold">Configurações da Plataforma</span>
+</div>
+<div class="flex items-baseline gap-space-sm flex-wrap">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Configurações da Plataforma</h1>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-surface-container text-on-secondary-container font-semibold">v3.4.1-rc5</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl">
+          Personalização do ambiente de trabalho cognitivo, soberania de dados local, preferências dialéticas do Tutor Kudu e integrações académicas reguladas.
+        </p>
+</div>
+<div class="flex items-center gap-space-sm self-start md:self-auto shrink-0">
+<div class="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container-low shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-emerald-600">verified_user</span>
+<span class="font-label-sm text-label-sm text-on-surface font-medium">Lei n.º 22/11 (APD Angola) Compliant</span>
+</div>
+</div>
+</div>
+<!-- User Profile Fast Bridge Banner -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container-low p-space-md lg:p-space-lg shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="relative">
+<div class="w-14 h-14 rounded-xl bg-primary-container text-on-primary flex items-center justify-center font-headline-sm text-headline-sm font-semibold shadow-sm">
+            CS
+          </div>
+<span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 shadow-[0_0_0_2px_#ffffff]"></span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-sm flex-wrap">
+<span class="font-headline-sm text-headline-sm text-on-surface">Cláudia Silva</span>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-semibold tracking-wide">ALUNO REGISTRADO #8841</span>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant">ISPTEC Luanda</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Licenciatura em Eng. Informática &amp; Menor em Economia Quantitativa (Ano Académico 2024/2025)
+          </span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm w-full md:w-auto justify-end">
+<div class="hidden xl:flex flex-col text-right font-label-sm text-label-sm text-on-surface-variant pr-space-sm">
+<span>Identidade FIDO2 / Passkey: <b class="text-on-surface font-medium">Vinculada</b></span>
+<span>Nó Enclave: <b class="text-secondary font-medium">Node #09 Luanda</b></span>
+</div>
+<button class="inline-flex items-center justify-center gap-space-xs px-space-md py-2 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-label-md hover:bg-surface-container transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]">badge</span>
+          Gerir Perfil Académico
+        </button>
+</div>
+</div>
+<!-- Main Settings Architecture: Side Navigation + Tab Content -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+<!-- Zone 1 / Left Navigation Rail -->
+<nav aria-label="Abas de Configuração" class="lg:col-span-4 xl:col-span-3 flex flex-col gap-space-xs rounded-xl bg-surface-container-lowest p-space-sm shadow-sm">
+<button class="w-full flex items-center justify-between p-space-sm rounded-lg bg-surface-container text-on-surface font-semibold text-left transition-colors" type="button">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-[20px] text-secondary">tune</span>
+<div class="flex flex-col min-w-0 text-left">
+<span class="font-headline-sm text-headline-sm truncate">Geral &amp; Ambiente</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate font-normal">Tema, densidade, ergonomia PT-AO</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-[18px] text-secondary">chevron_right</span>
+</button>
+<button class="w-full flex items-center justify-between p-space-sm rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface text-left transition-colors" type="button">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-[20px]">encrypted</span>
+<div class="flex flex-col min-w-0 text-left">
+<span class="font-headline-sm text-headline-sm truncate">Soberania &amp; Dados</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate font-normal">Enclave Local Node #09, APD</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">L1</span>
+</button>
+<button class="w-full flex items-center justify-between p-space-sm rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface text-left transition-colors" type="button">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-[20px]">neurology</span>
+<div class="flex flex-col min-w-0 text-left">
+<span class="font-headline-sm text-headline-sm truncate">Copiloto Tutor Kudu</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate font-normal">Dialética Socrática &amp; Interrupções</span>
+</div>
+</div>
+</button>
+<button class="w-full flex items-center justify-between p-space-sm rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface text-left transition-colors" type="button">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-[20px]">psychology_alt</span>
+<div class="flex flex-col min-w-0 text-left">
+<span class="font-headline-sm text-headline-sm truncate">Motor FSRS &amp; Retenção</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate font-normal">Meta 90.0%, parâmetros DSR</span>
+</div>
+</div>
+</button>
+<button class="w-full flex items-center justify-between p-space-sm rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface text-left transition-colors" type="button">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-[20px]">hub</span>
+<div class="flex flex-col min-w-0 text-left">
+<span class="font-headline-sm text-headline-sm truncate">Integrações &amp; Conexões</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate font-normal">Moodle ISPTEC LTI 1.3, Bloomberg</span>
+</div>
+</div>
+<span class="w-2 h-2 rounded-full bg-secondary-container"></span>
+</button>
+<button class="w-full flex items-center justify-between p-space-sm rounded-lg hover:bg-surface-container text-on-surface-variant hover:text-on-surface text-left transition-colors" type="button">
+<div class="flex items-center gap-space-sm min-w-0">
+<span class="material-symbols-outlined text-[20px]">mic</span>
+<div class="flex flex-col min-w-0 text-left">
+<span class="font-headline-sm text-headline-sm truncate">Áudio &amp; Whisper v3</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate font-normal">ONNX Luanda v2, 48kHz</span>
+</div>
+</div>
+</button>
+<!-- Quick System Status Card in Sidebar -->
+<div class="mt-space-md p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              Sincronização Local
+            </span>
+<span class="text-on-surface font-semibold">100% OK</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            3.420 nós conceptuais em cache local SQLite/Vector (78.4 MB).
+          </p>
+<button class="mt-1 text-left font-label-sm text-label-sm text-secondary hover:underline flex items-center gap-1 font-semibold" type="button">
+<span class="material-symbols-outlined text-[14px]">cleaning_services</span>
+            Limpar Vector Cache Agora
+          </button>
+</div>
+</nav>
+<!-- Zone 2 / Central Content Canvas: Active Tab Panels -->
+<div class="lg:col-span-8 xl:col-span-9 flex flex-col gap-space-lg">
+<!-- Section 1: Aparência & Ergonomia Cognitiva -->
+<section class="rounded-xl bg-surface-container-lowest p-space-md lg:p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between border-b pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">palette</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Aparência &amp; Ergonomia</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Controle da cadência visual e densidade de leitura do workspace</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Preferências Locais</span>
+</div>
+<!-- Theme Mode Triple Selector -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-md text-label-md text-on-surface font-semibold">Modo Visual do Espaço de Trabalho</label>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-sm pt-space-xs"><!-- Obsidian Navy Card (Inactive) -->
+<div class="p-space-sm rounded-xl bg-surface-container-low hover:bg-surface-container flex flex-col gap-space-xs cursor-pointer transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">dark_mode</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Obsidian Navy</span>
+</div>
+</div>
+<div class="h-10 rounded bg-[#0b1c30] flex items-center px-space-xs gap-1 shadow-inner">
+<div class="w-3 h-3 rounded-full bg-secondary-container"></div>
+<div class="h-2 w-12 rounded bg-surface-variant opacity-40"></div>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Baixa fadiga para sessões analíticas prolongadas.</span>
+</div>
+<!-- Canónico Claro Card (Selected / Active) -->
+<div class="p-space-sm rounded-xl bg-surface-container-high ring-2 ring-secondary flex flex-col gap-space-xs cursor-pointer shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-secondary">light_mode</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Canónico Claro</span>
+</div>
+<span class="material-symbols-outlined text-[18px] text-secondary">check_circle</span>
+</div>
+<div class="h-10 rounded bg-[#f8f9ff] flex items-center px-space-xs gap-1 shadow-inner ring-1 ring-secondary/20">
+<div class="w-3 h-3 rounded-full bg-secondary"></div>
+<div class="h-2 w-12 rounded bg-surface-dim"></div>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Alto contraste diurno para leitura de PDFs académicos (Ativo).</span>
+</div>
+<!-- System Auto Card (Inactive) -->
+<div class="p-space-sm rounded-xl bg-surface-container-low hover:bg-surface-container flex flex-col gap-space-xs cursor-pointer transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">brightness_auto</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Sincronizar SO</span>
+</div>
+</div>
+<div class="h-10 rounded bg-gradient-to-r from-[#f8f9ff] to-[#0b1c30] flex items-center px-space-xs gap-1"></div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Transição dinâmica baseada nas preferências do sistema.</span>
+</div></div>
+</div>
+<!-- Density & Typography Controls -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md pt-space-xs">
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Densidade de Informação Compacta</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Reduz padding de tabelas e listas para ecrãs de 13"-14"</span>
+</div>
+<button class="w-11 h-6 rounded-full bg-secondary relative flex items-center px-0.5 cursor-pointer" type="button">
+<span class="w-5 h-5 rounded-full bg-on-secondary translate-x-5 transition-transform"></span>
+</button>
+</div>
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Renderização LaTeX / KaTeX Ultra-Nítida</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Suavização subpixel em matrizes e fórmulas econométricas</span>
+</div>
+<button class="w-11 h-6 rounded-full bg-secondary relative flex items-center px-0.5 cursor-pointer" type="button">
+<span class="w-5 h-5 rounded-full bg-on-secondary translate-x-5 transition-transform"></span>
+</button>
+</div>
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Variante Ortográfica</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Terminologia jurídica e financeira de Angola (AO)</span>
+</div>
+<select class="rounded-lg bg-surface-container text-on-surface font-label-md text-label-md px-space-sm py-1.5 focus:outline-none">
+<option selected="">Português (AO)</option>
+<option>Português (PT)</option>
+<option>English (Academic US)</option>
+</select>
+</div>
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Alertas Auditivos do Pomodoro</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Sinos tibetanos de 432Hz para transição de blocos</span>
+</div>
+<button class="w-11 h-6 rounded-full bg-outline-variant relative flex items-center px-0.5 cursor-pointer" type="button">
+<span class="w-5 h-5 rounded-full bg-on-secondary translate-x-0 transition-transform"></span>
+</button>
+</div>
+</div><!-- Multi-Idioma & Localização Epistémica Highlight Section -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-space-sm border-b">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[20px] text-secondary">translate</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Multi-Idioma &amp; Localização Epistémica</span>
+</div>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-semibold">Vocabulário Canónico ISPTEC</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+Regulação terminológica de conceitos matemáticos, jurídicos e contábeis de acordo com os padrões universitários e normativos da República de Angola.
+</p>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-xs pt-space-xs">
+<!-- Português (AO) - Ativo -->
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-lowest ring-2 ring-secondary text-left transition-all" type="button">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-headline-sm leading-none">🇦🇴</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Português (AO)</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Padrão Ativo</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-[18px] text-secondary">check_circle</span>
+</button>
+<!-- Português (PT) -->
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high text-left transition-all" type="button">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-headline-sm leading-none">🇵🇹</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Português (PT)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Norma Europeia</span>
+</div>
+</div>
+</button>
+<!-- Inglês (EN) -->
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high text-left transition-all" type="button">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-headline-sm leading-none">🇬🇧</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Inglês (EN)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Academic Papers</span>
+</div>
+</div>
+</button>
+<!-- Francês (FR) -->
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high text-left transition-all" type="button">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-headline-sm leading-none">🇫🇷</span>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Francês (FR)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Recherche &amp; Écon</span>
+</div>
+</div>
+</button>
+</div>
+</div>
+</section>
+<!-- Section 2: Soberania Criptográfica & Dados (Lei n.º 22/11 APD) -->
+<section class="rounded-xl bg-surface-container-lowest p-space-md lg:p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between border-b pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">shield_lock</span>
+</div>
+<div>
+<div class="flex items-center gap-space-xs">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Soberania &amp; Privacidade dos Dados</h2>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Lei 22/11 APD</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Conformidade com a Agência de Proteção de Dados de Angola e encriptação end-to-end</p>
+</div>
+</div>
+<div class="flex items-center gap-space-xs text-emerald-600 font-label-sm text-label-sm font-semibold">
+<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Enclave Ativo
+            </div>
+</div>
+<!-- Sovereignty Metric Row -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Arquitetura de Isolamento</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold mt-0.5">Enclave L1 Local</span>
+<span class="font-body-sm text-body-sm text-secondary mt-1">Node #09 Luanda (ISPTEC Edge)</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Telemetria de Modelos RAG</span>
+<span class="font-headline-sm text-headline-sm text-emerald-600 font-semibold mt-0.5">Zero Telemetria</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-1">Prompts não indexados para treino externo</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Validade da Autorização APD</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold mt-0.5">Até 31/12/2025</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-1">Certificado N.º APD-LU-2024-918</span>
+</div>
+</div>
+<!-- Cryptographic Key Info Card -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-space-sm">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-secondary">key</span>
+<span class="font-label-md text-label-md text-on-surface font-semibold">Chave Pública de Encriptação Ed25519 (Device Binding)</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Armazenada via Apple Secure Enclave / TPM 2.0</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<code class="flex-1 p-space-xs rounded bg-surface-container text-on-surface font-label-sm text-label-sm overflow-x-auto select-all">
+                ed25519:SHA256:7vQ9mK48Jp1LkNx2Wz8F9mC3Qw4RtY7Ux8Iz9AoP1Q=
+              </code>
+<button class="p-2 rounded bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors shrink-0" title="Copiar Chave Pública" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+<button class="inline-flex items-center gap-1 px-space-sm py-1.5 rounded bg-primary text-on-primary font-label-sm text-label-sm hover:opacity-90 transition-opacity shrink-0" type="button">
+<span class="material-symbols-outlined text-[16px]">autorenew</span>
+                Rodar Chave
+              </button>
+</div>
+</div>
+<!-- Data Export & Cache Management Actions -->
+<div class="flex flex-wrap items-center justify-between gap-space-md pt-space-xs">
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Portabilidade Canónica de Dados</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Descarregue anotações, grafos de conhecimento e histórico dialético em formato aberto JSON/ZIP</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="inline-flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">download</span>
+                Exportar Arquivo Completo
+              </button>
+<button class="inline-flex items-center gap-space-xs px-space-md py-2 rounded-lg bg-error-container text-on-error-container font-label-md text-label-md hover:opacity-90 transition-opacity" type="button">
+<span class="material-symbols-outlined text-[18px]">delete_forever</span>
+                Purgar Dados Locais
+              </button>
+</div>
+</div>
+</section>
+<!-- Section 3: Ajuste Dialético do Tutor Kudu -->
+<section class="rounded-xl bg-surface-container-lowest p-space-md lg:p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between border-b pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">smart_toy</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Configuração Cognitiva do Tutor Kudu</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Regulação do rigor pedagógico e comportamento proativo do modelo</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-semibold">RAG v3 Grounded</span>
+</div>
+<!-- Socratic Tone Spectrum -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<label class="font-label-md text-label-md text-on-surface font-semibold">Postura Pedagógica &amp; Nível de Provocação Socrática</label>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Provocador &amp; Questionador Rigoroso</span>
+</div>
+<!-- Custom Visual Slider -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-space-sm">
+<div class="relative w-full flex items-center">
+<div class="w-full h-2 rounded-full bg-surface-container relative">
+<div class="h-2 rounded-full bg-secondary w-3/4"></div>
+<!-- Thumb -->
+<div class="absolute left-3/4 -top-1.5 -ml-2.5 w-5 h-5 rounded-full bg-on-secondary shadow-md ring-2 ring-secondary cursor-grab flex items-center justify-center">
+<div class="w-1.5 h-1.5 rounded-full bg-secondary"></div>
+</div>
+</div>
+</div>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant pt-1">
+<div class="flex flex-col text-left">
+<span class="font-semibold text-on-surface">1. Explicativo Direto</span>
+<span>Respostas estruturadas rápidas</span>
+</div>
+<div class="flex flex-col text-center">
+<span class="font-semibold text-on-surface">2. Dialético Balanceado</span>
+<span>Alterna teoria e desafios</span>
+</div>
+<div class="flex flex-col text-right">
+<span class="font-semibold text-secondary">3. Socrático Rigoroso</span>
+<span>Nunca dá a resposta pronta sem prova</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Interruption Thresholds & Attention Window -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md pt-space-xs">
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Janela de Atenção Heurística</span>
+<span class="font-label-sm text-label-sm text-emerald-600 font-semibold">09:00 — 11:30</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">
+                O Tutor Kudu só aciona interrupções reflexivas durante os seus picos metabólicos de foco profundo registados no ISPTEC.
+              </span>
+<div class="mt-2 flex items-center gap-space-xs">
+<input class="rounded bg-surface-container text-on-surface font-label-sm text-label-sm p-1" type="time" value="09:00"/>
+<span class="text-on-surface-variant font-label-sm text-label-sm">até</span>
+<input class="rounded bg-surface-container text-on-surface font-label-sm text-label-sm p-1" type="time" value="11:30"/>
+</div>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Teto de Interrupções por Artigo</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Máx. 3 desafios</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">
+                Número máximo de provocações críticas injetadas na margem do leitor de PDF antes de exigir pausa passiva.
+              </span>
+<div class="mt-2 flex items-center gap-space-sm">
+<button class="w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-bold" type="button">-</button>
+<span class="font-label-md text-label-md text-on-surface font-semibold px-2">3 desafios</span>
+<button class="w-8 h-8 rounded bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center font-bold" type="button">+</button>
+</div>
+</div>
+</div>
+<!-- Voice Engine Whisper v3 Local -->
+<div class="p-space-md rounded-xl bg-surface-container-low flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[24px]">graphic_eq</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-md text-label-md text-on-surface font-semibold">Motor de Voz: Whisper v3 ONNX Luanda</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 font-semibold">Local 48kHz</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">
+                  Deteção acurada de prosódia angolana e termos técnicos de informática e finanças.
+                </span>
+</div>
+</div>
+<button class="px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface hover:bg-surface-container font-label-md text-label-md transition-colors shadow-sm shrink-0" type="button">
+              Calibrar Microfone
+            </button>
+</div>
+</section>
+<!-- Section 4: Motor de Repetição Espaçada FSRS & Gradebook Sync -->
+<section class="rounded-xl bg-surface-container-lowest p-space-md lg:p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between border-b pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">update</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Motor de Repetição Espaçada FSRS</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Free Spaced Repetition Scheduler adaptado a ciclos universitários</p>
+</div>
+</div>
+<span class="font-label-sm text-label-sm px-space-xs py-0.5 rounded bg-surface-container text-on-surface font-semibold">FSRS v4.5</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-sm">
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Retenção Alvo (Target)</span>
+<span class="font-headline-md text-headline-md text-on-surface font-semibold mt-1">90.0%</span>
+<span class="font-body-sm text-body-sm text-secondary mt-0.5">Ótimo para exames ISPTEC</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Novos Conceitos / Dia</span>
+<span class="font-headline-md text-headline-md text-on-surface font-semibold mt-1">12 cartões</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Evita saturação cognitiva</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Estabilidade Máxima (S)</span>
+<span class="font-headline-md text-headline-md text-on-surface font-semibold mt-1">365 dias</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Ciclo anual canónico</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Sincronização Gradebook</span>
+<span class="font-headline-md text-headline-md text-emerald-600 font-semibold mt-1">Ativo AGS</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Auto-envio p/ Moodle</span>
+</div>
+</div>
+</section>
+<!-- Sticky Footer Action Bar -->
+<div class="sticky bottom-4 z-30 p-space-md rounded-xl bg-surface-container-lowest/95 backdrop-blur-md shadow-lg flex flex-col sm:flex-row items-center justify-between gap-space-sm mt-space-sm">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+<span>Todas as preferências locais são salvas em buffer criptográfico SQLite</span>
+</div>
+<div class="flex items-center gap-space-sm w-full sm:w-auto justify-end">
+<button class="px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md transition-colors" type="button">
+              Repor Predefinições
+            </button>
+<button class="inline-flex items-center gap-space-xs px-space-lg py-2 rounded-lg bg-primary text-on-primary font-label-md text-label-md hover:bg-neutral-800 transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]">save</span>
+              Guardar Alterações
+            </button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div></main></div></body></html>

@@ -1,0 +1,8 @@
+{
+  "name": "Kudula Studio",
+  "description": "Plataforma inteligente de aprendizagem, conhecimento e desenvolvimento de carreira — by Nulongi. Fundação Web F0.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

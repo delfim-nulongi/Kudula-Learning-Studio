@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_blank" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"inverse-on-surface":"#eaf1ff","on-secondary-fixed":"#001e2f","background":"#f8f9ff","on-error-container":"#93000a","on-tertiary":"#ffffff","on-background":"#0b1c30","surface-dim":"#cbdbf5","outline":"#76777d","inverse-surface":"#213145","primary":"#000000","on-tertiary-fixed-variant":"#2f2ebe","surface-bright":"#f8f9ff","tertiary-fixed":"#e1e0ff","surface-container":"#e5eeff","secondary-fixed":"#c9e6ff","surface-container-low":"#eff4ff","inverse-primary":"#bec6e0","on-primary-container":"#7c839b","surface-container-high":"#dce9ff","on-surface":"#0b1c30","outline-variant":"#c6c6cd","on-secondary":"#ffffff","tertiary-fixed-dim":"#c0c1ff","primary-container":"#131b2e","surface-container-lowest":"#ffffff","tertiary-container":"#07006c","tertiary":"#000000","error-container":"#ffdad6","on-primary-fixed-variant":"#3f465c","error":"#ba1a1a","on-error":"#ffffff","on-primary-fixed":"#131b2e","surface-variant":"#d3e4fe","primary-fixed":"#dae2fd","surface-container-highest":"#d3e4fe","on-surface-variant":"#45464d","secondary-fixed-dim":"#89ceff","surface":"#f8f9ff","secondary":"#006591","primary-fixed-dim":"#bec6e0","on-tertiary-fixed":"#07006c","secondary-container":"#39b8fd","on-secondary-fixed-variant":"#004c6e","on-tertiary-container":"#7073ff","surface-tint":"#565e74","on-primary":"#ffffff","on-secondary-container":"#004666"},borderRadius:{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},spacing:{"space-xl":"1.5rem","gutter":"1rem","space-sm":"0.5rem","space-md":"0.75rem","space-lg":"1rem","space-xs":"0.25rem","margin":"1rem"},fontFamily:{"headline-sm":["Inter"],"body-md":["Inter"],"label-sm":["JetBrains Mono"],"headline-lg-mobile":["Inter"],"headline-md":["Inter"],"label-lg":["JetBrains Mono"],"display-lg":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"],"headline-lg":["Inter"],"label-md":["JetBrains Mono"]},fontSize:{"headline-sm":["1rem",{lineHeight:"1.5rem",letterSpacing:"-0.01em",fontWeight:"600"}],"body-md":["0.875rem",{lineHeight:"1.375rem",fontWeight:"400"}],"label-sm":["0.6875rem",{lineHeight:"0.875rem",letterSpacing:"0.02em",fontWeight:"500"}],"headline-lg-mobile":["1.5rem",{lineHeight:"2rem",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-md":["1.25rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}],"label-lg":["0.875rem",{lineHeight:"1.25rem",letterSpacing:"-0.01em",fontWeight:"500"}],"display-lg":["2.25rem",{lineHeight:"2.75rem",letterSpacing:"-0.025em",fontWeight:"700"}],"body-sm":["0.75rem",{lineHeight:"1.125rem",fontWeight:"400"}],"body-lg":["1rem",{lineHeight:"1.625rem",fontWeight:"400"}],"headline-lg":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"600"}],"label-md":["0.75rem",{lineHeight:"1rem",letterSpacing:"0em",fontWeight:"500"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface min-h-screen flex flex-col justify-between antialiased selection:bg-surface-container selection:text-primary"><div class="w-full pt-space-lg px-gutter max-w-xl mx-auto flex items-center justify-between text-on-surface-variant"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[20px]">verified_user</span><span class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface">Sovereign Enclave Active</span></div><div class="flex items-center gap-space-xs"><span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span><span class="font-label-sm text-label-sm text-on-surface-variant">ISO/IEC 27701</span></div></div><main class="w-full flex-1 flex flex-col items-center justify-center px-gutter py-space-xl"><div class="w-full max-w-xl"><div class="flex flex-col w-full">
+<!-- Top Metadata & Sovereign Status Ribbon -->
+<div class="flex flex-wrap items-center justify-between gap-space-sm mb-space-md">
+<div class="flex flex-wrap items-center gap-space-xs">
+<span class="inline-flex items-center px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm uppercase tracking-wider">
+        Modo III · Pesquisador Livre
+      </span>
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-secondary/10 text-secondary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+        Zero-Knowledge Ingestion
+      </span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Prontidão:</span>
+<span class="font-label-sm text-label-sm font-semibold text-secondary">50%</span>
+<div class="w-16 h-1.5 rounded-full bg-surface-container overflow-hidden">
+<div class="w-1/2 h-full bg-secondary"></div>
+</div>
+</div>
+</div>
+<!-- Header Block: Single Academic Hierarchy H1 -->
+<div class="mb-space-lg">
+<div class="font-label-sm text-label-sm text-secondary uppercase tracking-widest mb-space-xs">
+      Mauro Tavares de Vasconcelos · Kudula Cockpit
+    </div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">
+      Alimenta o Teu Cockpit com as Tuas Próprias Fontes
+    </h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-space-xs leading-relaxed max-w-xl">
+      Como pesquisador livre, não dependes de uma ementa fixa universitária. Ingesta livros, PDFs, papers do arXiv, vídeos do YouTube, notas de voz ou links web para criar o teu grafo de conhecimento soberano.
+    </p>
+</div>
+<!-- Academic 4-Step Pipeline Node Track -->
+<div class="bg-surface-container-low rounded-xl p-space-md mb-space-xl shadow-sm">
+<div class="grid grid-cols-2 md:grid-cols-4 gap-space-sm">
+<!-- Step 01: Completed -->
+<div class="flex items-center gap-space-xs bg-surface-container-lowest p-space-sm rounded-lg">
+<div class="w-6 h-6 rounded-full bg-secondary/15 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[16px]">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-secondary font-medium uppercase truncate">01. Concluído</div>
+<div class="font-body-sm text-body-sm text-on-surface truncate">Identidade &amp; Metas</div>
+</div>
+</div>
+<!-- Step 02: Active Target -->
+<div class="flex items-center gap-space-xs bg-surface-container-lowest p-space-sm rounded-lg shadow-sm">
+<div class="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[16px] animate-spin">sync</span>
+</div>
+<div class="min-w-0">
+<div class="flex items-center gap-1">
+<span class="font-label-sm text-label-sm text-secondary font-semibold uppercase truncate">02. Ativo</span>
+<span class="font-label-sm text-[10px] bg-secondary-fixed text-on-secondary-fixed px-1 rounded">50%</span>
+</div>
+<div class="font-body-sm text-body-sm text-on-surface font-medium truncate">Fontes &amp; Biblioteca</div>
+</div>
+</div>
+<!-- Step 03: Pending -->
+<div class="flex items-center gap-space-xs bg-surface-container-high/40 p-space-sm rounded-lg opacity-75">
+<div class="w-6 h-6 rounded-full bg-surface-container text-outline flex items-center justify-center shrink-0 font-label-sm text-label-sm">
+          03
+        </div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-outline uppercase truncate">Pendente</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant truncate">FSRS v4.5 &amp; Rotinas</div>
+</div>
+</div>
+<!-- Step 04: Pending -->
+<div class="flex items-center gap-space-xs bg-surface-container-high/40 p-space-sm rounded-lg opacity-75">
+<div class="w-6 h-6 rounded-full bg-surface-container text-outline flex items-center justify-center shrink-0 font-label-sm text-label-sm">
+          04
+        </div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-outline uppercase truncate">Pendente</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant truncate">Soberania &amp; Ativação</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bento Workspace Core (2 Columns Asymmetric) -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-md items-start">
+<!-- LEFT PANE: Multimodal Dropzone, Fast Connectors, Active Corpus (7 cols) -->
+<div class="md:col-span-7 flex flex-col gap-space-md">
+<!-- Interactive Dropzone -->
+<div class="group bg-surface-container-lowest rounded-xl p-space-lg text-center cursor-pointer transition-all duration-200 shadow-sm hover:shadow-md hover:bg-surface-container-low/50" id="dropzone">
+<div class="w-12 h-12 rounded-xl bg-surface-container-low mx-auto flex items-center justify-center text-secondary mb-space-sm group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-[28px]">upload_file</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">
+          Área de Ingestão Multimodal Pessoal
+        </h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 max-w-sm mx-auto">
+          Arrasta PDFs, artigos científicos, ePubs ou áudios para indexação vetorial local e contextualização soberana.
+        </p>
+<div class="mt-space-md flex flex-wrap items-center justify-center gap-space-xs">
+<button class="px-space-md py-1.5 rounded-lg bg-primary-container text-surface-bright font-label-sm text-label-sm inline-flex items-center gap-1.5 hover:bg-primary transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]">folder_open</span>
+            Procurar Ficheiros Locais
+          </button>
+<span class="font-label-sm text-label-sm text-outline">ou solta aqui (máx 150MB/doc)</span>
+</div>
+</div>
+<!-- Quick Ingestion Connectors Matrix -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant mb-space-sm flex items-center justify-between">
+<span>Conectores Rápidos de Fontes Livres</span>
+<span class="material-symbols-outlined text-secondary text-[16px]">hub</span>
+</div>
+<div class="space-y-space-xs">
+<!-- Card 1: arXiv -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-8 h-8 rounded bg-surface-container-lowest flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[20px]">rss_feed</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-sm text-body-sm font-semibold text-on-surface truncate">Conectar RSS / arXiv feeds</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant truncate">Assinaturas: cs.AI, econ.TH, stat.ML</div>
+</div>
+</div>
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm shrink-0">
+<span class="material-symbols-outlined text-[14px]">done</span>
+              Conectado
+            </span>
+</div>
+<!-- Card 2: YouTube Neural Whisper -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-8 h-8 rounded bg-surface-container-lowest flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[20px]">smart_display</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-sm text-body-sm font-semibold text-on-surface truncate">Canal YouTube / Palestras</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant truncate">Transcrição neural Whisper v3 local</div>
+</div>
+</div>
+<button class="px-space-xs py-1 rounded bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary-fixed-dim font-label-sm text-label-sm shrink-0 transition-colors" type="button">
+              Configurar Link
+            </button>
+</div>
+<!-- Card 3: Git Markdown Vault -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-8 h-8 rounded bg-surface-container-lowest flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[20px]">terminal</span>
+</div>
+<div class="min-w-0">
+<div class="font-body-sm text-body-sm font-semibold text-on-surface truncate">Pasta Local / Repositório Git</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant truncate">Obsidian / Logseq Markdown Vault</div>
+</div>
+</div>
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm shrink-0">
+<span class="material-symbols-outlined text-[14px]">done_all</span>
+              28 notas sincronizadas
+            </span>
+</div>
+</div>
+</div>
+<!-- Pre-loaded Initial Graph Documents -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between mb-space-sm">
+<div class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
+            Fontes Pré-Carregadas no teu Grafo Inicial (3)
+          </div>
+<span class="font-label-sm text-label-sm text-secondary font-medium">27.620 Vetores Ativos</span>
+</div>
+<div class="space-y-space-xs">
+<!-- Item A -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="material-symbols-outlined text-secondary text-[20px] shrink-0">description</span>
+<div class="min-w-0">
+<div class="font-body-sm text-body-sm font-medium text-on-surface truncate">
+                  Attention Is All You Need (Vaswani et al.)
+                </div>
+<div class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-2">
+<span>PDF · 15pp</span>
+<span>•</span>
+<span>9.420 Vetores</span>
+<span class="hidden sm:inline">•</span>
+<span class="hidden sm:inline">RAG Chunk: 512t</span>
+</div>
+</div>
+</div>
+<div class="shrink-0 text-right">
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                Indexado 100%
+              </span>
+</div>
+</div>
+<!-- Item B -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="material-symbols-outlined text-secondary text-[20px] shrink-0">auto_stories</span>
+<div class="min-w-0">
+<div class="font-body-sm text-body-sm font-medium text-on-surface truncate">
+                  Epistemologia &amp; Estrutura das Revoluções Científicas (Thomas Kuhn)
+                </div>
+<div class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-2">
+<span>ePub</span>
+<span>•</span>
+<span>18.200 Vetores</span>
+<span class="hidden sm:inline">•</span>
+<span class="hidden sm:inline">Semântica Densa</span>
+</div>
+</div>
+</div>
+<div class="shrink-0 text-right">
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                Indexado 100%
+              </span>
+</div>
+</div>
+<!-- Item C (Processing) -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="material-symbols-outlined text-secondary text-[20px] shrink-0">edit_note</span>
+<div class="min-w-0">
+<div class="font-body-sm text-body-sm font-medium text-on-surface truncate">
+                  Teoria dos Jogos Aplicada e Dinâmicas de Consenso
+                </div>
+<div class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-2">
+<span>Notas Pessoais</span>
+<span>•</span>
+<span>Embeddings nominais</span>
+</div>
+</div>
+</div>
+<div class="shrink-0 text-right">
+<span class="inline-flex items-center gap-1 px-space-xs py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm animate-pulse">
+<span class="material-symbols-outlined text-[12px] animate-spin">refresh</span>
+                Em processamento (88%)
+              </span>
+</div>
+</div>
+</div>
+<button class="mt-space-sm w-full py-2 rounded-lg bg-surface-container-high/60 hover:bg-surface-container-high text-on-surface font-label-sm text-label-sm flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]">add_circle</span>
+          Adicionar Fonte Web ou Nota de Voz
+        </button>
+</div>
+</div>
+<!-- RIGHT PANE: Topology Knowledge Graph Visualizer & Privacy Enclave (5 cols) -->
+<div class="md:col-span-5 flex flex-col gap-space-md">
+<!-- Interactive Conceptual Graph Simulation -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm relative overflow-hidden">
+<div class="flex items-center justify-between mb-space-sm">
+<div>
+<div class="font-label-sm text-label-sm uppercase tracking-wider text-secondary">
+              Grafo de Conhecimento Autodidata
+            </div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mt-0.5">
+              Mapeamento Topológico Preliminar
+            </h3>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-surface-container font-label-sm text-[10px] text-secondary">
+            K-NN Cosine: 0.892
+          </span>
+</div>
+<!-- Graph Visual Representation SVG -->
+<div class="w-full h-52 bg-surface-container-lowest rounded-lg relative overflow-hidden flex items-center justify-center">
+<svg class="w-full h-full" fill="none" viewbox="0 0 340 190" xmlns="http://www.w3.org/2000/svg">
+<!-- Interconnected Neural Lattice Edges -->
+<path class="text-surface-dim" d="M 65 50 L 165 40" stroke="currentColor" stroke-dasharray="3 3" stroke-width="1.5"></path>
+<path class="text-secondary" d="M 165 40 L 265 65" stroke="currentColor" stroke-width="2"></path>
+<path class="text-surface-dim" d="M 165 40 L 175 140" stroke="currentColor" stroke-width="1.5"></path>
+<path class="text-surface-dim" d="M 65 50 L 85 140" stroke="currentColor" stroke-width="1.5"></path>
+<path class="text-secondary" d="M 85 140 L 175 140" stroke="currentColor" stroke-width="2"></path>
+<path class="text-secondary" d="M 175 140 L 265 140" stroke="currentColor" stroke-width="2"></path>
+<path class="text-surface-dim" d="M 265 65 L 265 140" stroke="currentColor" stroke-dasharray="3 3" stroke-width="1.5"></path>
+<!-- Node 1: Transformers -->
+<g class="cursor-pointer">
+<circle class="fill-surface-container" cx="65" cy="50" r="18"></circle>
+<circle class="fill-secondary" cx="65" cy="50" r="6"></circle>
+<text class="fill-on-surface font-label-sm text-[9px] font-medium" text-anchor="middle" x="65" y="78">Transformers</text>
+</g>
+<!-- Node 2: Atenção Cruzada -->
+<g class="cursor-pointer">
+<circle class="fill-secondary-fixed" cx="165" cy="40" r="22"></circle>
+<circle class="fill-secondary" cx="165" cy="40" r="8"></circle>
+<text class="fill-on-surface font-label-sm text-[9px] font-semibold" text-anchor="middle" x="165" y="70">Atenção Cruzada</text>
+</g>
+<!-- Node 3: Modelos de Raciocínio -->
+<g class="cursor-pointer">
+<circle class="fill-surface-container" cx="265" cy="65" r="16"></circle>
+<circle class="fill-secondary" cx="265" cy="65" r="5"></circle>
+<text class="fill-on-surface font-label-sm text-[9px]" text-anchor="middle" x="265" y="91">Modelos Raciocínio</text>
+</g>
+<!-- Node 4: Epistemologia -->
+<g class="cursor-pointer">
+<circle class="fill-surface-container" cx="85" cy="140" r="15"></circle>
+<circle class="fill-outline" cx="85" cy="140" r="5"></circle>
+<text class="fill-on-surface font-label-sm text-[9px]" text-anchor="middle" x="85" y="165">Epistemologia</text>
+</g>
+<!-- Node 5: Paradigmas de Kuhn -->
+<g class="cursor-pointer">
+<circle class="fill-secondary-fixed" cx="175" cy="140" r="20"></circle>
+<circle class="fill-secondary" cx="175" cy="140" r="7"></circle>
+<text class="fill-on-surface font-label-sm text-[9px] font-medium" text-anchor="middle" x="175" y="169">Paradigmas Kuhn</text>
+</g>
+<!-- Node 6: Consenso Descentralizado -->
+<g class="cursor-pointer">
+<circle class="fill-surface-container-high" cx="265" cy="140" r="17"></circle>
+<circle class="fill-secondary" cx="265" cy="140" r="6"></circle>
+<text class="fill-on-surface font-label-sm text-[9px]" text-anchor="middle" x="265" y="167">Consenso Dinâmico</text>
+</g>
+</svg>
+</div>
+<!-- Graph Health & Topology Metrics -->
+<div class="mt-space-sm p-space-sm rounded-lg bg-surface-container-low flex flex-wrap items-center justify-between gap-space-xs font-label-sm text-label-sm">
+<div class="flex items-center gap-1.5 text-on-surface">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span>3 Domínios Cruzados</span>
+</div>
+<div class="text-on-surface-variant">14 Conceitos-Chave</div>
+<div class="text-secondary font-medium">0 Lacunas Críticas</div>
+</div>
+</div>
+<!-- Sovereignty & Privacy Box -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-secondary/10 flex items-center justify-center text-secondary shrink-0">
+<span class="material-symbols-outlined text-[22px]">shield</span>
+</div>
+<div class="min-w-0">
+<div class="font-headline-sm text-headline-sm text-on-surface">
+              Privacidade de Dados &amp; Soberania
+            </div>
+<div class="font-label-sm text-label-sm text-secondary font-medium mt-0.5">
+              Garantia de Não-Vazamento e Criptografia L1
+            </div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs leading-relaxed">
+              As tuas fontes são vetorizadas e armazenadas estritamente no teu enclave local ou na tua instância soberana cifrada. Nenhum dado é partilhado ou usado para treinar modelos abertos (em total cumprimento da Lei n.º 22/11 da APD Angola).
+            </p>
+</div>
+</div>
+<div class="mt-space-sm pt-space-xs flex items-center justify-between text-on-surface-variant font-label-sm text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-secondary text-[14px]">lock_clock</span>
+            Zero-Knowledge Key Ring Ativo
+          </span>
+<span class="uppercase tracking-wider">AES-256-GCM</span>
+</div>
+</div>
+<!-- Quick Document Metrics Visualizer -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex items-center justify-between">
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">Indexador Embeddings</div>
+<div class="font-body-md text-body-md font-semibold text-on-surface">bge-large-en-v1.5 (Local Quantized)</div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm px-2 py-1 rounded bg-surface-container text-on-surface font-medium">
+            Latência: 12ms
+          </span>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Global Action Bar & Compliance Controls -->
+<div class="mt-space-xl pt-space-md flex flex-col sm:flex-row items-center justify-between gap-space-md">
+<button class="w-full sm:w-auto px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+      Voltar ao Passo 1
+    </button>
+<div class="w-full sm:w-auto flex items-center gap-space-sm">
+<button class="w-full sm:w-auto px-space-lg py-2.5 rounded-lg bg-primary-container hover:bg-primary text-surface-bright font-label-md text-label-md flex items-center justify-center gap-2 shadow-sm transition-all hover:scale-[1.01]" type="button">
+<span>Avançar para Calibração FSRS v4.5 (Passo 3)</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Micro Compliance Sub-strip -->
+<div class="mt-space-md text-center font-label-sm text-label-sm text-outline">
+    Isolamento Criptográfico Local L1 · Agência de Proteção de Dados (APD Angola Reg. Nº 084/2023)
+  </div>
+</div>
+<script>
+  // Simple interactive dropzone mock feedback
+  const dropzone = document.getElementById('dropzone');
+  if (dropzone) {
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('bg-surface-container');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('bg-surface-container');
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('bg-surface-container');
+      alert('Ficheiro submetido para indexação vetorial no enclave local.');
+    });
+  }
+</script></div></main><footer class="w-full py-space-lg px-gutter bg-surface-container-lowest shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="max-w-xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-space-sm font-label-sm text-label-sm text-on-surface-variant"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-on-surface-variant text-[16px]">gavel</span><span>APD Angola Reg. Nº 084/2023 Compliant</span></div><div class="flex items-center gap-space-md"><span class="text-outline">Zero-Knowledge Key Auth</span><span class="text-outline">•</span><span class="text-outline">Law 22/11 Grounded</span></div></div></footer></body></html>

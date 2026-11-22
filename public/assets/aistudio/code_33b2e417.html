@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+
+<html lang="pt"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-primary": "#ffffff", "outline-variant": "#c6c6cd", "primary-fixed": "#dae2fd", "on-error": "#ffffff", "on-surface-variant": "#45464d", "tertiary-container": "#07006c", "error-container": "#ffdad6", "outline": "#76777d", "surface-container-highest": "#d3e4fe", "on-error-container": "#93000a", "on-tertiary-fixed": "#07006c", "inverse-primary": "#bec6e0", "surface-container": "#e5eeff", "tertiary-fixed-dim": "#c0c1ff", "surface-container-low": "#eff4ff", "primary": "#000000", "on-secondary": "#ffffff", "on-surface": "#0b1c30", "error": "#ba1a1a", "on-tertiary": "#ffffff", "background": "#f8f9ff", "secondary": "#006591", "secondary-fixed": "#c9e6ff", "on-primary-fixed-variant": "#3f465c", "primary-fixed-dim": "#bec6e0", "on-tertiary-fixed-variant": "#2f2ebe", "on-background": "#0b1c30", "surface-container-high": "#dce9ff", "tertiary": "#000000", "primary-container": "#131b2e", "surface-dim": "#cbdbf5", "on-secondary-fixed-variant": "#004c6e", "inverse-on-surface": "#eaf1ff", "secondary-container": "#39b8fd", "on-tertiary-container": "#7073ff", "on-primary-fixed": "#131b2e", "surface-variant": "#d3e4fe", "on-primary-container": "#7c839b", "surface-bright": "#f8f9ff", "inverse-surface": "#213145", "surface": "#f8f9ff", "surface-container-lowest": "#ffffff", "secondary-fixed-dim": "#89ceff", "tertiary-fixed": "#e1e0ff", "on-secondary-container": "#004666", "surface-tint": "#565e74", "on-secondary-fixed": "#001e2f" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter": "1rem", "space-xl": "1.5rem", "space-md": "0.75rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "space-lg": "1rem" }, "fontFamily": { "label-md": [ "JetBrains Mono" ], "headline-lg-mobile": [ "Inter" ], "body-lg": [ "Inter" ], "label-sm": [ "JetBrains Mono" ], "label-lg": [ "JetBrains Mono" ], "headline-sm": [ "Inter" ], "body-sm": [ "Inter" ], "display-lg": [ "Inter" ], "headline-lg": [ "Inter" ], "headline-md": [ "Inter" ], "body-md": [ "Inter" ] }, "fontSize": { "label-md": [ "0.75rem", { "lineHeight": "1rem", "letterSpacing": "0em", "fontWeight": "500" } ], "headline-lg-mobile": [ "1.5rem", { "lineHeight": "2rem", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "body-lg": [ "1rem", { "lineHeight": "1.625rem", "fontWeight": "400" } ], "label-sm": [ "0.6875rem", { "lineHeight": "0.875rem", "letterSpacing": "0.02em", "fontWeight": "500" } ], "label-lg": [ "0.875rem", { "lineHeight": "1.25rem", "letterSpacing": "-0.01em", "fontWeight": "500" } ], "headline-sm": [ "1rem", { "lineHeight": "1.5rem", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "body-sm": [ "0.75rem", { "lineHeight": "1.125rem", "fontWeight": "400" } ], "display-lg": [ "2.25rem", { "lineHeight": "2.75rem", "letterSpacing": "-0.025em", "fontWeight": "700" } ], "headline-lg": [ "1.75rem", { "lineHeight": "2.25rem", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-md": [ "1.25rem", { "lineHeight": "1.75rem", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "body-md": [ "0.875rem", { "lineHeight": "1.375rem", "fontWeight": "400" } ] } } } }</script></head><body class="bg-background font-body-md text-on-surface antialiased min-h-screen"><header class="fixed top-0 left-0 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-md z-50 shadow-[0_1px_8px_rgba(0,0,0,0.04)] px-space-lg flex items-center justify-between"><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-sm"><div class="w-7 h-7 bg-primary flex items-center justify-center rounded"><span class="material-symbols-outlined text-on-primary text-[18px]">neurology</span></div><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight">Kudula Studio</span></div><div class="h-5 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1 rounded border border-outline-variant/30 text-on-surface"><span class="material-symbols-outlined text-secondary text-[16px]">folder_supervised</span><span class="font-label-sm text-label-sm text-on-surface font-semibold">Corpus:</span><span class="font-body-sm text-body-sm text-on-surface font-medium truncate max-w-[200px]">Teorias da Aprendizagem &amp; IA</span><span class="material-symbols-outlined text-on-surface-variant text-[16px] ml-1">expand_more</span></div></div><nav class="hidden xl:flex items-center gap-space-xs bg-surface-container-low p-1 rounded-lg border border-outline-variant/20" data-active-classes="bg-primary-container text-on-primary font-semibold shadow-sm"><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="studio" href="#">Studio</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="courses" href="#">Courses</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="simulation" href="#">Simulation</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="knowledge-graph" href="#">Knowledge Graph</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="citations-and-rag" href="#">Citations &amp; RAG</a></nav><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs"><button class="h-8 px-space-sm bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm rounded flex items-center gap-1.5 transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">ios_share</span><span>Exportar</span></button><button class="h-8 px-space-sm bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm rounded flex items-center gap-1.5 transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">share</span><span>Partilhar</span></button></div><div class="h-5 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-sm pl-1"><div class="text-right hidden sm:block"><div class="font-body-sm text-body-sm font-semibold text-on-surface leading-none">Manuel</div><div class="font-label-sm text-label-sm text-on-surface-variant">Academic Lead</div></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><aside class="fixed left-0 top-14 bottom-10 w-16 bg-surface-container-lowest z-40 flex flex-col items-center py-space-md border-r border-outline-variant/20 shadow-[1px_0_6px_rgba(0,0,0,0.02)]"><div class="flex flex-col items-center gap-space-sm w-full"><button class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface transition-colors" title="Active Workspace"><span class="material-symbols-outlined text-[20px]">grid_view</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Course Syllabus"><span class="material-symbols-outlined text-[20px]">menu_book</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="pgvector Memory Store"><span class="material-symbols-outlined text-[20px]">database</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Synthetic Simulations"><span class="material-symbols-outlined text-[20px]">psychology</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Interactive Graph"><span class="material-symbols-outlined text-[20px]">hub</span></button></div><div class="mt-auto flex flex-col items-center gap-space-xs"><button class="w-10 h-10 rounded-lg bg-secondary/10 hover:bg-secondary/20 text-secondary flex items-center justify-center transition-colors" title="Kudu Copilot Panel"><span class="material-symbols-outlined text-[20px]">auto_awesome</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Settings"><span class="material-symbols-outlined text-[20px]">tune</span></button></div></aside><aside class="fixed left-16 top-14 bottom-10 w-64 bg-surface-container-low z-30 flex flex-col border-r border-outline-variant/20 shadow-[1px_0_8px_rgba(0,0,0,0.02)] overflow-y-auto"><div class="p-space-md border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-lowest/60"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[18px]">library_books</span><span class="font-label-lg text-label-lg font-semibold text-on-surface">Active Corpus</span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">v2.4-emb</span></div><div class="p-space-md space-y-space-md"><div class="space-y-space-xs"><div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-between"><span>Syllabus Structure</span><span class="material-symbols-outlined text-[14px]">unfold_more</span></div><div class="space-y-1 font-body-sm text-body-sm text-on-surface"><div class="p-1.5 rounded hover:bg-surface-container flex items-center gap-2 cursor-pointer"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">subdirectory_arrow_right</span><span class="truncate">1. Construtivismo &amp; Vygotsky</span></div><div class="p-1.5 rounded hover:bg-surface-container flex items-center gap-2 cursor-pointer"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">subdirectory_arrow_right</span><span class="truncate">2. Cognitivismo &amp; Memória</span></div><div class="p-1.5 rounded hover:bg-surface-container flex items-center gap-2 cursor-pointer"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">subdirectory_arrow_right</span><span class="truncate">3. LLMs na Avaliação Formativa</span></div></div></div><div class="space-y-space-xs"><div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-between"><span>Workspace Files (pgvector)</span><span class="material-symbols-outlined text-[14px]">filter_list</span></div><div class="space-y-1.5 font-label-sm text-label-sm"><div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/20 space-y-1"><div class="flex items-center justify-between text-on-surface font-semibold"><span class="truncate max-w-[150px]">vygotsky_1978_mind.pdf</span><span class="text-secondary text-[11px]">1536-dim</span></div><div class="text-on-surface-variant text-[10px] flex items-center justify-between"><span>1,248 chunks</span><span>cos: 0.941</span></div></div><div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/20 space-y-1"><div class="flex items-center justify-between text-on-surface font-semibold"><span class="truncate max-w-[150px]">piaget_stages_eval.pdf</span><span class="text-secondary text-[11px]">1536-dim</span></div><div class="text-on-surface-variant text-[10px] flex items-center justify-between"><span>864 chunks</span><span>cos: 0.887</span></div></div><div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/20 space-y-1"><div class="flex items-center justify-between text-on-surface font-semibold"><span class="truncate max-w-[150px]">rag_pedagogy_survey.md</span><span class="text-secondary text-[11px]">1536-dim</span></div><div class="text-on-surface-variant text-[10px] flex items-center justify-between"><span>412 chunks</span><span>cos: 0.912</span></div></div></div></div></div></aside><div class="pl-80 pb-10"><main class="relative pt-14 w-full px-space-lg bg-surface min-h-[calc(100vh-3.5rem-2.5rem)]"><div class="flex flex-col w-full">
+<!-- Multi-Zone Interior: Canvas Central Split (Central Workspace + Tutor Kudu Intelligence Panel) -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg w-full items-start">
+<!-- CENTRAL WORKSPACE CANVAS (Cols 1-8 in 12-col desktop layout) -->
+<section class="xl:col-span-8 flex flex-col gap-space-md min-w-0">
+<!-- Workspace Sub-Header & Tab Bar -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-sm flex items-center justify-between">
+<div class="flex items-center gap-space-xs overflow-x-auto min-w-0">
+<div class="flex items-center gap-2 px-space-md py-1.5 rounded-lg bg-surface-container-high text-on-surface font-body-sm text-body-sm font-semibold shadow-xs">
+<span class="material-symbols-outlined text-[16px] text-secondary">auto_stories</span>
+<span class="truncate">Módulo 02: Arquitetura Cognitiva &amp; Redes</span>
+<span class="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
+</div>
+<div class="flex items-center gap-2 px-space-md py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant font-body-sm text-body-sm hover:text-on-surface cursor-pointer transition-colors">
+<span class="material-symbols-outlined text-[16px]">account_tree</span>
+<span>Matriz Taxonómica</span>
+</div>
+<div class="flex items-center gap-2 px-space-md py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant font-body-sm text-body-sm hover:text-on-surface cursor-pointer transition-colors">
+<span class="material-symbols-outlined text-[16px]">history_edu</span>
+<span>Logs de Recuperação pgvector</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs pl-space-sm shrink-0">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-on-surface font-medium">Diff Mode: Ativo</span>
+<button class="w-7 h-7 rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-container hover:text-on-surface" title="Expandir visualização" type="button">
+<span class="material-symbols-outlined text-[18px]">fullscreen</span>
+</button>
+</div>
+</div>
+<!-- Human-In-The-Loop Hero Banner (Warning & Context) -->
+<div class="relative overflow-hidden rounded-xl bg-surface-container p-space-lg shadow-sm">
+<div class="absolute -right-10 -bottom-10 w-48 h-48 bg-secondary-fixed opacity-40 rounded-full blur-2xl pointer-events-none"></div>
+<div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md relative z-10">
+<div class="flex items-start gap-space-md">
+<div class="w-10 h-10 rounded-xl bg-secondary text-on-secondary flex items-center justify-center shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-[24px]">gavel</span>
+</div>
+<div class="space-y-0.5">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold">Orquestrador de Governação Pedagógica</span>
+<span class="px-2 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-sm font-semibold flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+                  EVENTO: APPROVAL_REQUIRED
+                </span>
+</div>
+<h1 class="font-headline-md text-headline-md text-on-surface">Alteração Estrutural Pendente de Validação Académica</h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-2xl">
+                O agente <strong class="text-on-surface">Tutor Kudu</strong> formulou uma reconfiguração do Módulo 02 com base no corpus recém-indexado (<code class="font-label-sm text-label-sm text-secondary bg-surface-container-lowest px-1 py-0.5 rounded">Siemens_2005_Connectivism.pdf</code>). A substituição de lições requer despacho deliberado do Lead Researcher.
+              </p>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0 self-end md:self-auto">
+<div class="text-right">
+<div class="font-label-sm text-label-sm text-on-surface-variant">Confiança Sintética</div>
+<div class="font-headline-sm text-headline-sm text-secondary font-semibold">97.8%</div>
+</div>
+<div class="w-10 h-10 rounded-full bg-surface-container-lowest flex items-center justify-center shadow-xs">
+<svg class="w-7 h-7 -rotate-90 text-secondary" viewbox="0 0 36 36">
+<circle cx="18" cy="18" fill="none" r="14" stroke="#d3e4fe" stroke-width="3"></circle>
+<circle cx="18" cy="18" fill="none" r="14" stroke="currentColor" stroke-dasharray="88" stroke-dashoffset="2" stroke-linecap="round" stroke-width="3"></circle>
+</svg>
+</div>
+</div>
+</div>
+</div>
+<!-- VISUAL SIDE-BY-SIDE DIFF MATRIX -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-lg">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs pb-space-xs">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Comparador Canónico de Estrutura Curricular</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Análise de impacto em tempo real gerada pelo motor vetorial pgvector</p>
+</div>
+<div class="flex items-center gap-space-xs font-label-sm text-label-sm">
+<span class="flex items-center gap-1.5 px-2 py-1 rounded bg-surface-container-low text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-outline-variant"></span> Inalterado
+            </span>
+<span class="flex items-center gap-1.5 px-2 py-1 rounded bg-error-container/40 text-on-error-container">
+<span class="w-2 h-2 rounded-full bg-error"></span> Depreciado / Substituído
+            </span>
+<span class="flex items-center gap-1.5 px-2 py-1 rounded bg-surface-container-highest text-on-secondary-container">
+<span class="w-2 h-2 rounded-full bg-secondary"></span> Nova Proposta v2.0
+            </span>
+</div>
+</div>
+<!-- The 2-Column Diff Surface -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md items-start">
+<!-- LEFT: Current Production Version (v1.2) -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between bg-surface-container-lowest p-space-sm rounded-lg shadow-xs">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-label-sm text-label-sm font-semibold">Produção v1.2</span>
+<span class="font-body-sm text-body-sm font-semibold text-on-surface">3 Lições Ativas</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">lock</span> Bloqueado em Matrícula
+              </span>
+</div>
+<!-- Lesson 2.1 Current -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">2.1</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Modelos Tradicionais de Assimilação</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">45 min</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Análise do processamento interno de informação sob a perspetiva cognitivista clássica e esquemas mentais piagetianos.
+              </p>
+<div class="flex items-center gap-2 pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant">Bloom: Compreensão</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">RAG: Piaget_1952</span>
+</div>
+</div>
+<!-- Lesson 2.2 Current (Deprecating) -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs opacity-75">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-error-container text-on-error-container">2.2</span>
+<span class="font-headline-sm text-headline-sm text-on-surface line-through decoration-error">Limitações dos Nós Estáticos de Memória</span>
+</div>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-semibold">Substituir</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Tratamento estritamente individualista da retenção e recuperação mnésica em cenários pré-digitais.
+              </p>
+<div class="flex items-center gap-2 pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant">Bloom: Análise</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">RAG: Miller_1956</span>
+</div>
+</div>
+<!-- Lesson 2.3 Current (Deprecating) -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs opacity-75">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-error-container text-on-error-container">2.3</span>
+<span class="font-headline-sm text-headline-sm text-on-surface line-through decoration-error">Exercícios Estruturados de Fixação</span>
+</div>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-semibold">Substituir</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Quizzes lineares de múltipla escolha com gabarito estático e retroalimentação padronizada.
+              </p>
+<div class="flex items-center gap-2 pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface-variant">Bloom: Aplicação Baixa</span>
+</div>
+</div>
+</div>
+<!-- RIGHT: Proposed Reformulated Version (v2.0) -->
+<div class="bg-surface-container rounded-xl p-space-md flex flex-col gap-space-md shadow-xs">
+<div class="flex items-center justify-between bg-surface-container-lowest p-space-sm rounded-lg shadow-xs">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">Proposta v2.0 (Kudu)</span>
+<span class="font-body-sm text-body-sm font-semibold text-secondary">4 Lições Dinâmicas</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-medium flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span> Alinhamento RAG 99.4%
+              </span>
+</div>
+<!-- Lesson 2.1 Refined -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface">2.1</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Da Assimilação Individual à Cognição Distribuída</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Reescrita</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Ponte epistemológica entre Piaget/Vygotsky e a ecologia das redes contemporâneas.
+              </p>
+<div class="flex items-center gap-2 pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container text-on-surface font-semibold">Bloom: Analisar &amp; Comparar</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container-low text-secondary">[Doc 14, p.4]</span>
+</div>
+</div>
+<!-- Lesson 2.2 NEW -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-secondary text-on-secondary font-bold">2.2 NOVO</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Conectivismo de Siemens: O Saber Reside nas Conexões</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">60 min</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                O conhecimento não reside apenas no indivíduo, mas em redes de dispositivos e agentes de IA integrados.
+              </p>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-highest text-on-secondary-container font-semibold">Bloom: Sintetizar &amp; Avaliar</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed-variant font-semibold cursor-pointer hover:bg-secondary hover:text-on-secondary transition-colors">[Siemens_2005, p.12-18]</span>
+</div>
+</div>
+<!-- Lesson 2.3 NEW -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-secondary text-on-secondary font-bold">2.3 NOVO</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Agentes Autómatos como Participantes de Aprendizagem</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">50 min</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Sistemas RAG e LLMs orquestrados atuando como mediadores de andaime na Zona de Desenvolvimento Proximal.
+              </p>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-highest text-on-secondary-container font-semibold">Bloom: Criar</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed-variant font-semibold cursor-pointer hover:bg-secondary hover:text-on-secondary transition-colors">[rag_survey_2024, p.8]</span>
+</div>
+</div>
+<!-- Lesson 2.4 NEW -->
+<div class="bg-surface-container-lowest rounded-lg p-space-md space-y-space-xs shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-secondary text-on-secondary font-bold">2.4 NOVO</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Laboratório Prático: Orquestração de Grafos de Conhecimento</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">75 min</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Simulação empírica de navegação conectivista e avaliação crítica de alucinações vs fatos fundamentados.
+              </p>
+<div class="flex items-center justify-between pt-1">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container-highest text-on-secondary-container font-semibold">Bloom: Produção Prática</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface">Interactive Studio</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Student Cohort Impact Warning & Policy Trigger -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md">
+<div class="flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[22px] mt-0.5">group_work</span>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface">Impacto na Coorte Ativa de Alunos</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Existem <strong class="text-on-surface">18 estudantes inscritos</strong> que já concluíram a antiga lição 2.1. A aprovação da versão v2.0 exige política de transição pedagógica.
+              </p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm shrink-0 w-full md:w-auto">
+<label class="flex items-center gap-2 bg-surface-container-lowest px-space-md py-1.5 rounded-lg text-on-surface font-body-sm text-body-sm shadow-xs cursor-pointer select-none">
+<input checked="" class="text-secondary focus:ring-0" name="student_migration_policy" type="radio"/>
+<span>Migrar progresso automaticamente para Trilha v2.0</span>
+</label>
+<label class="flex items-center gap-2 bg-surface-container-lowest px-space-md py-1.5 rounded-lg text-on-surface-variant font-body-sm text-body-sm shadow-xs cursor-pointer select-none">
+<input class="text-secondary focus:ring-0" name="student_migration_policy" type="radio"/>
+<span>Manter coorte atual em v1.2 Legado</span>
+</label>
+</div>
+</div>
+</div>
+<!-- VISUAL PEDAGOGICAL TAXONOMY METRICS (Bento Grid) -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-md">
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm space-y-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Nível Taxonómico Superior</span>
+<span class="material-symbols-outlined text-secondary text-[18px]">trending_up</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-display-lg text-display-lg font-bold text-on-surface">+32%</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Bloom: Criar &amp; Avaliar</span>
+</div>
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 78%;"></div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Eleva tarefas de memorização mecânica para construção em rede.</p>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm space-y-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Fundamentação RAG</span>
+<span class="material-symbols-outlined text-secondary text-[18px]">verified</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-display-lg text-display-lg font-bold text-on-surface">32</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Novos Chunks Vetoriais</span>
+</div>
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 94%;"></div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Cosine similarity médio de 0.941 com Siemens e Vygotsky.</p>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm space-y-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Preservação de Dados</span>
+<span class="material-symbols-outlined text-secondary text-[18px]">inventory_2</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-display-lg text-display-lg font-bold text-on-surface">100%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Snapshot Seguro</span>
+</div>
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 100%;"></div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Versão v1.2 arquivada em <code class="font-label-sm text-label-sm text-secondary">studio_artifacts</code>.</p>
+</div>
+</div>
+</section>
+<!-- RIGHT: TUTOR KUDU INTELLIGENCE PANEL (Cols 9-12 in 12-col desktop layout - 400px equivalent) -->
+<aside class="xl:col-span-4 flex flex-col gap-space-md">
+<!-- Tutor Kudu Header & Execution Pipeline Tracker -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shadow-xs">
+<span class="material-symbols-outlined text-[20px] text-secondary-container">psychology</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm text-on-surface font-semibold flex items-center gap-1.5">
+<span>Tutor Kudu Copilot</span>
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">Syllabus Synthesis Engine v3.4</div>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-surface-container-highest text-on-secondary-container font-label-sm text-label-sm font-semibold flex items-center gap-1.5 shadow-xs">
+<span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+            Aguardando Despacho
+          </span>
+</div>
+<!-- EXECUTION TRACKER NODE PIPELINE -->
+<div class="bg-surface-container-low rounded-lg p-space-sm space-y-space-sm">
+<div class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant font-semibold flex items-center justify-between">
+<span>RAG Execution Pipeline</span>
+<span class="text-secondary font-mono">Run #8492</span>
+</div>
+<div class="space-y-2 font-label-sm text-label-sm">
+<!-- Step 1 Complete -->
+<div class="flex items-center justify-between text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-4 h-4 rounded-full bg-surface-container-highest text-secondary flex items-center justify-center text-[11px] font-bold">✓</span>
+<span>Análise de Siemens_2005.pdf</span>
+</div>
+<span class="text-on-surface-variant font-mono">148ms</span>
+</div>
+<!-- Step 2 Complete -->
+<div class="flex items-center justify-between text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-4 h-4 rounded-full bg-surface-container-highest text-secondary flex items-center justify-center text-[11px] font-bold">✓</span>
+<span>Mapeamento de Convergência Vygotsky</span>
+</div>
+<span class="text-on-surface-variant font-mono">312ms</span>
+</div>
+<!-- Step 3 Complete -->
+<div class="flex items-center justify-between text-on-surface">
+<div class="flex items-center gap-2">
+<span class="w-4 h-4 rounded-full bg-surface-container-highest text-secondary flex items-center justify-center text-[11px] font-bold">✓</span>
+<span>Redesenho Curricular Módulo 2</span>
+</div>
+<span class="text-on-surface-variant font-mono">540ms</span>
+</div>
+<!-- Step 4 Waiting Human Decision -->
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-lowest text-on-surface shadow-xs font-semibold">
+<div class="flex items-center gap-2">
+<span class="w-4 h-4 rounded-full bg-secondary text-on-secondary flex items-center justify-center text-[10px] animate-pulse">⏳</span>
+<span>Validação Human-in-the-Loop</span>
+</div>
+<span class="text-secondary font-mono">Pendente</span>
+</div>
+</div>
+</div>
+</div>
+<!-- CANONICAL HUMAN-IN-THE-LOOP APPROVAL CARD (Primary Deliverable) -->
+<div class="relative bg-surface-container-lowest rounded-xl shadow-md p-space-lg flex flex-col gap-space-md overflow-hidden">
+<!-- Decorative Ambient Light Shield -->
+<div class="absolute top-0 right-0 w-32 h-32 bg-secondary-container/20 rounded-bl-full pointer-events-none"></div>
+<!-- Header of Card -->
+<div class="flex items-start gap-space-sm relative z-10">
+<div class="w-10 h-10 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[22px]">verified_user</span>
+</div>
+<div class="space-y-0.5">
+<div class="flex items-center gap-1.5">
+<span class="font-label-sm text-label-sm font-semibold uppercase text-secondary">Autorização Curricular</span>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Lead Researcher</span>
+</div>
+<h3 class="font-headline-md text-headline-md text-on-surface leading-tight">Aprovação Necessária: Substituição de Módulo</h3>
+</div>
+</div>
+<!-- Copilot Justification Body -->
+<div class="bg-surface-container-low rounded-lg p-space-md space-y-space-xs text-on-surface">
+<div class="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]">notes</span>
+            Justificação Pedagógica do Tutor Kudu:
+          </div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+            «A estrutura prévia da lição 2.2 abordava o armazenamento mnésico como fenómeno puramente estático. A integração das páginas 12 a 18 da obra fundacional de <strong class="text-on-surface">Siemens (2005)</strong> permite elevar o estudante à compreensão de que o ato de aprender hoje é a capacidade de navegar e nutrir redes informacionais contínuas. A proposta v2.0 aumenta o envolvimento reflexivo e remove redundâncias desatualizadas.»
+          </p>
+</div>
+<!-- Summary Statistics Pills -->
+<div class="grid grid-cols-3 gap-space-xs text-center">
+<div class="p-2 rounded-lg bg-surface-container">
+<div class="font-headline-sm text-headline-sm font-bold text-on-surface">+2</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant truncate">Lições Novas</div>
+</div>
+<div class="p-2 rounded-lg bg-surface-container">
+<div class="font-headline-sm text-headline-sm font-bold text-on-surface">1</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant truncate">Reescrita</div>
+</div>
+<div class="p-2 rounded-lg bg-surface-container">
+<div class="font-headline-sm text-headline-sm font-bold text-secondary">0</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant truncate">Perdas (Backup)</div>
+</div>
+</div>
+<!-- Decision Action Button Group -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<!-- Primary Action: Approve & Publish -->
+<button class="w-full h-11 px-space-md bg-secondary text-on-secondary rounded-lg font-body-sm text-body-sm font-semibold flex items-center justify-center gap-2 shadow-sm hover:opacity-95 active:scale-[0.99] transition-all" type="button">
+<span class="material-symbols-outlined text-[20px]">check_circle</span>
+<span>Aprovar e Publicar Módulo v2.0</span>
+</button>
+<!-- Secondary Action: Reject & Maintain Current -->
+<button class="w-full h-10 px-space-md bg-surface-container hover:bg-surface-container-high text-on-surface rounded-lg font-body-sm text-body-sm font-medium flex items-center justify-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">undo</span>
+<span>Rejeitar Proposta e Manter v1.2</span>
+</button>
+</div>
+<!-- Tertiary Action: Prompt Refinement Field -->
+<div class="pt-space-xs space-y-space-xs">
+<label class="font-label-sm text-label-sm text-on-surface-variant flex items-center justify-between">
+<span>Ou solicite ajustes específicos ao Tutor:</span>
+<span class="text-secondary font-mono">Cmd + Enter</span>
+</label>
+<div class="relative flex items-center">
+<input class="w-full h-9 pl-3 pr-9 rounded-lg bg-surface-container-low text-on-surface placeholder:text-on-surface-variant/60 font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-lowest focus:ring-1 focus:ring-secondary" placeholder="Ex: Manter lição 2.3 clássica como apêndice complementar..." type="text"/>
+<button class="absolute right-1.5 w-6 h-6 rounded flex items-center justify-center text-secondary hover:bg-surface-container transition-colors" title="Submeter refinamento" type="button">
+<span class="material-symbols-outlined text-[16px]">send</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Supplementary Provenance Widget (Active Grounding Sources) -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm p-space-md space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">menu_book</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Fontes RAG Fundamentadoras</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">pgvector DB</span>
+</div>
+<div class="space-y-space-xs font-label-sm text-label-sm">
+<div class="p-2 rounded-lg bg-surface-container-low flex items-center justify-between">
+<div class="truncate max-w-[240px]">
+<div class="font-semibold text-on-surface truncate">Siemens_2005_Connectivism.pdf</div>
+<div class="text-on-surface-variant text-[10px]">Chunks: 12, 14, 15, 18 • Vector Dim: 1536</div>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-secondary font-mono font-bold">0.962 cos</span>
+</div>
+<div class="p-2 rounded-lg bg-surface-container-low flex items-center justify-between">
+<div class="truncate max-w-[240px]">
+<div class="font-semibold text-on-surface truncate">vygotsky_1978_mind_society.pdf</div>
+<div class="text-on-surface-variant text-[10px]">Chunks: 88, 89, 94 • Vector Dim: 1536</div>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-secondary font-mono font-bold">0.914 cos</span>
+</div>
+</div>
+</div>
+</aside>
+</div>
+</div></main></div><footer class="fixed bottom-0 left-0 right-0 h-10 bg-surface-container-low border-t border-outline-variant/20 z-50 flex items-center justify-between px-space-lg font-label-sm text-label-sm text-on-surface-variant shadow-[0_-1px_6px_rgba(0,0,0,0.02)]"><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span><span class="font-medium text-on-surface">Corpus Pipeline:</span><span>8 Sources Active</span></div><div class="h-3.5 w-px bg-outline-variant/30"></div><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px] text-secondary">verified</span><span class="font-medium text-on-surface">RAG Grounding:</span><span class="text-secondary font-semibold">99.4% Verified</span></div><div class="h-3.5 w-px bg-outline-variant/30 hidden md:block"></div><div class="hidden md:flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">data_object</span><span class="font-medium text-on-surface">Context Tokens:</span><span>14,820 / 32,768</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">speed</span><span class="font-medium text-on-surface">SLA Latency:</span><span>240ms</span></div><div class="h-3.5 w-px bg-outline-variant/30"></div><div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-container text-on-surface font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-secondary"></span><span>Engine Live</span></div></div></footer></body></html>

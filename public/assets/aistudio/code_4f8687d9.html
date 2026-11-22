@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"on-surface":"#0b1c30","surface-container":"#e5eeff","surface-dim":"#cbdbf5","on-primary-fixed-variant":"#3f465c","secondary-container":"#39b8fd","surface-container-low":"#eff4ff","on-error-container":"#93000a","on-tertiary-fixed-variant":"#2f2ebe","tertiary":"#000000","surface-tint":"#565e74","on-surface-variant":"#45464d","on-background":"#0b1c30","surface-bright":"#f8f9ff","on-tertiary-container":"#7073ff","on-primary":"#ffffff","surface-container-lowest":"#ffffff","on-tertiary":"#ffffff","secondary":"#006591","on-secondary-fixed":"#001e2f","secondary-fixed":"#c9e6ff","surface":"#f8f9ff","tertiary-fixed-dim":"#c0c1ff","outline":"#76777d","error":"#ba1a1a","on-error":"#ffffff","tertiary-container":"#07006c","inverse-on-surface":"#eaf1ff","primary":"#000000","background":"#f8f9ff","primary-fixed":"#dae2fd","primary-container":"#131b2e","on-primary-fixed":"#131b2e","outline-variant":"#c6c6cd","on-tertiary-fixed":"#07006c","surface-variant":"#d3e4fe","tertiary-fixed":"#e1e0ff","on-secondary":"#ffffff","surface-container-high":"#dce9ff","primary-fixed-dim":"#bec6e0","surface-container-highest":"#d3e4fe","error-container":"#ffdad6","on-primary-container":"#7c839b","secondary-fixed-dim":"#89ceff","on-secondary-container":"#004666","inverse-surface":"#213145","inverse-primary":"#bec6e0","on-secondary-fixed-variant":"#004c6e"},borderRadius:{DEFAULT:"0.125rem",lg:"0.25rem",xl:"0.5rem",full:"0.75rem"},spacing:{"space-sm":"0.5rem",gutter:"1rem",margin:"1rem","space-lg":"1rem","space-xl":"1.5rem","space-md":"0.75rem","space-xs":"0.25rem"},fontFamily:{"headline-sm":["Inter"],"body-lg":["Inter"],"display-lg":["Inter"],"label-lg":["JetBrains Mono"],"headline-md":["Inter"],"headline-lg":["Inter"],"label-md":["JetBrains Mono"],"label-sm":["JetBrains Mono"],"body-md":["Inter"],"headline-lg-mobile":["Inter"],"body-sm":["Inter"]},fontSize:{"headline-sm":["1rem",{lineHeight:"1.5rem",letterSpacing:"-0.01em",fontWeight:"600"}],"body-lg":["1rem",{lineHeight:"1.625rem",fontWeight:"400"}],"display-lg":["2.25rem",{lineHeight:"2.75rem",letterSpacing:"-0.025em",fontWeight:"700"}],"label-lg":["0.875rem",{lineHeight:"1.25rem",letterSpacing:"-0.01em",fontWeight:"500"}],"headline-md":["1.25rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-lg":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"600"}],"label-md":["0.75rem",{lineHeight:"1rem",letterSpacing:"0em",fontWeight:"500"}],"label-sm":["0.6875rem",{lineHeight:"0.875rem",letterSpacing:"0.02em",fontWeight:"500"}],"body-md":["0.875rem",{lineHeight:"1.375rem",fontWeight:"400"}],"headline-lg-mobile":["1.5rem",{lineHeight:"2rem",letterSpacing:"-0.015em",fontWeight:"600"}],"body-sm":["0.75rem",{lineHeight:"1.125rem",fontWeight:"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 bottom-0 w-16 bg-primary-container z-50 flex flex-col items-center py-space-md justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col items-center gap-space-lg w-full"><a class="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center text-on-secondary shadow-md hover:bg-secondary-container hover:text-on-secondary-container transition-all" data-path="inicio" href="#"><span class="material-symbols-outlined text-[20px]">neurology</span></a><nav class="flex flex-col items-center gap-space-sm w-full px-space-xs" data-active-classes="bg-surface/15 text-secondary-fixed-dim rounded-lg"><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="inicio" href="#" title="Início"><span class="material-symbols-outlined text-[20px]">home</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Início</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="biblioteca" href="#" title="Biblioteca"><span class="material-symbols-outlined text-[20px]">local_library</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Biblioteca</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="revisao" href="#" title="Revisão"><span class="material-symbols-outlined text-[20px]">psychology_alt</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Revisão</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="carreira" href="#" title="Carreira"><span class="material-symbols-outlined text-[20px]">trending_up</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Carreira</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="comunidade" href="#" title="Comunidade"><span class="material-symbols-outlined text-[20px]">forum</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Comunidade</span></a></nav></div><div class="flex flex-col items-center gap-space-md w-full px-space-xs"><a class="w-10 h-10 flex items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="configuracoes" href="#" title="Configurações"><span class="material-symbols-outlined text-[20px]">settings</span></a><a class="w-10 h-10 flex items-center justify-center rounded-lg" data-path="perfil" href="#" title="Perfil"><div class="w-8 h-8 rounded-full bg-secondary-fixed flex items-center justify-center"><span class="material-symbols-outlined text-on-secondary-fixed text-[18px]">person</span></div></a></div></aside><div class="pl-16"><header class="fixed top-0 left-16 right-0 h-16 bg-surface/90 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 w-full px-space-lg flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md min-w-0"><div class="flex items-center gap-space-xs font-label-md text-on-surface-variant truncate"><span class="material-symbols-outlined text-[16px] text-secondary">folder_open</span><a class="hover:text-on-surface transition-colors truncate" data-path="biblioteca" href="#">Biblioteca</a><span class="text-outline-variant font-label-sm">/</span><span class="hover:text-on-surface transition-colors truncate">Introdução à Economia</span><span class="text-outline-variant font-label-sm">/</span><span class="font-headline-sm text-on-surface truncate">03 · Oferta e Procura</span></div></div><div class="flex items-center gap-space-lg"><nav class="flex items-center bg-surface-container-low p-space-xs rounded-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]" data-active-classes="bg-surface-container-high text-on-surface font-semibold shadow-sm"><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="estudo-ativo" href="#"><span class="material-symbols-outlined text-[15px]">edit_note</span>Ler Ativo</a><a aria-current="page" class="px-space-md py-space-xs transition-colors rounded-lg flex items-center gap-1.5 bg-surface-container-high text-on-surface font-semibold shadow-sm" data-path="resumo-analitico" href="#"><span class="material-symbols-outlined text-[15px]">summarize</span>Resumo</a><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="mapa-mental" href="#"><span class="material-symbols-outlined text-[15px]">account_tree</span>Mapa Mental</a><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="estudo-audio" href="#"><span class="material-symbols-outlined text-[15px]">headphones</span>Ouvir</a></nav><div class="flex items-center gap-space-sm pl-space-sm"><button class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" title="Compartilhar Sessão" type="button"><span class="material-symbols-outlined text-[18px]">ios_share</span></button><button class="px-space-md h-8 rounded-lg bg-secondary text-on-secondary font-label-md flex items-center gap-1.5 hover:bg-secondary-container hover:text-on-secondary-container transition-colors shadow-sm" title="Assistente Kudu AI" type="button"><span class="material-symbols-outlined text-[16px]">auto_awesome</span><span class="hidden xl:inline">Tutor Kudu</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></div></header><main class="relative pt-16 pb-10 w-full min-h-[calc(100vh-2.5rem)] bg-surface"><div class="flex flex-col w-full">
+<div class="w-full grid grid-cols-12 min-h-[calc(100vh-6.5rem)]">
+<!-- LEFT PANEL: Chapter Index & Grounded Sources (260px equiv -> 3 cols / 2.5 cols desktop) -->
+<aside class="col-span-12 lg:col-span-3 xl:col-span-2 bg-surface-container-low p-space-md flex flex-col gap-space-lg select-none">
+<!-- Document Meta Card -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-secondary uppercase tracking-widest text-[9px] bg-secondary-fixed/50 px-1.5 py-0.5 rounded">RAG Grounded</span>
+<span class="font-label-sm text-on-surface-variant text-[10px]">v2.4 Live</span>
+</div>
+<h2 class="font-headline-sm text-on-surface mt-1 leading-snug">Introdução à Economia</h2>
+<p class="font-body-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-secondary">menu_book</span>
+          Capítulo 3 · Oferta e Procura
+        </p>
+<!-- Progress mini bar -->
+<div class="mt-space-sm pt-space-xs flex flex-col gap-1">
+<div class="flex justify-between font-label-sm text-[10px] text-on-surface-variant">
+<span>Síntese Concluída</span>
+<span class="font-semibold text-secondary">4 / 4 Secções</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-secondary w-full rounded-full transition-all duration-500"></div>
+</div>
+</div>
+</div>
+<!-- Sections Checklist -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-on-surface-variant text-[10px] uppercase tracking-wider px-1">Estrutura do Capítulo</span>
+<nav class="flex flex-col gap-1">
+<a class="group flex items-center justify-between px-space-sm py-2 rounded-lg bg-surface-container-lowest shadow-sm text-on-surface hover:bg-surface-container transition-all" href="#sec-3-1">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[16px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-sm text-on-surface font-medium truncate">3.1 O que é um mercado</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant bg-surface-container px-1 rounded">p.65</span>
+</a>
+<a class="group flex items-center justify-between px-space-sm py-2 rounded-lg bg-surface-container-lowest shadow-sm text-on-surface hover:bg-surface-container transition-all" href="#sec-3-2">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[16px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-sm text-on-surface font-medium truncate">3.2 A lei da procura</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant bg-surface-container px-1 rounded">p.68</span>
+</a>
+<a class="group flex items-center justify-between px-space-sm py-2 rounded-lg bg-surface-container-lowest shadow-sm text-on-surface hover:bg-surface-container transition-all" href="#sec-3-3">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[16px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-sm text-on-surface font-medium truncate">3.3 A lei da oferta</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant bg-surface-container px-1 rounded">p.72</span>
+</a>
+<a class="group flex items-center justify-between px-space-sm py-2 rounded-lg bg-surface-container-lowest shadow-sm text-on-surface hover:bg-surface-container transition-all" href="#sec-3-4">
+<div class="flex items-center gap-2 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[16px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-sm text-on-surface font-medium truncate">3.4 O equilíbrio do mercado</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant bg-surface-container px-1 rounded">p.77</span>
+</a>
+</nav>
+</div>
+<!-- Connected Corpus Sources -->
+<div class="flex flex-col gap-space-xs mt-auto">
+<span class="font-label-sm text-on-surface-variant text-[10px] uppercase tracking-wider px-1 flex items-center justify-between">
+<span>Fontes RAG Conectadas</span>
+<span class="text-secondary text-[10px] font-bold">3 Ativas</span>
+</span>
+<div class="flex flex-col gap-1.5">
+<div class="p-2 rounded-lg bg-surface-container-lowest flex items-center gap-2 shadow-sm">
+<span class="w-6 h-6 rounded bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed">
+<span class="material-symbols-outlined text-[13px]">picture_as_pdf</span>
+</span>
+<div class="min-w-0 flex-1">
+<div class="font-body-sm text-[11px] font-medium text-on-surface truncate">Mankiw_Micro_Cap3.pdf</div>
+<div class="font-label-sm text-[9px] text-on-surface-variant">42 Chunks · Grounded</div>
+</div>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+</div>
+<div class="p-2 rounded-lg bg-surface-container-lowest flex items-center gap-2 shadow-sm">
+<span class="w-6 h-6 rounded bg-surface-container-high flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[13px]">document_scanner</span>
+</span>
+<div class="min-w-0 flex-1">
+<div class="font-body-sm text-[11px] font-medium text-on-surface truncate">Quadro_Aula04_OCR.png</div>
+<div class="font-label-sm text-[9px] text-on-surface-variant">Diagramas Vetorizados</div>
+</div>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+</div>
+<div class="p-2 rounded-lg bg-surface-container-lowest flex items-center gap-2 shadow-sm">
+<span class="w-6 h-6 rounded bg-surface-container-high flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[13px]">mic</span>
+</span>
+<div class="min-w-0 flex-1">
+<div class="font-body-sm text-[11px] font-medium text-on-surface truncate">Audio_Prof_Antonio.mp3</div>
+<div class="font-label-sm text-[9px] text-on-surface-variant">Transcrição Whispers STT</div>
+</div>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+</div>
+</div>
+</div>
+</aside>
+<!-- CENTER CANVAS: Flexible Workspace (6 or 7 cols) -->
+<main class="col-span-12 lg:col-span-9 xl:col-span-7 bg-surface p-space-lg flex flex-col gap-space-lg overflow-y-auto">
+<!-- Top Title + Granular Level Selector Header -->
+<section class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[10px] tracking-wide uppercase">Síntese Kudu Studio</span>
+<span class="text-on-surface-variant text-[11px] font-label-sm">Atualizado há 14 minutos</span>
+</div>
+<h1 class="font-display-lg text-on-surface tracking-tight">O essencial, ao teu ritmo.</h1>
+<p class="font-body-md text-on-surface-variant mt-1 max-w-xl">
+            Escolhe a profundidade do resumo. Cada ideia indica a secção e página de onde foi sintetizada com rastreio vetorial em tempo real.
+          </p>
+</div>
+<!-- 3-Level Depth Granularity Toggle -->
+<div class="inline-flex bg-surface-container-low p-1 rounded-xl shadow-inner self-start md:self-end">
+<button class="depth-btn px-space-md py-1.5 rounded-lg font-label-md text-on-surface-variant hover:text-on-surface transition-all flex items-center gap-1.5 text-xs" type="button">
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+            Em 1 minuto
+          </button>
+<button class="depth-btn active-depth px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface font-semibold shadow-sm transition-all flex items-center gap-1.5 text-xs" type="button">
+<span class="material-symbols-outlined text-[14px] text-secondary">psychology</span>
+            Essencial (Ativo)
+          </button>
+<button class="depth-btn px-space-md py-1.5 rounded-lg font-label-md text-on-surface-variant hover:text-on-surface transition-all flex items-center gap-1.5 text-xs" type="button">
+<span class="material-symbols-outlined text-[14px]">subject</span>
+            Detalhado
+          </button>
+</div>
+</section>
+<!-- Grid of Summary Syntheses Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- CARD 01: 3.1 Mercado -->
+<article class="group bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden" id="sec-3-1">
+<div class="absolute -right-3 -top-3 w-16 h-16 bg-surface-container-low rounded-full pointer-events-none -z-0"></div>
+<div class="relative z-10 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-lg font-bold text-secondary text-base">01</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant font-label-sm text-[10px]">
+<span class="material-symbols-outlined text-[11px] text-secondary">link</span>
+                §3.1 [Doc 1 p. 65]
+              </span>
+</div>
+<h3 class="font-headline-sm text-on-surface">3.1 O que é um mercado</h3>
+<p class="font-body-md text-on-surface-variant leading-relaxed">
+              Espaço físico ou digital onde compradores (que determinam a procura) e vendedores (que determinam a oferta) interagem para trocar bens e serviços a taxas de preço acordadas.
+            </p>
+<!-- Inline Micro Metric Tag -->
+<div class="p-2 rounded bg-surface-container-low flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[16px]">storefront</span>
+<span class="font-body-sm text-[11px] text-on-surface">Pressuposto: Concorrência Perfeita com agentes tomadores de preço.</span>
+</div>
+</div>
+<div class="relative z-10 pt-space-md mt-space-sm flex items-center justify-between">
+<button class="text-secondary font-label-sm hover:underline flex items-center gap-1 text-[11px]" type="button">
+<span>Treinar com cartões</span>
+<span class="material-symbols-outlined text-[13px]">north_east</span>
+</button>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Copiar resumo" type="button">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<button class="w-7 h-7 rounded bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed hover:bg-secondary-container transition-colors" title="Perguntar ao Tutor Kudu" type="button">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+</button>
+</div>
+</div>
+</article>
+<!-- CARD 02: 3.2 Lei da Procura (Highlighted RAG card) -->
+<article class="group bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden" id="sec-3-2">
+<div class="absolute top-0 left-0 right-0 h-1 bg-secondary-container"></div>
+<div class="relative z-10 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-lg font-bold text-secondary text-base">02</span>
+<div class="flex items-center gap-1">
+<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-container-high text-secondary font-label-sm text-[9px] font-semibold">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                  RAG Grounded
+                </span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-surface-container-low text-on-surface-variant font-label-sm text-[10px]">
+                  §3.2 [Doc 1 p. 68]
+                </span>
+</div>
+</div>
+<h3 class="font-headline-sm text-on-surface">3.2 A lei da procura</h3>
+<p class="font-body-md text-on-surface-variant leading-relaxed">
+              Estabelece que, <em>ceteris paribus</em>, há uma relação inversa entre preço e quantidade procurada: quando o preço sobe, a quantidade demandada desce.
+            </p>
+<!-- Vector SVG miniature Sparkline Curve -->
+<div class="p-2 rounded bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex flex-col text-[11px] font-body-sm">
+<span class="font-semibold text-on-surface">Curva Negativa (D)</span>
+<span class="text-on-surface-variant text-[10px]">Fatores: Rendimento, Bens Substitutos.</span>
+</div>
+<svg class="w-16 h-8 text-secondary overflow-visible" fill="none" stroke="currentColor" viewbox="0 0 64 32">
+<path d="M4 6 Q 24 16, 60 28" stroke-linecap="round" stroke-width="2.5"></path>
+<circle class="animate-ping opacity-75" cx="28" cy="18" fill="currentColor" r="3"></circle>
+<circle cx="28" cy="18" fill="currentColor" r="3"></circle>
+</svg>
+</div>
+</div>
+<div class="relative z-10 pt-space-md mt-space-sm flex items-center justify-between">
+<button class="text-secondary font-label-sm hover:underline flex items-center gap-1 text-[11px]" type="button">
+<span>Treinar com cartões</span>
+<span class="material-symbols-outlined text-[13px]">north_east</span>
+</button>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Copiar resumo" type="button">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<button class="w-7 h-7 rounded bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed hover:bg-secondary-container transition-colors" title="Perguntar ao Tutor Kudu" type="button">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+</button>
+</div>
+</div>
+</article>
+<!-- CARD 03: 3.3 Lei da Oferta -->
+<article class="group bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden" id="sec-3-3">
+<div class="relative z-10 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-lg font-bold text-secondary text-base">03</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant font-label-sm text-[10px]">
+<span class="material-symbols-outlined text-[11px] text-secondary">link</span>
+                §3.3 [Doc 1 p. 72]
+              </span>
+</div>
+<h3 class="font-headline-sm text-on-surface">3.3 A lei da oferta</h3>
+<p class="font-body-md text-on-surface-variant leading-relaxed">
+              Determina que existe uma relação direta entre o preço e a quantidade oferecida pelos produtores. A preços superiores, aumenta o incentivo à colocação de bens no mercado.
+            </p>
+<!-- Vector SVG miniature Sparkline Curve -->
+<div class="p-2 rounded bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex flex-col text-[11px] font-body-sm">
+<span class="font-semibold text-on-surface">Curva Positiva (S)</span>
+<span class="text-on-surface-variant text-[10px]">Fatores: Custos de fatores, Tecnologia.</span>
+</div>
+<svg class="w-16 h-8 text-secondary overflow-visible" fill="none" stroke="currentColor" viewbox="0 0 64 32">
+<path d="M4 28 Q 28 20, 60 6" stroke-linecap="round" stroke-width="2.5"></path>
+<circle cx="36" cy="17" fill="currentColor" r="3"></circle>
+</svg>
+</div>
+</div>
+<div class="relative z-10 pt-space-md mt-space-sm flex items-center justify-between">
+<button class="text-secondary font-label-sm hover:underline flex items-center gap-1 text-[11px]" type="button">
+<span>Treinar com cartões</span>
+<span class="material-symbols-outlined text-[13px]">north_east</span>
+</button>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Copiar resumo" type="button">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<button class="w-7 h-7 rounded bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed hover:bg-secondary-container transition-colors" title="Perguntar ao Tutor Kudu" type="button">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+</button>
+</div>
+</div>
+</article>
+<!-- CARD 04: 3.4 Equilíbrio do Mercado -->
+<article class="group bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-all flex flex-col justify-between relative overflow-hidden" id="sec-3-4">
+<div class="relative z-10 flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-lg font-bold text-secondary text-base">04</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant font-label-sm text-[10px]">
+<span class="material-symbols-outlined text-[11px] text-secondary">link</span>
+                §3.4 [Doc 1 p. 77]
+              </span>
+</div>
+<h3 class="font-headline-sm text-on-surface">3.4 O equilíbrio do mercado</h3>
+<p class="font-body-md text-on-surface-variant leading-relaxed">
+              O ponto exato onde a curva de oferta e a de procura se cruzam. O preço de equilíbrio limpa o mercado: não há excedente (oferta &gt; procura) nem escassez (procura &gt; oferta).
+            </p>
+<!-- Vector Interactive intersection mini chart -->
+<div class="p-2 rounded bg-surface-container-low flex items-center justify-between gap-2">
+<div class="flex flex-col text-[11px] font-body-sm">
+<span class="font-semibold text-on-surface">Ponto E* (P*, Q*)</span>
+<span class="text-on-surface-variant text-[10px]">Equilíbrio Walrasiano Estável.</span>
+</div>
+<svg class="w-16 h-8 text-on-surface-variant overflow-visible" fill="none" viewbox="0 0 64 32">
+<path d="M4 6 L 60 28" stroke="currentColor" stroke-dasharray="2 2" stroke-width="1.5"></path>
+<path d="M4 28 L 60 6" stroke="currentColor" stroke-dasharray="2 2" stroke-width="1.5"></path>
+<circle class="fill-secondary text-secondary" cx="32" cy="17" r="4" stroke="#ffffff" stroke-width="1.5"></circle>
+</svg>
+</div>
+</div>
+<div class="relative z-10 pt-space-md mt-space-sm flex items-center justify-between">
+<button class="text-secondary font-label-sm hover:underline flex items-center gap-1 text-[11px]" type="button">
+<span>Treinar com cartões</span>
+<span class="material-symbols-outlined text-[13px]">north_east</span>
+</button>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Copiar resumo" type="button">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<button class="w-7 h-7 rounded bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed hover:bg-secondary-container transition-colors" title="Perguntar ao Tutor Kudu" type="button">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span>
+</button>
+</div>
+</div>
+</article>
+</div>
+<!-- KEY TERMINOLOGY STRIP (Glossary Highlights) -->
+<section class="bg-surface-container-low p-space-md rounded-xl flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">spellcheck</span>
+<span class="font-headline-sm text-on-surface text-sm">Termos-Chave do Capítulo 3</span>
+</div>
+<span class="font-label-sm text-on-surface-variant text-[11px]">5 conceitos identificados</span>
+</div>
+<div class="flex flex-wrap gap-2 pt-1">
+<button class="px-3 py-1.5 rounded-lg bg-secondary text-on-secondary font-label-md text-xs font-semibold shadow-sm flex items-center gap-1.5" type="button">
+<span>Lei da procura</span>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span>
+</button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-xs hover:bg-surface-container-high transition-colors" type="button">
+            Curva da oferta
+          </button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-xs hover:bg-surface-container-high transition-colors" type="button">
+            Preço de equilíbrio
+          </button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-xs hover:bg-surface-container-high transition-colors" type="button">
+            Excedente
+          </button>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container-lowest text-on-surface font-label-md text-xs hover:bg-surface-container-high transition-colors" type="button">
+            Escassez
+          </button>
+</div>
+</section>
+<!-- Visual Complement: Interactive Synthesis Graph Illustration -->
+<div class="w-full bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col md:flex-row items-center gap-space-md">
+<div class="w-full md:w-48 h-28 bg-surface-container-low rounded-lg flex items-center justify-center p-2 relative overflow-hidden">
+<svg class="w-full h-full text-secondary" fill="none" viewbox="0 0 160 80">
+<!-- Axes -->
+<line opacity="0.3" stroke="currentColor" stroke-width="1.5" x1="20" x2="20" y1="10" y2="70"></line>
+<line opacity="0.3" stroke="currentColor" stroke-width="1.5" x1="20" x2="150" y1="70" y2="70"></line>
+<!-- Demand Curve -->
+<path d="M 30 18 Q 80 42 140 65" stroke="currentColor" stroke-width="2.5"></path>
+<!-- Supply Curve -->
+<path d="M 30 65 Q 85 45 140 18" stroke="#004666" stroke-width="2.5"></path>
+<!-- Intersection marker -->
+<circle cx="85" cy="42" fill="#39b8fd" r="5" stroke="#001e2f" stroke-width="2"></circle>
+</svg>
+</div>
+<div class="flex-1 flex flex-col gap-1 min-w-0">
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-on-surface text-sm">Visualização Dinâmica de Mercado</span>
+<span class="text-[9px] font-label-sm bg-surface-container px-1.5 py-0.5 rounded text-on-surface-variant">Interativo</span>
+</div>
+<p class="font-body-sm text-on-surface-variant text-[12px] leading-relaxed">
+            A posição das curvas ajusta-se automaticamente com base nas notas da transcrição do Prof. António. O equilíbrio está mapeado a <strong>P = 24€</strong> e <strong>Q = 150 un.</strong>
+</p>
+<div class="flex items-center gap-3 mt-1">
+<span class="font-label-sm text-[10px] text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">tune</span>
+              Simular choque de oferta
+            </span>
+<span class="text-outline-variant font-label-sm">·</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant">Conforme Mankiw p. 81</span>
+</div>
+</div>
+</div>
+</main>
+<!-- RIGHT DOCK: Tutor Kudu Intelligence Panel (380px equiv -> 3 cols desktop) -->
+<aside class="col-span-12 xl:col-span-3 bg-surface-container-low p-space-md flex flex-col justify-between gap-space-md">
+<div class="flex flex-col gap-space-md">
+<!-- Tutor Top Header -->
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shadow-sm">
+<span class="material-symbols-outlined text-[18px]">psychology</span>
+</div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-on-surface text-sm">Tutor Kudu</span>
+<span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+</div>
+<span class="font-label-sm text-[10px] text-on-surface-variant">Copiloto de Síntese</span>
+</div>
+</div>
+<button class="w-7 h-7 rounded hover:bg-surface-container flex items-center justify-center text-on-surface-variant" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+<!-- Mode Sub-Tabs inside Dock -->
+<div class="grid grid-cols-3 bg-surface-container-lowest p-1 rounded-xl shadow-inner text-center font-label-sm text-[11px]">
+<button class="py-1.5 rounded-lg bg-surface-container-high text-on-surface font-semibold shadow-xs" type="button">Socrático</button>
+<button class="py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface transition-colors" type="button">Notas &amp; Voz</button>
+<button class="py-1.5 rounded-lg text-on-surface-variant hover:text-on-surface transition-colors" type="button">Citações</button>
+</div>
+<!-- Tutor Chat Message Balloon -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm flex flex-col gap-space-sm relative">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[16px]">tips_and_updates</span>
+<span class="font-label-sm text-secondary font-semibold text-[11px]">Sugestão Pedagógica</span>
+</div>
+<span class="font-label-sm text-on-surface-variant text-[9px]">Agora</span>
+</div>
+<p class="font-body-md text-on-surface leading-relaxed text-[13px]">
+            Sintetizei o <strong>Capítulo 3</strong> em 4 conceitos essenciais. Recomendo testar a relação preço-quantidade antes de avançares para o Mapa Mental!
+          </p>
+<div class="p-2 rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center justify-between font-label-sm text-[10px]">
+<span class="text-on-surface-variant">Rastreio no Moodle:</span>
+<span class="text-secondary font-bold">Cap. 3 (75% Pronto)</span>
+</div>
+<div class="w-full h-1 bg-surface-container-high rounded-full overflow-hidden">
+<div class="h-full bg-secondary-container w-3/4"></div>
+</div>
+</div>
+</div>
+<!-- Suggested Action Buttons -->
+<div class="flex flex-col gap-2">
+<button class="w-full h-10 px-space-md rounded-xl bg-primary text-on-primary font-label-md text-xs font-semibold flex items-center justify-between hover:bg-primary-container hover:text-on-primary-container transition-all shadow-sm" type="button">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-secondary-fixed">style</span>
+              Gerar 5 Flashcards deste Resumo
+            </span>
+<span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+</button>
+<button class="w-full h-10 px-space-md rounded-xl bg-surface-container-lowest text-on-surface font-label-md text-xs font-semibold flex items-center justify-between hover:bg-surface-container transition-all shadow-sm" type="button">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[17px] text-secondary">table_chart</span>
+              Exportar para Matriz de Comparação
+            </span>
+<span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+</button>
+</div>
+<!-- Verified Citations Mini-Panel -->
+<div class="flex flex-col gap-2 pt-space-xs">
+<span class="font-label-sm text-[10px] uppercase text-on-surface-variant tracking-wider">Citação Ativa na Síntese</span>
+<div class="p-2.5 rounded-lg bg-surface-container-lowest shadow-sm flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-[10px] text-secondary font-bold">Mankiw, Microeconomia 7ª Ed.</span>
+<span class="font-label-sm text-[9px] text-on-surface-variant">p. 68 §4</span>
+</div>
+<p class="font-body-sm text-on-surface-variant text-[11px] italic line-clamp-2">
+              "A curva da procura ilustra graficamente o comportamento dos consumidores perante variações contínuas de preço unitário..."
+            </p>
+</div>
+</div>
+</div>
+<!-- Bottom Audio / Voice Note & Prompt Box -->
+<div class="bg-surface-container-lowest p-2.5 rounded-xl shadow-sm flex flex-col gap-2">
+<div class="flex items-center justify-between px-1">
+<span class="font-label-sm text-[10px] text-on-surface-variant flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+            Microfone Whisper Pronto
+          </span>
+<span class="font-label-sm text-[9px] text-on-surface-variant">PT-PT</span>
+</div>
+<div class="flex items-center gap-1.5">
+<input class="flex-1 bg-surface-container-low text-on-surface font-body-sm text-xs px-3 py-2 rounded-lg focus:outline-none focus:bg-surface-container transition-colors" placeholder="Faz uma pergunta sobre o resumo..." type="text"/>
+<button class="w-8 h-8 rounded-lg bg-secondary text-on-secondary flex items-center justify-center hover:bg-secondary-container hover:text-on-secondary-container transition-colors shadow-sm" title="Gravar Nota de Voz" type="button">
+<span class="material-symbols-outlined text-[17px]">mic</span>
+</button>
+<button class="w-8 h-8 rounded-lg bg-primary text-on-primary flex items-center justify-center hover:bg-primary-container transition-colors shadow-sm" title="Enviar Mensagem" type="button">
+<span class="material-symbols-outlined text-[17px]">send</span>
+</button>
+</div>
+</div>
+</aside>
+</div>
+<!-- Real-time Status Micro-bar injected right inside canvas top-flow -->
+<div class="w-full bg-surface-container-high text-on-surface-variant px-space-lg py-1.5 flex flex-wrap items-center justify-between font-label-sm text-[10px]">
+<div class="flex items-center gap-space-lg">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[13px] text-secondary">verified_user</span>
+<span>RAG Grounding: <strong class="text-on-surface font-semibold">99.6% Verificado</strong></span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[13px] text-on-surface-variant">token</span>
+<span>Tokens em Cache: <strong class="text-on-surface font-semibold">18,400</strong></span>
+</div>
+</div>
+<div class="flex items-center gap-2 text-secondary font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Sincronizado com Moodle Universidade · Sala A2</span>
+</div>
+</div>
+</div>
+<script>
+  // Depth Granularity switch micro-interaction
+  document.querySelectorAll('.depth-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('.depth-btn').forEach(b => {
+        b.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'font-semibold', 'shadow-sm');
+        b.classList.add('text-on-surface-variant');
+      });
+      this.classList.remove('text-on-surface-variant');
+      this.classList.add('bg-surface-container-lowest', 'text-on-surface', 'font-semibold', 'shadow-sm');
+    });
+  });
+</script></main><footer class="fixed bottom-0 left-16 right-0 h-10 bg-primary-container text-on-primary-container z-40 px-space-lg flex items-center justify-between font-label-sm shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span><span class="text-on-primary uppercase tracking-wider text-[10px]">RAG Ativo:</span><span class="text-secondary-fixed-dim truncate max-w-xs">Mankiw-Microeconomia-Cap3.pdf</span></div><div class="hidden md:flex items-center gap-1 text-on-primary-container"><span class="material-symbols-outlined text-[14px]">verified</span><span>98.4% Acurácia de Citação</span></div><div class="hidden lg:flex items-center gap-1 text-on-primary-container"><span class="material-symbols-outlined text-[14px]">database</span><span>18 Fragmentos Vetorizados</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-secondary-fixed-dim">memory</span><span>Kudu-Omni-v2.5</span></div><div class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">token</span><span>Tokens: 3.420 / 32k</span></div><div class="flex items-center gap-1 text-secondary-fixed-dim"><span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span><span>Sincronizado</span></div></div></footer></div></body></html>

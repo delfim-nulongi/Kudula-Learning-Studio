@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;family=JetBrains+Mono:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"inverse-surface":"#213145","surface-container-lowest":"#ffffff","on-tertiary":"#ffffff","secondary-fixed-dim":"#89ceff","on-tertiary-container":"#7073ff","on-primary-fixed-variant":"#3f465c","error-container":"#ffdad6","outline-variant":"#c6c6cd","inverse-on-surface":"#eaf1ff","tertiary":"#000000","on-error":"#ffffff","surface-container-low":"#eff4ff","tertiary-fixed-dim":"#c0c1ff","on-tertiary-fixed-variant":"#2f2ebe","on-tertiary-fixed":"#07006c","surface-container":"#e5eeff","secondary-fixed":"#c9e6ff","primary-fixed":"#dae2fd","tertiary-fixed":"#e1e0ff","surface-tint":"#565e74","inverse-primary":"#bec6e0","background":"#f8f9ff","on-primary-container":"#7c839b","on-error-container":"#93000a","tertiary-container":"#07006c","on-secondary-fixed-variant":"#004c6e","surface-container-high":"#dce9ff","primary-container":"#131b2e","on-background":"#0b1c30","on-primary":"#ffffff","surface-bright":"#f8f9ff","surface-container-highest":"#d3e4fe","on-secondary-container":"#004666","on-secondary-fixed":"#001e2f","primary":"#000000","surface-variant":"#d3e4fe","error":"#ba1a1a","primary-fixed-dim":"#bec6e0","on-surface":"#0b1c30","secondary":"#006591","on-secondary":"#ffffff","on-surface-variant":"#45464d","outline":"#76777d","on-primary-fixed":"#131b2e","surface-dim":"#cbdbf5","surface":"#f8f9ff","secondary-container":"#39b8fd"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xl":"1.5rem","space-lg":"1rem","space-md":"0.75rem","gutter":"1rem","space-xs":"0.25rem","space-sm":"0.5rem","margin":"1rem"},"fontFamily":{"label-md":["JetBrains Mono"],"label-lg":["JetBrains Mono"],"headline-md":["Inter"],"display-lg":["Inter"],"body-md":["Inter"],"headline-sm":["Inter"],"body-sm":["Inter"],"headline-lg-mobile":["Inter"],"headline-lg":["Inter"],"label-sm":["JetBrains Mono"],"body-lg":["Inter"]},"fontSize":{"label-md":["0.75rem",{"lineHeight":"1rem","letterSpacing":"0em","fontWeight":"500"}],"label-lg":["0.875rem",{"lineHeight":"1.25rem","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-md":["1.25rem",{"lineHeight":"1.75rem","letterSpacing":"-0.015em","fontWeight":"600"}],"display-lg":["2.25rem",{"lineHeight":"2.75rem","letterSpacing":"-0.025em","fontWeight":"700"}],"body-md":["0.875rem",{"lineHeight":"1.375rem","fontWeight":"400"}],"headline-sm":["1rem",{"lineHeight":"1.5rem","letterSpacing":"-0.01em","fontWeight":"600"}],"body-sm":["0.75rem",{"lineHeight":"1.125rem","fontWeight":"400"}],"headline-lg-mobile":["1.5rem",{"lineHeight":"2rem","letterSpacing":"-0.015em","fontWeight":"600"}],"headline-lg":["1.75rem",{"lineHeight":"2.25rem","letterSpacing":"-0.02em","fontWeight":"600"}],"label-sm":["0.6875rem",{"lineHeight":"0.875rem","letterSpacing":"0.02em","fontWeight":"500"}],"body-lg":["1rem",{"lineHeight":"1.625rem","fontWeight":"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface"><header class="fixed top-0 left-0 right-0 h-14 bg-surface-container-lowest/95 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex items-center justify-between px-space-md"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-sm"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight font-semibold">Kudula Learning Studio</span></div><div class="h-4 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs px-space-sm py-1 bg-surface-container-low rounded cursor-pointer hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-secondary text-sm">folder_open</span><span class="font-label-sm text-label-sm text-on-surface font-medium">Teorias da Aprendizagem &amp; IA v2.1</span><span class="material-symbols-outlined text-on-surface-variant text-sm">expand_more</span></div><div class="flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container-lowest"><span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span></span><span class="font-label-sm text-label-sm text-on-surface-variant">Cloud Synced</span></div></div><div class="flex items-center gap-space-md"><nav class="flex items-center gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface font-medium"><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="learning-studio" href="#">Studio</a><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="courses" href="#">Courses</a><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="simulation" href="#">Simulation</a><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="knowledge-graph" href="#">Knowledge Graph</a><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="provenance-archive" href="#">Citations &amp; RAG</a></nav><div class="h-4 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs"><button class="flex items-center gap-1 px-space-sm py-1 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors" type="button"><span class="material-symbols-outlined text-sm">file_download</span>Export</button><button class="flex items-center gap-1 px-space-sm py-1 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors" type="button"><span class="material-symbols-outlined text-sm">share</span>Share</button><button class="p-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-base">settings</span></button></div><div class="flex items-center gap-space-xs pl-space-xs"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrCiW0aaJjJ9lzYS-Al1yONo8N3EZ9C800q7rbTaiF2mD4XNtfnHO3M8wmsXHWVUEo9NXj-J_gsdh6p5yLiW2NoTVFuO4BKtUOrJfg39S1Rv9t1gUQ0pX1Naoc4y1rE0Nsr1l3g9ZVk_Ulbnmp4RmaeHIVTR8at8WWX-BmBoGgRPLa1yek4LENxXg66rzxVIynj13v3soSyDj_cAilnS29c8FariKpIytYu2ErRJQ6cx"/><div class="hidden lg:flex flex-col"><span class="font-label-sm text-label-sm text-on-surface font-semibold leading-none">Manuel</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Lead Researcher</span></div></div></div></header><aside class="fixed left-0 top-14 bottom-10 w-14 bg-surface-container-lowest shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex flex-col items-center py-space-md justify-between"><nav class="flex flex-col items-center gap-space-sm w-full px-space-xs" data-active-classes="bg-primary-container text-on-primary-container rounded-lg"><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="learning-studio" href="#" title="Learning Studio"><span class="material-symbols-outlined text-lg">dashboard</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="courses" href="#" title="Courses &amp; Syllabus"><span class="material-symbols-outlined text-lg">school</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="simulation" href="#" title="Simulation Lab"><span class="material-symbols-outlined text-lg">science</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="knowledge-graph" href="#" title="Knowledge Graph"><span class="material-symbols-outlined text-lg">hub</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="provenance-archive" href="#" title="Citations &amp; Sources"><span class="material-symbols-outlined text-lg">menu_book</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="workspace-settings" href="#" title="Studio Configuration"><span class="material-symbols-outlined text-lg">tune</span></a></nav><div class="flex flex-col items-center gap-space-xs text-on-surface-variant"><button class="w-10 h-10 flex items-center justify-center rounded hover:bg-surface-container hover:text-on-surface transition-colors" title="Copilot Query Terminal" type="button"><span class="material-symbols-outlined text-lg">terminal</span></button><button class="w-10 h-10 flex items-center justify-center rounded hover:bg-surface-container hover:text-on-surface transition-colors" title="Help &amp; Provenance Documentation" type="button"><span class="material-symbols-outlined text-lg">help_outline</span></button></div></aside><div class="pl-14 pb-10"><main class="w-full pt-14 bg-surface min-h-[calc(100vh-2.5rem)]"><div class="flex flex-col w-full">
+<!-- Top Tab Navigation Ribbon -->
+<div class="flex items-center justify-between bg-surface-container-lowest border-b border-surface-container-high px-space-md h-10 select-none">
+<div class="flex items-center gap-0.5 overflow-x-auto no-scrollbar">
+<button class="flex items-center gap-1.5 px-space-md h-8 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-t font-body-sm text-body-sm transition-all">
+<span class="material-symbols-outlined text-sm">grid_view</span>
+<span>Comparison (Matriz)</span>
+</button>
+<button class="flex items-center gap-1.5 px-space-md h-8 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-t font-body-sm text-body-sm transition-all">
+<span class="material-symbols-outlined text-sm">auto_stories</span>
+<span>Courses (AI Builder)</span>
+</button>
+<!-- Active Simulation Tab -->
+<div class="flex items-center gap-2 px-space-md h-8 bg-surface border-t-2 border-secondary text-on-surface font-body-sm text-body-sm font-semibold rounded-t shadow-sm">
+<span class="material-symbols-outlined text-secondary text-sm" style="font-variation-settings: 'FILL' 1;">science</span>
+<span>Simulation</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-secondary-container/40 text-on-secondary-container font-mono tracking-tight text-[10px]">WASM Sandbox</span>
+<button class="w-3.5 h-3.5 flex items-center justify-center rounded-full hover:bg-surface-container text-on-surface-variant hover:text-on-surface ml-1">
+<span class="material-symbols-outlined text-[10px]">close</span>
+</button>
+</div>
+<button class="flex items-center gap-1.5 px-space-md h-8 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-t font-body-sm text-body-sm transition-all">
+<span class="material-symbols-outlined text-sm">functions</span>
+<span>Formulas (Modelos)</span>
+</button>
+<button class="flex items-center gap-1.5 px-space-md h-8 text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface rounded-t font-body-sm text-body-sm transition-all">
+<span class="material-symbols-outlined text-sm">description</span>
+<span>Documents (Leitor)</span>
+</button>
+<button class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded ml-1 transition-colors" title="Novo Separador">
+<span class="material-symbols-outlined text-base">add</span>
+</button>
+</div>
+<div class="flex items-center gap-space-sm pl-space-md">
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1 bg-surface-container-low px-2 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        Sandbox Thread: Pyodide v0.24
+      </span>
+<button class="p-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface">
+<span class="material-symbols-outlined text-base">open_in_full</span>
+</button>
+</div>
+</div>
+<!-- Simulation Environment Header Sub-bar -->
+<div class="bg-surface-container-lowest/80 backdrop-blur px-space-md py-2 border-b border-surface-container-high flex flex-wrap items-center justify-between gap-y-2">
+<div class="flex items-center gap-space-md">
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">Modelo 01: Simulação Dinâmica de Juros Compostos &amp; Amortização (Tabela Price vs. SAC)</h2>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-high text-on-surface font-label-sm text-label-sm">Versão 2.4 - Teresa L.</span>
+</div>
+<div class="flex items-center gap-3 mt-0.5">
+<span class="flex items-center gap-1 font-label-sm text-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-xs">bolt</span>
+            WebAssembly Runtime (Pyodide Core) • Latência 6ms • Zero Alucinação
+          </span>
+<span class="text-outline-variant text-xs">•</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">verified</span>
+            Validação Algébrica Determinística Ativa
+          </span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-1.5">
+<button class="flex items-center gap-1 px-space-sm py-1.5 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors shadow-sm" id="btn-reset">
+<span class="material-symbols-outlined text-sm">restart_alt</span>
+<span>Repor Predefinições</span>
+</button>
+<button class="flex items-center gap-1 px-space-sm py-1.5 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors shadow-sm">
+<span class="material-symbols-outlined text-sm">compare_arrows</span>
+<span>Comparar Cenários A/B</span>
+</button>
+<button class="flex items-center gap-1 px-space-sm py-1.5 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors shadow-sm">
+<span class="material-symbols-outlined text-sm">download</span>
+<span>Exportar CSV/LaTeX</span>
+</button>
+<button class="flex items-center gap-1 px-space-md py-1.5 rounded bg-primary text-on-primary hover:bg-primary-container font-body-sm text-body-sm transition-all shadow-sm">
+<span class="material-symbols-outlined text-sm">bookmark</span>
+<span>Guardar nos Artefactos</span>
+</button>
+</div>
+</div>
+<!-- Primary Interactive Studio Workspace: 4-Zone Grid -->
+<div class="grid grid-cols-12 w-full gap-0 flex-1">
+<!-- LEFT ZONE: Course & Provenance Sidebar (Col 1 to 2 -> 2 Cols) -->
+<div class="hidden xl:flex xl:col-span-2 flex-col bg-surface-container-lowest border-r border-surface-container-high p-space-md gap-space-md">
+<div class="flex items-center justify-between pb-1 border-b border-surface-container-low">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider font-semibold">Estrutura de Modelos</span>
+<span class="material-symbols-outlined text-sm text-on-surface-variant cursor-pointer">tune</span>
+</div>
+<div class="flex flex-col gap-1">
+<div class="text-[11px] font-label-sm font-semibold uppercase text-on-surface-variant px-2 py-1">Módulos de Modelação</div>
+<div class="flex items-center justify-between p-2 rounded bg-surface-container text-on-surface font-body-sm text-body-sm font-medium cursor-pointer">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-sm">calculate</span>
+<span class="truncate">01. Juros &amp; Amortização</span>
+</div>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+</div>
+<div class="flex items-center justify-between p-2 rounded hover:bg-surface-container-low text-on-surface-variant hover:text-on-surface font-body-sm text-body-sm cursor-pointer transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-sm">trending_up</span>
+<span class="truncate">02. Fluxos Descontados (DCF)</span>
+</div>
+</div>
+<div class="flex items-center justify-between p-2 rounded hover:bg-surface-container-low text-on-surface-variant hover:text-on-surface font-body-sm text-body-sm cursor-pointer transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-sm">show_chart</span>
+<span class="truncate">03. Análise de Sensibilidade TIR</span>
+</div>
+</div>
+<div class="flex items-center justify-between p-2 rounded hover:bg-surface-container-low text-on-surface-variant hover:text-on-surface font-body-sm text-body-sm cursor-pointer transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-sm">account_balance</span>
+<span class="truncate">04. Gestão Risco &amp; Duração</span>
+</div>
+</div>
+</div>
+<!-- Provenance Context Card -->
+<div class="mt-auto bg-surface-container-low p-space-sm rounded-lg flex flex-col gap-2">
+<div class="flex items-center gap-1.5 text-secondary">
+<span class="material-symbols-outlined text-base">source</span>
+<span class="font-label-sm text-label-sm font-semibold">Fonte RAG Conectada</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface leading-tight font-medium">Manual de Finanças e Análise de Investimentos 2023.pdf</p>
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm pt-1 border-t border-surface-container">
+<span>Seção 4.2 • p. 112</span>
+<span class="text-emerald-700 font-semibold bg-emerald-50 px-1 rounded">100% Verificado</span>
+</div>
+</div>
+</div>
+<!-- CENTER LAB ZONE: Sliders (Left) + High Density SVG & KPI (Right) (Col 3 to 9 -> 7 Cols) -->
+<div class="col-span-12 xl:col-span-7 bg-surface p-space-md flex flex-col gap-space-md overflow-y-auto">
+<!-- Split Laboratory Grid: Left Controls (5 cols) & Right Charts (7 cols) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-md items-start">
+<!-- Interactive Parameters Control Column -->
+<div class="lg:col-span-5 bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-md border border-surface-container">
+<div class="flex items-center justify-between border-b border-surface-container pb-2">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold">Parâmetros do Modelo</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Ajuste os valores para recalcular projeções e fluxos de caixa em tempo real</p>
+</div>
+<span class="material-symbols-outlined text-secondary">tune</span>
+</div>
+<!-- Model Regime Selection Buttons -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-sm text-label-sm text-on-surface-variant font-medium uppercase tracking-wider">Regime de Cálculo</label>
+<div class="grid grid-cols-3 gap-1 bg-surface-container-low p-1 rounded-lg">
+<button class="px-1.5 py-1 text-center font-body-sm text-body-sm font-semibold rounded bg-surface-container-lowest shadow-sm text-on-surface transition-all" id="btn-mode-compound">
+                Juros Comp.
+              </button>
+<button class="px-1.5 py-1 text-center font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface rounded transition-all" id="btn-mode-price">
+                Tab. Price
+              </button>
+<button class="px-1.5 py-1 text-center font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface rounded transition-all" id="btn-mode-sac">
+                Sist. SAC
+              </button>
+</div>
+</div>
+<!-- Parameter Sliders -->
+<div class="flex flex-col gap-space-md">
+<!-- Slider 1: Principal -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface font-medium flex items-center gap-1">
+                  Capital Inicial (Principal)
+                  <span class="material-symbols-outlined text-xs text-on-surface-variant cursor-help" title="Montante inicial alocado no início do período t=0">help_outline</span>
+</span>
+<div class="flex items-center bg-surface-container-low px-2 py-0.5 rounded font-label-md text-label-md font-semibold text-on-surface">
+<span id="disp-principal">100.000</span>
+<span class="text-xs text-on-surface-variant ml-1">Kz</span>
+</div>
+</div>
+<input class="w-full accent-secondary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer" id="slider-principal" max="1000000" min="10000" step="5000" type="range" value="100000"/>
+<div class="flex items-center justify-between text-[10px] text-on-surface-variant font-label-sm">
+<span>10.000 Kz</span>
+<span>500.000 Kz</span>
+<span>1.000.000 Kz</span>
+</div>
+</div>
+<!-- Slider 2: Annual Rate -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface font-medium flex items-center gap-1">
+                  Taxa Anual Nominal (i)
+                  <span class="material-symbols-outlined text-xs text-on-surface-variant cursor-help" title="Taxa nominal expressa em base anual (a.a.)">help_outline</span>
+</span>
+<div class="flex items-center bg-surface-container-low px-2 py-0.5 rounded font-label-md text-label-md font-semibold text-secondary">
+<span id="disp-rate">14.50</span>
+<span class="text-xs ml-0.5">% a.a.</span>
+</div>
+</div>
+<input class="w-full accent-secondary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer" id="slider-rate" max="35.0" min="2.0" step="0.25" type="range" value="14.5"/>
+<div class="flex items-center justify-between text-[10px] text-on-surface-variant font-label-sm">
+<span>2.0% (Conservador)</span>
+<span class="text-amber-700 font-medium">14.5% (Mercado AO)</span>
+<span class="text-error font-medium">35.0% (Risco)</span>
+</div>
+</div>
+<!-- Slider 3: Duration -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface font-medium flex items-center gap-1">
+                  Prazo de Maturação (n)
+                </span>
+<div class="flex items-center bg-surface-container-low px-2 py-0.5 rounded font-label-md text-label-md font-semibold text-on-surface">
+<span id="disp-months">60</span>
+<span class="text-xs text-on-surface-variant ml-1">Meses (5 Anos)</span>
+</div>
+</div>
+<input class="w-full accent-secondary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer" id="slider-months" max="120" min="6" step="6" type="range" value="60"/>
+<div class="flex items-center justify-between text-[10px] text-on-surface-variant font-label-sm">
+<span>6 Meses</span>
+<span>60 Meses</span>
+<span>120 Meses (10A)</span>
+</div>
+</div>
+<!-- Slider 4: Monthly Contribution (PMT) -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface font-medium flex items-center gap-1">
+                  Contribuição Mensal (PMT)
+                </span>
+<div class="flex items-center bg-surface-container-low px-2 py-0.5 rounded font-label-md text-label-md font-semibold text-on-surface">
+<span id="disp-pmt">15.000</span>
+<span class="text-xs text-on-surface-variant ml-1">Kz/mês</span>
+</div>
+</div>
+<input class="w-full accent-secondary h-1.5 bg-surface-container rounded-lg appearance-none cursor-pointer" id="slider-pmt" max="100000" min="0" step="1000" type="range" value="15000"/>
+<div class="flex items-center justify-between text-[10px] text-on-surface-variant font-label-sm">
+<span>0 Kz (Apenas Principal)</span>
+<span>50.000 Kz</span>
+<span>100.000 Kz</span>
+</div>
+</div>
+</div>
+<!-- Sensitivity & Stress Testing Strip -->
+<div class="flex flex-col gap-2 pt-2 border-t border-surface-container">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-semibold uppercase tracking-wider flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">speed</span>
+              Testes de Sensibilidade Rápida (1-Click)
+            </span>
+<div class="grid grid-cols-3 gap-1.5">
+<button class="p-1.5 text-center bg-surface-container-low hover:bg-surface-container rounded border border-emerald-200/50 flex flex-col items-center" id="scenario-optimistic">
+<span class="font-body-sm text-body-sm font-semibold text-emerald-800">Otimista</span>
+<span class="font-label-sm text-label-sm text-emerald-700">+2.5% Retorno</span>
+</button>
+<button class="p-1.5 text-center bg-surface-container-high rounded border border-secondary/30 flex flex-col items-center" id="scenario-base">
+<span class="font-body-sm text-body-sm font-semibold text-on-surface">Cenário Base</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">14.5% Mercado</span>
+</button>
+<button class="p-1.5 text-center bg-surface-container-low hover:bg-surface-container rounded border border-amber-200/50 flex flex-col items-center" id="scenario-stress">
+<span class="font-body-sm text-body-sm font-semibold text-amber-800">Choque</span>
+<span class="font-label-sm text-label-sm text-amber-700">+5.0% Inflação</span>
+</button>
+</div>
+</div>
+<!-- Formal Equation Reference Box -->
+<div class="bg-surface-container-low/60 p-2.5 rounded-lg flex flex-col gap-1 border border-surface-container">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-mono">Fórmula Canónica de Juros Compostos:</span>
+<div class="font-label-md text-label-md text-on-surface font-semibold tracking-wide">
+              FV = PV \cdot (1 + i)^n + PMT \cdot \left[\frac{(1 + i)^n - 1}{i}\right]
+            </div>
+<span class="text-[10px] text-on-surface-variant">Onde i = taxa periódica mensal equivalente; PV = 100.000 Kz.</span>
+</div>
+</div>
+<!-- Right Side: KPI Cards + Dynamic SVG Time Series Chart -->
+<div class="lg:col-span-7 flex flex-col gap-space-md">
+<!-- Deterministic Output KPI Cards -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+<div class="bg-surface-container-lowest p-space-sm rounded-lg shadow-sm border border-surface-container flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Capital Acumulado</span>
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface tracking-tight mt-0.5" id="kpi-total">1.642.850 Kz</span>
+<div class="flex items-center gap-1 text-[11px] text-emerald-700 font-medium mt-1">
+<span class="material-symbols-outlined text-xs">arrow_upward</span>
+<span>+64.2% total</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded-lg shadow-sm border border-surface-container flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Total Juros Gerados</span>
+<span class="font-headline-sm text-headline-sm font-bold text-secondary tracking-tight mt-0.5" id="kpi-interest">642.850 Kz</span>
+<div class="flex items-center gap-1 text-[11px] text-secondary font-medium mt-1">
+<span class="material-symbols-outlined text-xs">savings</span>
+<span>Rendimento Líquido</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded-lg shadow-sm border border-surface-container flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Prestação / Fluxo Médio</span>
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface tracking-tight mt-0.5" id="kpi-pmt">22.410 Kz/m</span>
+<div class="flex items-center gap-1 text-[11px] text-on-surface-variant font-medium mt-1">
+<span class="material-symbols-outlined text-xs">sync_alt</span>
+<span>Previsível</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded-lg shadow-sm border border-surface-container flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Break-Even (Equilíbrio)</span>
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface tracking-tight mt-0.5">Mês 18</span>
+<div class="flex items-center gap-1 text-[11px] text-emerald-700 font-medium mt-1">
+<span class="material-symbols-outlined text-xs">check_circle</span>
+<span>Juros &gt; Aporte</span>
+</div>
+</div>
+</div>
+<!-- Rich Interactive SVG Time Series Chart Container -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm border border-surface-container flex flex-col gap-space-sm relative">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold">Trajetória Temporal do Capital (0 a 60 Meses)</span>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container font-mono text-secondary font-semibold">t=60m</span>
+</div>
+<div class="flex items-center gap-3 text-xs">
+<label class="flex items-center gap-1 cursor-pointer">
+<span class="w-3 h-3 rounded-full bg-secondary inline-block"></span>
+<span class="font-body-sm text-body-sm text-on-surface">Capital Acumulado</span>
+</label>
+<label class="flex items-center gap-1 cursor-pointer">
+<span class="w-3 h-3 rounded-full bg-slate-400 inline-block"></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Principal Investido</span>
+</label>
+<label class="flex items-center gap-1 cursor-pointer">
+<span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Juros Reinvestidos</span>
+</label>
+</div>
+</div>
+<!-- SVG Graph Visualizer -->
+<div class="w-full h-64 relative bg-surface-container-lowest overflow-hidden rounded-lg mt-1 border border-surface-container-low">
+<svg class="w-full h-full select-none" preserveaspectratio="none" viewbox="0 0 600 240">
+<defs>
+<!-- Gradient for Total Capital Area -->
+<lineargradient id="gradCapital" x1="0%" x2="0%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#006591" stop-opacity="0.25"></stop>
+<stop offset="100%" stop-color="#006591" stop-opacity="0.01"></stop>
+</lineargradient>
+<!-- Gradient for Interest Area -->
+<lineargradient id="gradInterest" x1="0%" x2="0%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#10B981" stop-opacity="0.20"></stop>
+<stop offset="100%" stop-color="#10B981" stop-opacity="0.0"></stop>
+</lineargradient>
+</defs>
+<!-- Grid Lines -->
+<line stroke="#E2E8F0" stroke-dasharray="3,3" stroke-width="1" x1="50" x2="570" y1="30" y2="30"></line>
+<line stroke="#E2E8F0" stroke-dasharray="3,3" stroke-width="1" x1="50" x2="570" y1="80" y2="80"></line>
+<line stroke="#E2E8F0" stroke-dasharray="3,3" stroke-width="1" x1="50" x2="570" y1="130" y2="130"></line>
+<line stroke="#E2E8F0" stroke-dasharray="3,3" stroke-width="1" x1="50" x2="570" y1="180" y2="180"></line>
+<line stroke="#CBD5E1" stroke-width="1.5" x1="50" x2="570" y1="210" y2="210"></line>
+<!-- Vertical Timeline Marks -->
+<line stroke="#F1F5F9" stroke-width="1" x1="154" x2="154" y1="20" y2="210"></line>
+<line stroke="#F1F5F9" stroke-width="1" x1="258" x2="258" y1="20" y2="210"></line>
+<line stroke="#CBD5E1" stroke-dasharray="2,2" stroke-width="1.5" x1="362" x2="362" y1="20" y2="210"></line> <!-- Mês 36 Active Hover Line -->
+<line stroke="#F1F5F9" stroke-width="1" x1="466" x2="466" y1="20" y2="210"></line>
+<line stroke="#F1F5F9" stroke-width="1" x1="570" x2="570" y1="20" y2="210"></line>
+<!-- Y-Axis Labels -->
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="42" y="34">1.8M</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="42" y="84">1.3M</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="42" y="134">800k</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="42" y="184">300k</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="end" x="42" y="214">0</text>
+<!-- X-Axis Labels -->
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="middle" x="50" y="226">0m</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="middle" x="154" y="226">12m</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="middle" x="258" y="226">24m</text>
+<text fill="#006591" font-family="JetBrains Mono" font-size="10" font-weight="bold" text-anchor="middle" x="362" y="226">36m</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="middle" x="466" y="226">48m</text>
+<text fill="#64748B" font-family="JetBrains Mono" font-size="9" text-anchor="middle" x="570" y="226">60m</text>
+<!-- Filled Areas -->
+<!-- Area 1: Total Capital Area -->
+<path d="M 50,200 C 150,185 250,150 362,112 C 430,90 500,60 570,36 L 570,210 L 50,210 Z" fill="url(#gradCapital)"></path>
+<!-- Area 2: Interest Area -->
+<path d="M 50,210 C 150,204 250,188 362,160 C 430,140 500,110 570,72 L 570,210 L 50,210 Z" fill="url(#gradInterest)"></path>
+<!-- Line 2: Principal Cumulative (Linear progression) -->
+<path d="M 50,200 L 154,182 L 258,164 L 362,146 L 466,128 L 570,110" fill="none" stroke="#94A3B8" stroke-dasharray="4,2" stroke-width="2"></path>
+<!-- Line 3: Interest Cumulative Curve -->
+<path d="M 50,210 C 150,204 250,188 362,160 C 430,140 500,110 570,72" fill="none" stroke="#10B981" stroke-width="2"></path>
+<!-- Line 1: Total Capital Curve (Exponential with PMT compounding) -->
+<path d="M 50,200 C 150,185 250,150 362,112 C 430,90 500,60 570,36" fill="none" stroke="#006591" stroke-width="3"></path>
+<!-- Focus Points at Month 36 -->
+<circle cx="362" cy="112" fill="#006591" r="5" stroke="#FFFFFF" stroke-width="2"></circle>
+<circle cx="362" cy="146" fill="#94A3B8" r="4" stroke="#FFFFFF" stroke-width="2"></circle>
+<circle cx="362" cy="160" fill="#10B981" r="4" stroke="#FFFFFF" stroke-width="2"></circle>
+</svg>
+<!-- Floating Tooltip Box on Month 36 -->
+<div class="absolute left-[54%] top-[18%] -translate-x-1/2 bg-primary-container text-on-primary-container p-2.5 rounded-lg shadow-xl border border-secondary/40 text-xs w-56 pointer-events-none backdrop-blur">
+<div class="flex items-center justify-between border-b border-surface-container-high/20 pb-1 mb-1.5">
+<span class="font-label-sm text-label-sm font-semibold text-secondary-fixed">Snapshot no Mês 36 (Ano 3)</span>
+<span class="font-mono text-[10px] text-surface-dim">t=36</span>
+</div>
+<div class="flex flex-col gap-1 font-body-sm text-body-sm">
+<div class="flex justify-between items-center">
+<span class="text-on-primary-container text-xs">Total Acumulado:</span>
+<span class="font-bold text-on-primary font-mono">920.400 Kz</span>
+</div>
+<div class="flex justify-between items-center text-[11px]">
+<span class="text-on-primary-container text-slate-400">Principal Investido:</span>
+<span class="text-slate-300 font-mono">640.000 Kz</span>
+</div>
+<div class="flex justify-between items-center text-[11px]">
+<span class="text-emerald-400">Juros de Mercado:</span>
+<span class="text-emerald-300 font-mono font-semibold">+280.400 Kz</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Mathematical Convergence / Status Strip -->
+<div class="flex items-center justify-between px-2 py-1.5 bg-surface-container-low rounded font-label-sm text-label-sm text-on-surface-variant">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-secondary">memory</span>
+<span>Integração Numérica: Runge-Kutta 4ª Ordem (Tempo Discreto)</span>
+</span>
+<span class="text-emerald-700 font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">check</span>
+                Convergência Determinística 100%
+              </span>
+</div>
+</div>
+<!-- Traceable Period Breakdown Mini-Table -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm border border-surface-container p-space-sm flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<h4 class="font-headline-sm text-headline-sm text-on-surface font-semibold text-sm">Cronograma Inicial de Amortização &amp; Saldo</h4>
+<span class="font-label-sm text-label-sm text-secondary hover:underline cursor-pointer flex items-center gap-0.5">
+                Ver todos os 60 meses
+                <span class="material-symbols-outlined text-xs">chevron_right</span>
+</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left font-body-sm text-body-sm border-collapse">
+<thead>
+<tr class="border-b border-surface-container text-on-surface-variant font-label-sm text-label-sm bg-surface-container-low">
+<th class="p-2">Mês (n)</th>
+<th class="p-2">Saldo Inicial</th>
+<th class="p-2">Aporte (PMT)</th>
+<th class="p-2">Juros Mensais (1.135%)</th>
+<th class="p-2">Amortização</th>
+<th class="p-2 text-right">Saldo Final</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container-low font-label-md text-label-md">
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="p-2 font-mono font-semibold text-secondary">01</td>
+<td class="p-2 font-mono">100.000 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono text-emerald-700">+1.135 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono font-semibold text-right text-on-surface">116.135 Kz</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="p-2 font-mono font-semibold text-secondary">02</td>
+<td class="p-2 font-mono">116.135 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono text-emerald-700">+1.318 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono font-semibold text-right text-on-surface">132.453 Kz</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="p-2 font-mono font-semibold text-secondary">03</td>
+<td class="p-2 font-mono">132.453 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono text-emerald-700">+1.503 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono font-semibold text-right text-on-surface">148.956 Kz</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="p-2 font-mono font-semibold text-secondary">04</td>
+<td class="p-2 font-mono">148.956 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono text-emerald-700">+1.690 Kz</td>
+<td class="p-2 font-mono text-on-surface-variant">15.000 Kz</td>
+<td class="p-2 font-mono font-semibold text-right text-on-surface">165.646 Kz</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="pt-1 flex items-center justify-between">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-xs">verified</span>
+                Alinhado com: Manual de Finanças e Análise de Investimentos 2023.pdf [Doc 4, p. 112]
+              </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Visualizando períodos t=1 até t=4</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- RIGHT ZONE: Tutor Kudu Intelligence Copilot Panel (Col 10 to 12 -> 3 Cols) -->
+<div class="col-span-12 xl:col-span-3 bg-surface-container-lowest border-l border-surface-container-high flex flex-col h-full shadow-sm">
+<!-- Tutor Kudu Header -->
+<div class="p-space-md border-b border-surface-container-high bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center text-on-secondary shadow-sm">
+<span class="material-symbols-outlined text-lg">smart_toy</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-tight">Tutor Kudu</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Orquestrador Ativo v2.1 • Sandbox Synced</span>
+</div>
+</div>
+<div class="flex items-center gap-1">
+<button class="p-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface" title="Limpar Contexto">
+<span class="material-symbols-outlined text-sm">mop</span>
+</button>
+<button class="p-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface" title="Recolher Painel">
+<span class="material-symbols-outlined text-sm">dock_to_right</span>
+</button>
+</div>
+</div>
+<!-- Execution Tracker (RAG Pipeline Pipeline Node View) -->
+<div class="p-space-sm bg-surface-container-low/70 border-b border-surface-container-high flex flex-col gap-1.5">
+<div class="flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant font-semibold uppercase tracking-wider">
+<span>Execution Pipeline</span>
+<span class="text-emerald-700 font-mono font-medium">Latência Total: 36ms</span>
+</div>
+<div class="flex flex-col gap-1 font-label-sm text-label-sm">
+<div class="flex items-center justify-between text-emerald-800">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-emerald-600">check_circle</span>
+              Validação da equação de equivalência
+            </span>
+<span class="font-mono text-emerald-700">12ms</span>
+</div>
+<div class="flex items-center justify-between text-emerald-800">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-emerald-600">check_circle</span>
+              Instanciação Pyodide WASM Engine
+            </span>
+<span class="font-mono text-emerald-700">18ms</span>
+</div>
+<div class="flex items-center justify-between text-emerald-800">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-emerald-600">check_circle</span>
+              Renderização da curva &amp; tabela
+            </span>
+<span class="font-mono text-emerald-700">6ms</span>
+</div>
+</div>
+</div>
+<!-- Interactive Contextual Chat Thread (Jornada B: Teresa) -->
+<div class="flex-1 p-space-md flex flex-col gap-space-md overflow-y-auto">
+<!-- Teresa's Query Message -->
+<div class="flex flex-col gap-1 items-end ml-4">
+<div class="flex items-center gap-1 font-label-sm text-label-sm text-on-surface-variant">
+<span class="font-semibold text-on-surface">Teresa (Investigadora)</span>
+<span>• 10:42</span>
+</div>
+<div class="bg-primary text-on-primary p-space-sm rounded-lg rounded-tr-none text-body-sm font-body-sm shadow-sm">
+            "Explica a fórmula de Juros Compostos e Tabela Price, calcula um exemplo de 100.000 Kz a 5 anos e deixa-me simular diferentes taxas de juro."
+          </div>
+</div>
+<!-- Tutor Kudu Verified Synthesis -->
+<div class="flex flex-col gap-1.5 items-start mr-2">
+<div class="flex items-center gap-1.5 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-sm">token</span>
+<span>Tutor Kudu • Resposta Verificada</span>
+</div>
+<div class="bg-surface-container-low p-space-sm rounded-lg rounded-tl-none border border-surface-container flex flex-col gap-2 font-body-sm text-body-sm text-on-surface">
+<p>
+              Olá <strong>Teresa</strong>. Preparei o modelo paramétrico exato no teu canvas.
+            </p>
+<p>
+              Com o capital inicial de <strong>100.000 Kz</strong> a <strong>14.5% a.a.</strong> durante <strong>60 meses</strong> (com reforço de 15.000 Kz/mês):
+            </p>
+<ul class="list-disc list-inside space-y-1 text-xs text-on-surface-variant pl-1">
+<li><strong>Efeito Acumulado:</strong> O montante atinge <strong>1.642.850 Kz</strong>, gerando <strong>642.850 Kz</strong> apenas em juros reinvestidos.</li>
+<li><strong>Tabela Price vs. SAC:</strong> Na Price a prestação mantém-se constante, enquanto no SAC a amortização é fixa (reduzindo a carga global de juros ao longo do tempo).</li>
+</ul>
+<div class="p-2 bg-surface-container-lowest rounded border border-secondary/20 flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-base">verified_user</span>
+<span class="text-xs text-on-surface font-medium">Os cálculos acima correm no runtime WebAssembly com verificação formal sem risco de desvio aritmético.</span>
+</div>
+</div>
+</div>
+<!-- Human-In-The-Loop Action Card -->
+<div class="bg-amber-50/80 border border-amber-300/80 rounded-xl p-3 flex flex-col gap-2 shadow-sm">
+<div class="flex items-center gap-1.5 text-amber-900 font-headline-sm text-headline-sm text-xs font-semibold">
+<span class="material-symbols-outlined text-sm text-amber-700">handshake</span>
+<span>Ações Recomendadas de Consolidação</span>
+</div>
+<p class="font-body-sm text-body-sm text-amber-950 text-xs leading-relaxed">
+            Desejas incorporar esta simulação nos teus apontamentos de estudo pedagógico ou gerar uma bateria de exercícios?
+          </p>
+<div class="flex flex-col gap-1 pt-1">
+<button class="w-full text-left px-2 py-1.5 rounded bg-surface-container-lowest hover:bg-surface-container border border-amber-200 text-xs text-on-surface font-medium flex items-center justify-between transition-colors">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-secondary">add_task</span>
+                Gravar Simulação como Artefacto no Workspace
+              </span>
+<span class="material-symbols-outlined text-xs text-on-surface-variant">arrow_forward</span>
+</button>
+<button class="w-full text-left px-2 py-1.5 rounded bg-surface-container-lowest hover:bg-surface-container border border-amber-200 text-xs text-on-surface font-medium flex items-center justify-between transition-colors">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-secondary">quiz</span>
+                Converter Resultados em Autoavaliação
+              </span>
+<span class="material-symbols-outlined text-xs text-on-surface-variant">arrow_forward</span>
+</button>
+<button class="w-full text-left px-2 py-1.5 rounded bg-surface-container-lowest hover:bg-surface-container border border-amber-200 text-xs text-on-surface font-medium flex items-center justify-between transition-colors">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs text-secondary">code_blocks</span>
+                Exportar Relatório com Fórmulas em LaTeX
+              </span>
+<span class="material-symbols-outlined text-xs text-on-surface-variant">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Quick Suggestion Pills & Input Area -->
+<div class="p-space-sm border-t border-surface-container-high bg-surface-container-lowest flex flex-col gap-2">
+<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+<button class="px-2 py-0.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm whitespace-nowrap transition-colors border border-surface-container" id="quick-prompt-1">
+            Simular inflação de 8%
+          </button>
+<button class="px-2 py-0.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm whitespace-nowrap transition-colors border border-surface-container" id="quick-prompt-2">
+            Comparar com taxa 18%
+          </button>
+<button class="px-2 py-0.5 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-label-sm whitespace-nowrap transition-colors border border-surface-container" id="quick-prompt-3">
+            Mudar para SAC
+          </button>
+</div>
+<div class="relative bg-surface-container-low rounded-lg p-1.5 border border-surface-container-high focus-within:border-secondary transition-all">
+<textarea class="w-full bg-transparent resize-none border-none outline-none font-body-sm text-body-sm text-on-surface placeholder:text-on-surface-variant px-1.5 pt-0.5" placeholder="Pergunta ao Tutor Kudu sobre parâmetros, fórmulas ou sensibilidade..." rows="2"></textarea>
+<div class="flex items-center justify-between pt-1 px-1">
+<div class="flex items-center gap-1 text-on-surface-variant">
+<button class="p-1 rounded hover:bg-surface-container text-on-surface-variant" title="Anexar Variável">
+<span class="material-symbols-outlined text-sm">attach_file</span>
+</button>
+<button class="p-1 rounded hover:bg-surface-container text-on-surface-variant" title="Inserir Fórmula">
+<span class="material-symbols-outlined text-sm">functions</span>
+</button>
+</div>
+<button class="w-7 h-7 rounded bg-secondary hover:bg-on-secondary-container text-on-secondary flex items-center justify-center shadow-sm transition-colors">
+<span class="material-symbols-outlined text-sm">send</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Interactive Client-side Script for Realtime Dynamic Simulation & UI feedback -->
+<script>
+    (function() {
+      const sliderPrincipal = document.getElementById('slider-principal');
+      const sliderRate = document.getElementById('slider-rate');
+      const sliderMonths = document.getElementById('slider-months');
+      const sliderPmt = document.getElementById('slider-pmt');
+
+      const dispPrincipal = document.getElementById('disp-principal');
+      const dispRate = document.getElementById('disp-rate');
+      const dispMonths = document.getElementById('disp-months');
+      const dispPmt = document.getElementById('disp-pmt');
+
+      const kpiTotal = document.getElementById('kpi-total');
+      const kpiInterest = document.getElementById('kpi-interest');
+      const kpiPmt = document.getElementById('kpi-pmt');
+
+      function formatKz(val) {
+        return Math.round(val).toLocaleString('pt-PT') + ' Kz';
+      }
+
+      function recalculate() {
+        const pv = parseFloat(sliderPrincipal.value);
+        const annualRate = parseFloat(sliderRate.value) / 100;
+        const n = parseInt(sliderMonths.value, 10);
+        const pmt = parseFloat(sliderPmt.value);
+
+        // Periodic monthly rate
+        const r = annualRate / 12;
+
+        // Compound interest on principal: FV_pv = PV * (1 + r)^n
+        const fvPv = pv * Math.pow(1 + r, n);
+
+        // Future value of annuities (monthly deposits): FV_pmt = PMT * [((1 + r)^n - 1) / r]
+        let fvPmt = 0;
+        if (r > 0) {
+          fvPmt = pmt * ((Math.pow(1 + r, n) - 1) / r);
+        } else {
+          fvPmt = pmt * n;
+        }
+
+        const totalFutureValue = fvPv + fvPmt;
+        const totalInvested = pv + (pmt * n);
+        const totalInterest = Math.max(0, totalFutureValue - totalInvested);
+
+        // Update labels
+        dispPrincipal.textContent = parseInt(pv, 10).toLocaleString('pt-PT');
+        dispRate.textContent = parseFloat(sliderRate.value).toFixed(2);
+        dispMonths.textContent = n;
+        dispPmt.textContent = parseInt(pmt, 10).toLocaleString('pt-PT');
+
+        // Update KPIs
+        kpiTotal.textContent = formatKz(totalFutureValue);
+        kpiInterest.textContent = formatKz(totalInterest);
+        kpiPmt.textContent = formatKz(pmt > 0 ? pmt : (pv / n)) + '/m';
+      }
+
+      sliderPrincipal.addEventListener('input', recalculate);
+      sliderRate.addEventListener('input', recalculate);
+      sliderMonths.addEventListener('input', recalculate);
+      sliderPmt.addEventListener('input', recalculate);
+
+      // Scenario Stress testing buttons
+      document.getElementById('scenario-optimistic').addEventListener('click', function() {
+        sliderRate.value = 17.0;
+        recalculate();
+      });
+
+      document.getElementById('scenario-base').addEventListener('click', function() {
+        sliderRate.value = 14.5;
+        sliderPrincipal.value = 100000;
+        sliderMonths.value = 60;
+        sliderPmt.value = 15000;
+        recalculate();
+      });
+
+      document.getElementById('scenario-stress').addEventListener('click', function() {
+        sliderRate.value = 22.0;
+        recalculate();
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', function() {
+        sliderPrincipal.value = 100000;
+        sliderRate.value = 14.5;
+        sliderMonths.value = 60;
+        sliderPmt.value = 15000;
+        recalculate();
+      });
+
+      // Quick prompt suggestion pills
+      const promptMap = {
+        'quick-prompt-1': function() { sliderRate.value = 8.0; recalculate(); },
+        'quick-prompt-2': function() { sliderRate.value = 18.0; recalculate(); },
+        'quick-prompt-3': function() {
+          const btnPrice = document.getElementById('btn-mode-price');
+          const btnSac = document.getElementById('btn-mode-sac');
+          const btnCompound = document.getElementById('btn-mode-compound');
+          btnCompound.className = 'px-1.5 py-1 text-center font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface rounded transition-all';
+          btnPrice.className = 'px-1.5 py-1 text-center font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface rounded transition-all';
+          btnSac.className = 'px-1.5 py-1 text-center font-body-sm text-body-sm font-semibold rounded bg-surface-container-lowest shadow-sm text-on-surface transition-all';
+        }
+      };
+
+      for (let id in promptMap) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', promptMap[id]);
+      }
+    })();
+  </script>
+</div></main></div><footer class="fixed bottom-0 left-0 right-0 h-10 bg-surface-container-lowest border-t border-outline-variant/30 z-50 flex items-center justify-between px-space-md font-label-sm text-label-sm"><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5"><span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span><span class="text-on-surface font-medium">RAG Pipeline Active</span></div><div class="h-3 w-px bg-outline-variant/40"></div><div class="flex items-center gap-1 text-on-surface-variant"><span class="material-symbols-outlined text-xs text-secondary">memory</span><span>Context Memory: 18.4k / 32k tokens</span></div><div class="h-3 w-px bg-outline-variant/40"></div><div class="flex items-center gap-1 text-on-surface-variant"><span class="material-symbols-outlined text-xs text-secondary">link</span><span>Verified Provenance: 42 citations</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-1.5 text-on-surface-variant"><span>Engine: Kudula-Synapse v3</span><span class="px-1.5 py-0.5 rounded bg-surface-container text-secondary text-[10px] font-semibold">SIM ACTIVE</span></div><div class="h-3 w-px bg-outline-variant/40"></div><span class="text-on-surface-variant">Latency: 284ms</span></div></footer></body></html>

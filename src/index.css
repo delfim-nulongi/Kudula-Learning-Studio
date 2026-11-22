@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Epistemic Daylight — Canonical Light Theme aligned with Kudula Design System & Reference Screens */
+:root,
+.kd-theme-light {
+  color-scheme: light;
+  --color-bg-canvas: #F8F9FF;
+  --color-bg-canvas-alt: #EFF4FF;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-elevated: #FFFFFF;
+  --color-bg-subtle: #EFF4FF;
+  --color-bg-container: #E5EEFF;
+  --color-bg-container-high: #DCE9FF;
+  --color-bg-navy: #131B2E;
+  --color-bg-navy-elevated: #213145;
+
+  --color-text-primary: #0B1C30;
+  --color-text-secondary: #45464D;
+  --color-text-muted: #76777D;
+
+  --color-border-default: #DCE9FF;
+  --color-border-strong: #C6C6CD;
+
+  --color-action-primary: #006591;
+  --color-action-hover: #004C6E;
+  --color-action-text: #FFFFFF;
+  --color-action-dark: #000000;
+  --color-action-dark-text: #FFFFFF;
+
+  --color-accent-cyan: #006591;
+  --color-accent-cyan-soft: #39B8FD;
+  --color-accent-cyan-bg: #C9E6FF;
+  --color-accent-cyan-ink: #001E2F;
+  --color-accent-violet: #7073FF;
+
+  --color-status-success: #059669;
+  --color-status-warning: #D97706;
+  --color-status-error: #BA1A1A;
+  --color-status-error-bg: #FFDAD6;
+  --color-status-info: #006591;
+}
+
+/* Midnight Focus — Canonical Dark Theme (Design System v2.0) */
+.dark,
+.kd-theme-dark {
+  color-scheme: dark;
+  --color-bg-canvas: #090D16;
+  --color-bg-canvas-alt: #0B0F19;
+  --color-bg-surface: #111827;
+  --color-bg-elevated: #161E2E;
+  --color-bg-subtle: #161E2E;
+  --color-bg-container: #1F293D;
+  --color-bg-container-high: #26334D;
+  --color-bg-navy: #0D1424;
+  --color-bg-navy-elevated: #18233A;
+
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #94A3B8;
+  --color-text-muted: #64748B;
+
+  --color-border-default: #1E293B;
+  --color-border-strong: #334155;
+
+  --color-action-primary: #38BDF8;
+  --color-action-hover: #0EA5E9;
+  --color-action-text: #001E2F;
+  --color-action-dark: #38BDF8;
+  --color-action-dark-text: #001E2F;
+
+  --color-accent-cyan: #38BDF8;
+  --color-accent-cyan-soft: #39B8FD;
+  --color-accent-cyan-bg: rgba(56, 189, 248, 0.16);
+  --color-accent-cyan-ink: #BAE6FD;
+  --color-accent-violet: #A855F7;
+
+  --color-status-success: #10B981;
+  --color-status-warning: #F59E0B;
+  --color-status-error: #EF4444;
+  --color-status-error-bg: rgba(239, 68, 68, 0.15);
+  --color-status-info: #38BDF8;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-action-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced motion compliance (WCAG 2.2) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* SCR-159 Printable Academic A4 PDF Sheet */
+@media print {
+  @page {
+    size: A4;
+    margin: 18mm 16mm;
+  }
+  body * {
+    visibility: hidden;
+  }
+  #kudula-printable-report,
+  #kudula-printable-report * {
+    visibility: visible;
+  }
+  #kudula-printable-report {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0B1C30 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+}

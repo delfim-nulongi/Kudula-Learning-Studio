@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+
+<html lang="pt"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-primary": "#ffffff", "outline-variant": "#c6c6cd", "primary-fixed": "#dae2fd", "on-error": "#ffffff", "on-surface-variant": "#45464d", "tertiary-container": "#07006c", "error-container": "#ffdad6", "outline": "#76777d", "surface-container-highest": "#d3e4fe", "on-error-container": "#93000a", "on-tertiary-fixed": "#07006c", "inverse-primary": "#bec6e0", "surface-container": "#e5eeff", "tertiary-fixed-dim": "#c0c1ff", "surface-container-low": "#eff4ff", "primary": "#000000", "on-secondary": "#ffffff", "on-surface": "#0b1c30", "error": "#ba1a1a", "on-tertiary": "#ffffff", "background": "#f8f9ff", "secondary": "#006591", "secondary-fixed": "#c9e6ff", "on-primary-fixed-variant": "#3f465c", "primary-fixed-dim": "#bec6e0", "on-tertiary-fixed-variant": "#2f2ebe", "on-background": "#0b1c30", "surface-container-high": "#dce9ff", "tertiary": "#000000", "primary-container": "#131b2e", "surface-dim": "#cbdbf5", "on-secondary-fixed-variant": "#004c6e", "inverse-on-surface": "#eaf1ff", "secondary-container": "#39b8fd", "on-tertiary-container": "#7073ff", "on-primary-fixed": "#131b2e", "surface-variant": "#d3e4fe", "on-primary-container": "#7c839b", "surface-bright": "#f8f9ff", "inverse-surface": "#213145", "surface": "#f8f9ff", "surface-container-lowest": "#ffffff", "secondary-fixed-dim": "#89ceff", "tertiary-fixed": "#e1e0ff", "on-secondary-container": "#004666", "surface-tint": "#565e74", "on-secondary-fixed": "#001e2f" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter": "1rem", "space-xl": "1.5rem", "space-md": "0.75rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "space-lg": "1rem" }, "fontFamily": { "label-md": [ "JetBrains Mono" ], "headline-lg-mobile": [ "Inter" ], "body-lg": [ "Inter" ], "label-sm": [ "JetBrains Mono" ], "label-lg": [ "JetBrains Mono" ], "headline-sm": [ "Inter" ], "body-sm": [ "Inter" ], "display-lg": [ "Inter" ], "headline-lg": [ "Inter" ], "headline-md": [ "Inter" ], "body-md": [ "Inter" ] }, "fontSize": { "label-md": [ "0.75rem", { "lineHeight": "1rem", "letterSpacing": "0em", "fontWeight": "500" } ], "headline-lg-mobile": [ "1.5rem", { "lineHeight": "2rem", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "body-lg": [ "1rem", { "lineHeight": "1.625rem", "fontWeight": "400" } ], "label-sm": [ "0.6875rem", { "lineHeight": "0.875rem", "letterSpacing": "0.02em", "fontWeight": "500" } ], "label-lg": [ "0.875rem", { "lineHeight": "1.25rem", "letterSpacing": "-0.01em", "fontWeight": "500" } ], "headline-sm": [ "1rem", { "lineHeight": "1.5rem", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "body-sm": [ "0.75rem", { "lineHeight": "1.125rem", "fontWeight": "400" } ], "display-lg": [ "2.25rem", { "lineHeight": "2.75rem", "letterSpacing": "-0.025em", "fontWeight": "700" } ], "headline-lg": [ "1.75rem", { "lineHeight": "2.25rem", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-md": [ "1.25rem", { "lineHeight": "1.75rem", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "body-md": [ "0.875rem", { "lineHeight": "1.375rem", "fontWeight": "400" } ] } } } }</script></head><body class="bg-background font-body-md text-on-surface antialiased min-h-screen"><header class="fixed top-0 left-0 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-md z-50 shadow-[0_1px_8px_rgba(0,0,0,0.04)] px-space-lg flex items-center justify-between"><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-sm"><div class="w-7 h-7 bg-primary flex items-center justify-center rounded"><span class="material-symbols-outlined text-on-primary text-[18px]">neurology</span></div><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight">Kudula Studio</span></div><div class="h-5 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs bg-surface-container-low px-space-sm py-1 rounded border border-outline-variant/30 text-on-surface"><span class="material-symbols-outlined text-secondary text-[16px]">folder_supervised</span><span class="font-label-sm text-label-sm text-on-surface font-semibold">Corpus:</span><span class="font-body-sm text-body-sm text-on-surface font-medium truncate max-w-[200px]">Teorias da Aprendizagem &amp; IA</span><span class="material-symbols-outlined text-on-surface-variant text-[16px] ml-1">expand_more</span></div></div><nav class="hidden xl:flex items-center gap-space-xs bg-surface-container-low p-1 rounded-lg border border-outline-variant/20" data-active-classes="bg-primary-container text-on-primary font-semibold shadow-sm"><a aria-current="page" class="px-space-md py-1 rounded transition-colors bg-primary-container text-on-primary font-semibold shadow-sm" data-path="studio" href="#">Studio</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="courses" href="#">Courses</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="simulation" href="#">Simulation</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="knowledge-graph" href="#">Knowledge Graph</a><a class="px-space-md py-1 font-body-sm text-body-sm rounded text-on-surface-variant hover:text-on-surface transition-colors" data-path="citations-and-rag" href="#">Citations &amp; RAG</a></nav><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs"><button class="h-8 px-space-sm bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm rounded flex items-center gap-1.5 transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">ios_share</span><span>Exportar</span></button><button class="h-8 px-space-sm bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm rounded flex items-center gap-1.5 transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">share</span><span>Partilhar</span></button></div><div class="h-5 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-sm pl-1"><div class="text-right hidden sm:block"><div class="font-body-sm text-body-sm font-semibold text-on-surface leading-none">Manuel</div><div class="font-label-sm text-label-sm text-on-surface-variant">Academic Lead</div></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><aside class="fixed left-0 top-14 bottom-10 w-16 bg-surface-container-lowest z-40 flex flex-col items-center py-space-md border-r border-outline-variant/20 shadow-[1px_0_6px_rgba(0,0,0,0.02)]"><div class="flex flex-col items-center gap-space-sm w-full"><button class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface transition-colors" title="Active Workspace"><span class="material-symbols-outlined text-[20px]">grid_view</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Course Syllabus"><span class="material-symbols-outlined text-[20px]">menu_book</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="pgvector Memory Store"><span class="material-symbols-outlined text-[20px]">database</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Synthetic Simulations"><span class="material-symbols-outlined text-[20px]">psychology</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Interactive Graph"><span class="material-symbols-outlined text-[20px]">hub</span></button></div><div class="mt-auto flex flex-col items-center gap-space-xs"><button class="w-10 h-10 rounded-lg bg-secondary/10 hover:bg-secondary/20 text-secondary flex items-center justify-center transition-colors" title="Kudu Copilot Panel"><span class="material-symbols-outlined text-[20px]">auto_awesome</span></button><button class="w-10 h-10 rounded-lg hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" title="Settings"><span class="material-symbols-outlined text-[20px]">tune</span></button></div></aside><aside class="fixed left-16 top-14 bottom-10 w-64 bg-surface-container-low z-30 flex flex-col border-r border-outline-variant/20 shadow-[1px_0_8px_rgba(0,0,0,0.02)] overflow-y-auto"><div class="p-space-md border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-lowest/60"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[18px]">library_books</span><span class="font-label-lg text-label-lg font-semibold text-on-surface">Active Corpus</span></div><span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant">v2.4-emb</span></div><div class="p-space-md space-y-space-md"><div class="space-y-space-xs"><div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-between"><span>Syllabus Structure</span><span class="material-symbols-outlined text-[14px]">unfold_more</span></div><div class="space-y-1 font-body-sm text-body-sm text-on-surface"><div class="p-1.5 rounded hover:bg-surface-container flex items-center gap-2 cursor-pointer"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">subdirectory_arrow_right</span><span class="truncate">1. Construtivismo &amp; Vygotsky</span></div><div class="p-1.5 rounded hover:bg-surface-container flex items-center gap-2 cursor-pointer"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">subdirectory_arrow_right</span><span class="truncate">2. Cognitivismo &amp; Memória</span></div><div class="p-1.5 rounded hover:bg-surface-container flex items-center gap-2 cursor-pointer"><span class="material-symbols-outlined text-[16px] text-on-surface-variant">subdirectory_arrow_right</span><span class="truncate">3. LLMs na Avaliação Formativa</span></div></div></div><div class="space-y-space-xs"><div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider flex items-center justify-between"><span>Workspace Files (pgvector)</span><span class="material-symbols-outlined text-[14px]">filter_list</span></div><div class="space-y-1.5 font-label-sm text-label-sm"><div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/20 space-y-1"><div class="flex items-center justify-between text-on-surface font-semibold"><span class="truncate max-w-[150px]">vygotsky_1978_mind.pdf</span><span class="text-secondary text-[11px]">1536-dim</span></div><div class="text-on-surface-variant text-[10px] flex items-center justify-between"><span>1,248 chunks</span><span>cos: 0.941</span></div></div><div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/20 space-y-1"><div class="flex items-center justify-between text-on-surface font-semibold"><span class="truncate max-w-[150px]">piaget_stages_eval.pdf</span><span class="text-secondary text-[11px]">1536-dim</span></div><div class="text-on-surface-variant text-[10px] flex items-center justify-between"><span>864 chunks</span><span>cos: 0.887</span></div></div><div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/20 space-y-1"><div class="flex items-center justify-between text-on-surface font-semibold"><span class="truncate max-w-[150px]">rag_pedagogy_survey.md</span><span class="text-secondary text-[11px]">1536-dim</span></div><div class="text-on-surface-variant text-[10px] flex items-center justify-between"><span>412 chunks</span><span>cos: 0.912</span></div></div></div></div></div></aside><div class="pl-80 pb-10"><main class="relative pt-14 w-full px-space-lg bg-surface min-h-[calc(100vh-3.5rem-2.5rem)]"><div class="flex flex-col w-full">
+<!-- Top Workspace Tab Bar -->
+<div class="flex items-center justify-between bg-surface-container-low px-space-md pt-2 rounded-t-xl overflow-x-auto">
+<div class="flex items-center gap-1">
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">overview</span>
+<span>Visão Geral</span>
+</button>
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">analytics</span>
+<span>Analysis (Síntese)</span>
+</button>
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">menu_book</span>
+<span>Documents (Leitor)</span>
+</button>
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">functions</span>
+<span>Formulas</span>
+</button>
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">labs</span>
+<span>Simulation</span>
+</button>
+<!-- Active Tab: Examples -->
+<button class="h-9 px-space-md flex items-center gap-2 bg-surface-container-lowest text-on-surface font-headline-sm text-headline-sm rounded-t shadow-sm relative group">
+<span class="material-symbols-outlined text-secondary text-[18px]">lightbulb</span>
+<span class="font-semibold text-on-surface">Examples (Casos Práticos)</span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded-full font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-fixed">
+          5 Ativos
+        </span>
+<span class="absolute bottom-0 left-0 right-0 h-0.5 bg-secondary"></span>
+</button>
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">school</span>
+<span>Courses</span>
+</button>
+<button class="h-9 px-space-md flex items-center gap-2 rounded-t font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all">
+<span class="material-symbols-outlined text-[16px]">alt_route</span>
+<span>Learning Roadmap</span>
+</button>
+<button class="w-8 h-8 flex items-center justify-center rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" title="Abrir nova aba">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</button>
+</div>
+<!-- Right Workspace State Indicator -->
+<div class="hidden lg:flex items-center gap-space-sm pb-1 font-label-sm text-label-sm text-on-surface-variant">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-container-high text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Corpus Grounded v2.4</span>
+</span>
+<span>3 PDFs Indexados</span>
+</div>
+</div>
+<!-- Main Viewport Layout: 2 Columns (Center Canvas + Tutor Kudu Right Sidebar) -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg pt-space-md pb-space-xl">
+<!-- Central Workspace Area (Cols 1-8 / 8 Units) -->
+<div class="xl:col-span-8 flex flex-col gap-space-lg min-w-0">
+<!-- Sub-Toolbar & Metadata Section -->
+<div class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-semibold rounded">MÓDULO DE APLICAÇÃO EMPÍRICA</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-secondary">verified</span> pgvector Match: 98.7%
+              </span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface font-bold tracking-tight">
+              Casos Práticos, Cenários Reais &amp; Analogias Pedagógicas
+            </h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl">
+              Aplicação empírica dos modelos teóricos (Vygotsky, Piaget &amp; Conectivismo) a contextos reais de ensino universitário e arquiteturas pedagógicas mediadas por inteligência artificial.
+            </p>
+</div>
+<!-- Quick Action Buttons -->
+<div class="flex flex-wrap items-center gap-space-xs self-start md:self-center shrink-0">
+<button class="h-9 px-space-md bg-primary hover:bg-surface-container-highest text-on-primary hover:text-on-surface font-body-sm text-body-sm rounded-lg flex items-center gap-1.5 shadow-sm transition-all group">
+<span class="material-symbols-outlined text-secondary text-[18px] group-hover:scale-110 transition-transform">auto_awesome</span>
+<span class="font-semibold">Gerar Caso com IA</span>
+</button>
+<button class="h-9 px-space-md bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm rounded-lg flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+<span>Exportar (.PDF)</span>
+</button>
+</div>
+</div>
+<!-- Filter and Scope Bar -->
+<div class="pt-space-sm flex flex-wrap items-center justify-between gap-space-md bg-surface-container-low/50 p-space-sm rounded-lg">
+<!-- Domain Filter Pills -->
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase px-1">Domínio:</span>
+<button class="px-space-sm py-1 rounded font-label-sm text-label-sm bg-primary text-on-primary font-semibold">
+              Todos os Casos (5)
+            </button>
+<button class="px-space-sm py-1 rounded font-label-sm text-label-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+              Ensino Presencial (2)
+            </button>
+<button class="px-space-sm py-1 rounded font-label-sm text-label-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+              EaD &amp; Híbrido (2)
+            </button>
+<button class="px-space-sm py-1 rounded font-label-sm text-label-sm bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+              Tech / Corporativo (1)
+            </button>
+</div>
+<!-- Complexity & Filter Tags -->
+<div class="flex items-center gap-space-sm">
+<div class="flex items-center bg-surface-container-lowest rounded p-0.5 text-on-surface font-label-sm text-label-sm">
+<span class="px-2 py-0.5 text-on-surface-variant">Nível:</span>
+<button class="px-2 py-0.5 rounded hover:bg-surface-container text-on-surface-variant font-medium">Básico</button>
+<button class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-semibold shadow-xs">Intermédio</button>
+<button class="px-2 py-0.5 rounded hover:bg-surface-container text-on-surface-variant font-medium">Avançado</button>
+</div>
+<button class="h-7 px-space-sm rounded bg-surface-container text-secondary font-label-sm text-label-sm flex items-center gap-1 hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-[14px]">filter_alt</span>
+<span>Citações RAG (3)</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Heroic Deep-Dive Case Study: Case 01 -->
+<article class="bg-surface-container-lowest rounded-xl shadow-sm p-space-xl flex flex-col gap-space-lg relative overflow-hidden">
+<div class="flex items-start justify-between gap-space-md">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded font-label-sm text-label-sm font-bold bg-secondary text-on-secondary uppercase tracking-wider">
+                Estudo de Caso Principal · 01
+              </span>
+<span class="inline-flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[15px]">location_on</span> Luanda / ISPTEC (Angola)
+              </span>
+<span class="inline-flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[15px]">groups</span> Engenharia Informática · 65 Alunos
+              </span>
+</div>
+<h2 class="font-headline-lg text-headline-lg text-on-surface font-bold tracking-tight pt-1">
+              Mediação Tecnológica e ZDP em Turmas Grandes de Algoritmia e Programação
+            </h2>
+</div>
+<div class="flex items-center gap-1">
+<button class="w-8 h-8 rounded hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface" title="Adicionar aos favoritos">
+<span class="material-symbols-outlined text-[18px]">bookmark</span>
+</button>
+<button class="w-8 h-8 rounded hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface" title="Duplicar cenário">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+</div>
+</div>
+<!-- Problem Framing & Context Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<div class="flex items-center gap-1.5 text-on-surface font-headline-sm text-headline-sm">
+<span class="material-symbols-outlined text-error text-[18px]">warning</span>
+<span class="font-semibold">O Desafio no Terreno</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+              Dissonância severa de competências prévias entre estudantes recém-ingressos no ISPTEC. Com turmas teóricas de 65 discentes e rácio docente/discente de 1:32 em laboratório, a identificação atempada de bloqueios de sintaxe e lógica recursiva tornava-se inviável, originando elevadas taxas de desistência nas primeiras 6 semanas.
+            </p>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-high/60 flex flex-col gap-space-xs">
+<div class="flex items-center gap-1.5 text-on-surface font-headline-sm text-headline-sm">
+<span class="material-symbols-outlined text-secondary text-[18px]">psychology</span>
+<span class="font-semibold">Aplicação da Teoria (Vygotsky &amp; Scaffolding)</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+              Operacionalização da <strong class="text-on-surface font-semibold">Zona de Desenvolvimento Proximal (ZDP)</strong> mediante agentes tutores integrados no ambiente IDE. O agente aplica mediação semiótica em tempo real: decompõe problemas complexos em micro-pistas estruturadas, sem fornecer o código final, retirando gradualmente o suporte à medida que a proficiência sintática é demonstrada.
+            </p>
+</div>
+</div>
+<!-- Conceptual Process Flow Diagram -->
+<div class="p-space-md rounded-lg bg-primary-container text-on-primary flex flex-col gap-space-sm">
+<div class="flex items-center justify-between text-on-primary-container font-label-sm text-label-sm">
+<span class="uppercase tracking-wider font-semibold">Arquitetura de Mediação da ZDP (Pipeline Pedagógico)</span>
+<span class="font-mono">RETRIEVAL-AUGMENTED SCAFFOLDING</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm pt-1">
+<!-- Step 1 -->
+<div class="p-space-md rounded bg-surface-container-lowest/10 flex flex-col gap-1 relative">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-secondary-container">ETAPA 01</span>
+<span class="material-symbols-outlined text-secondary-container text-[18px]">radar</span>
+</div>
+<div class="font-headline-sm text-headline-sm font-semibold text-on-primary">Diagnóstico ZDP</div>
+<div class="font-body-sm text-body-sm text-inverse-primary leading-snug">
+                Análise em tempo de execução dos logs de compilação e tempo de inatividade. O sistema infere a distância entre o nível real e o nível potencial.
+              </div>
+</div>
+<!-- Step 2 -->
+<div class="p-space-md rounded bg-surface-container-lowest/10 flex flex-col gap-1 relative">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-secondary-container">ETAPA 02</span>
+<span class="material-symbols-outlined text-secondary-container text-[18px]">handshake</span>
+</div>
+<div class="font-headline-sm text-headline-sm font-semibold text-on-primary">Micro-intervenção</div>
+<div class="font-body-sm text-body-sm text-inverse-primary leading-snug">
+                Injeção de "andaimes cognitivos": analogias conceituais guiadas, perguntas de autoverificação e validação de invariantes algorítmicos.
+              </div>
+</div>
+<!-- Step 3 -->
+<div class="p-space-md rounded bg-surface-container-lowest/10 flex flex-col gap-1 relative">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-secondary-container">ETAPA 03</span>
+<span class="material-symbols-outlined text-secondary-container text-[18px]">workspace_premium</span>
+</div>
+<div class="font-headline-sm text-headline-sm font-semibold text-on-primary">Fading &amp; Autonomia</div>
+<div class="font-body-sm text-body-sm text-inverse-primary leading-snug">
+                Redução sistemática do nível de intervenção das pistas à medida que o aluno constrói esquemas mentais independentes.
+              </div>
+</div>
+</div>
+</div>
+<!-- Measurable Evidence & Metrics -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-space-sm">
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Retenção Semestral</span>
+<span class="font-display-lg text-display-lg font-bold text-on-surface mt-1">+28%</span>
+<span class="font-body-sm text-body-sm text-secondary font-medium mt-0.5">vs. Semestre Anterior</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Resolução de Erros</span>
+<span class="font-display-lg text-display-lg font-bold text-on-surface mt-1">-40%</span>
+<span class="font-body-sm text-body-sm text-secondary font-medium mt-0.5">Tempo Médio de Depuração</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Autonomia Estimada</span>
+<span class="font-display-lg text-display-lg font-bold text-on-surface mt-1">74.2%</span>
+<span class="font-body-sm text-body-sm text-secondary font-medium mt-0.5">Sem Pedido de Dica Extra</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Amostragem</span>
+<span class="font-display-lg text-display-lg font-bold text-on-surface mt-1">65</span>
+<span class="font-body-sm text-body-sm text-secondary font-medium mt-0.5">Alunos Monitorizados</span>
+</div>
+</div>
+<!-- Audited Grounding Badges (RAG Citations) -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex flex-wrap items-center gap-space-xs font-label-sm text-label-sm">
+<span class="text-on-surface-variant uppercase font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px] text-secondary">menu_book</span> Fontes RAG Auditadas:
+            </span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-mono shadow-xs cursor-pointer hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-secondary text-[12px]">link</span> [Vygotsky_Socio_Cultural.pdf, p. 84]
+            </span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-container-lowest text-on-surface font-mono shadow-xs cursor-pointer hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-secondary text-[12px]">link</span> [Digital_Pedagogy_2024.pdf, p. 19]
+            </span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-semibold shrink-0">
+            Cosine Similarity: 0.944
+          </span>
+</div>
+<!-- Interactive Critical Reflection Box -->
+<div class="p-space-md rounded-lg bg-surface-container-high flex flex-col gap-space-sm">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[20px]">help_center</span>
+<h4 class="font-headline-sm text-headline-sm text-on-surface font-bold">
+              Pergunta Provocatória para Seminário Acadêmico
+            </h4>
+</div>
+<p class="font-body-md text-body-md text-on-surface">
+            "Como assegurar que a intervenção contínua de agentes inteligentes não crie uma dependência cognitiva passiva, onde o estudante apenas programa quando respaldado pelo copiloto?"
+          </p>
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-space-xs pt-1">
+<input class="flex-1 bg-surface-container-lowest px-space-md py-2 rounded text-on-surface font-body-sm text-body-sm outline-none focus:ring-1 focus:ring-secondary transition-all" placeholder="Regista a tua reflexão crítica ou hipótese pedagógica..." type="text"/>
+<button class="px-space-md py-2 bg-primary hover:bg-surface-container-highest text-on-primary hover:text-on-surface font-body-sm text-body-sm font-semibold rounded transition-colors whitespace-nowrap">
+              Fixar no Diário de Bordo
+            </button>
+</div>
+</div>
+</article>
+<!-- Section: Didactic Analogies Generated by Tutor Kudu -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div>
+<span class="px-2 py-0.5 rounded font-label-sm text-label-sm bg-surface-container-high text-on-surface uppercase font-semibold">Modelagem Cognitiva</span>
+<h3 class="font-headline-md text-headline-md text-on-surface font-bold mt-1">
+              Analogias Didáticas Formuladas pelo Tutor Kudu
+            </h3>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant hidden sm:block">
+            Mapeamentos Isomórficos Validados
+          </span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- Analogy Card 1 -->
+<div class="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between gap-space-md">
+<div class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded font-label-sm text-label-sm bg-secondary-fixed text-on-secondary-fixed font-semibold">
+                  Vygotsky vs. Engenharia Civil
+                </span>
+<span class="font-label-sm text-label-sm text-secondary font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">done_all</span> 96% Eficácia
+                </span>
+</div>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">
+                O Andaime na Obra vs. Zona de Desenvolvimento Proximal
+              </h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+                Tal como uma estrutura de andaimes metálicos sustenta temporariamente a laje enquanto o betão atinge a cura estrutural, o Tutor de IA atua como suporte externo. Quando a competência interioriza-se (o betão endurece), a estrutura de apoio é progressivamente desmontada sem comprometer a estabilidade do edifício.
+              </p>
+</div>
+<div class="pt-2 flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant bg-surface-container-low p-space-sm rounded">
+<span>Nível de Acolhimento: <strong class="text-on-surface">Excelente</strong></span>
+<button class="text-secondary font-semibold hover:underline">Ver Diagrama Isomórfico →</button>
+</div>
+</div>
+<!-- Analogy Card 2 -->
+<div class="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between gap-space-md">
+<div class="space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded font-label-sm text-label-sm bg-surface-container-highest text-on-surface font-semibold">
+                  Siemens vs. Redes de Distribuição
+                </span>
+<span class="font-label-sm text-label-sm text-secondary font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">done_all</span> 91% Eficácia
+                </span>
+</div>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">
+                A Rede Elétrica Inteligente vs. Conectivismo Digital
+              </h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+                No Conectivismo, a aprendizagem não reside unicamente dentro do indivíduo, mas na capacidade de circular e alimentar nós numa grelha. Assim como uma rede comutativa reencaminha energia quando uma central falha, um aluno conectado sabe aceder a bases RAG, fóruns e pares quando a sua memória pontual falha.
+              </p>
+</div>
+<div class="pt-2 flex items-center justify-between font-label-sm text-label-sm text-on-surface-variant bg-surface-container-low p-space-sm rounded">
+<span>Indexado com: <strong class="text-on-surface">Siemens_Connectivism_2005</strong></span>
+<button class="text-secondary font-semibold hover:underline">Ver Simulação de Nós →</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Case Study 02: Piaget & Cognitive Disequilibrium -->
+<article class="bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded font-label-sm text-label-sm font-bold bg-surface-container-high text-on-surface uppercase">
+              Estudo de Caso 02
+            </span>
+<span class="inline-flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">science</span> Laboratório Virtual de Óptica (Simulador PhET)
+            </span>
+</div>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="w-2 h-2 rounded-full bg-secondary"></span> Validado &amp; Replicável
+          </span>
+</div>
+<div>
+<h3 class="font-headline-md text-headline-md text-on-surface font-bold">
+            Desequilíbrio Cognitivo e Assimilação de Piaget em Simulações Interativas
+          </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 leading-relaxed">
+            Utilização calculada de discrepâncias de refração ótica em simuladores para quebrar conceções erróneas ingénuas dos alunos sobre propagação retilínea da luz em meios densos.
+          </p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm bg-surface-container-low p-space-md rounded-lg">
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-semibold">Fase 1: Assimilação</span>
+<p class="font-body-sm text-body-sm text-on-surface">
+              O aluno tenta explicar o desvio do feixe de laser usando a sua teoria prévia baseada apenas em reflexão mecânica.
+            </p>
+</div>
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-semibold text-secondary">Fase 2: Conflito Cognitivo</span>
+<p class="font-body-sm text-body-sm text-on-surface">
+              A simulação gera um ângulo que contradiz a intuição, forçando uma rutura no esquema mental pré-existente.
+            </p>
+</div>
+<div class="space-y-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-semibold">Fase 3: Acomodação</span>
+<p class="font-body-sm text-body-sm text-on-surface">
+              Construção de um novo esquema conceitual mediante introdução da Lei de Snell e do princípio de Fermat.
+            </p>
+</div>
+</div>
+<div class="flex items-center justify-between pt-1">
+<div class="flex items-center gap-2 font-label-sm text-label-sm">
+<span class="text-on-surface-variant">Citação Canónica:</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-mono font-medium">
+              [Piaget_Constructivism.pdf, p. 112]
+            </span>
+</div>
+<button class="font-body-sm text-body-sm text-secondary font-semibold hover:underline flex items-center gap-1">
+<span>Explorar Plano de Aula Completo</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+</article>
+</div>
+<!-- Zone 3: Persistent Intelligence Panel (Tutor Kudu) - Cols 9-12 (380px equiv) -->
+<aside class="xl:col-span-4 flex flex-col gap-space-md min-w-0">
+<!-- Tutor Kudu Shell Card -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm flex flex-col h-full overflow-hidden">
+<!-- Header -->
+<div class="p-space-md bg-surface-container flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="relative">
+<div class="w-9 h-9 rounded-lg bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[20px] text-secondary">auto_awesome</span>
+</div>
+<span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-secondary border-2 border-surface-container"></span>
+</div>
+<div>
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">Tutor Kudu</span>
+<span class="font-label-sm text-label-sm px-1.5 py-0.2 rounded bg-surface-container-highest text-on-surface font-semibold">AI Copilot</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Modo: Consultor de Casos Práticos</span>
+</div>
+</div>
+<button class="w-8 h-8 rounded hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant transition-colors" title="Expandir painel">
+<span class="material-symbols-outlined text-[18px]">open_in_full</span>
+</button>
+</div>
+<!-- Copilot Dialogue Stream -->
+<div class="p-space-md flex-1 flex flex-col gap-space-md overflow-y-auto">
+<!-- Context Anchor Pill -->
+<div class="flex items-center justify-center">
+<span class="px-2 py-0.5 rounded-full bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px] text-secondary">hub</span> Contexto Ativo: 3 Manuais · Angola &amp; Global
+            </span>
+</div>
+<!-- Kudu Assistant Speech Bubble -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm font-bold text-on-surface">KUDU ASSISTANT</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Agora mesmo</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low text-on-surface font-body-sm text-body-sm leading-relaxed space-y-2">
+<p>
+                Mapeei <strong>5 casos de estudo empíricos</strong> diretamente ancorados nos manuais de Vygotsky, Piaget e Siemens presentes no teu corpus ativo.
+              </p>
+<p>
+                Os casos refletem a realidade de universidades em África (Luanda, Huambo) bem como modelos híbridos contemporâneos.
+              </p>
+<div class="p-space-sm rounded bg-surface-container-lowest font-label-sm text-label-sm text-on-surface space-y-1">
+<span class="text-secondary font-semibold uppercase tracking-wider block">Sugestão Imediata:</span>
+<span>Queres que formule um <strong>problema dilemático</strong> de tomada de decisão pedagógica para o <em>Caso 01 (ISPTEC)</em>?</span>
+</div>
+</div>
+</div>
+<!-- Quick Interactive Triggers -->
+<div class="space-y-space-xs pt-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase font-semibold">Ações Rápidas Disponíveis:</span>
+<button class="w-full text-left p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm flex items-center justify-between transition-colors group">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[16px] group-hover:translate-x-0.5 transition-transform">alt_route</span>
+<span>Simular desfecho alternativo para Caso 01</span>
+</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">chevron_right</span>
+</button>
+<button class="w-full text-left p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm flex items-center justify-between transition-colors group">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[16px] group-hover:translate-x-0.5 transition-transform">quiz</span>
+<span>Criar mini-exercício baseado no Caso 02</span>
+</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">chevron_right</span>
+</button>
+<button class="w-full text-left p-space-sm rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm flex items-center justify-between transition-colors group">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[16px] group-hover:translate-x-0.5 transition-transform">drive_file_move</span>
+<span>Exportar casos para o separador Courses</span>
+</span>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">chevron_right</span>
+</button>
+</div>
+<!-- Theoretical Grounding Audit Box -->
+<div class="mt-auto p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="font-semibold text-on-surface">Embeddings no Espaço Vetorial</span>
+<span class="font-mono text-secondary">1536-dim</span>
+</div>
+<div class="w-full bg-surface-container-highest rounded-full h-1.5 overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 94%;"></div>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[10px]">
+              Alinhamento semântico garantido contra alucinações via pgvector.
+            </span>
+</div>
+</div>
+<!-- Copilot Input Form -->
+<div class="p-space-md bg-surface-container-low flex flex-col gap-space-xs">
+<div class="relative">
+<textarea class="w-full p-space-sm pr-16 bg-surface-container-lowest text-on-surface font-body-sm text-body-sm rounded-lg outline-none resize-none focus:ring-1 focus:ring-secondary placeholder:text-on-surface-variant/70 shadow-xs" placeholder="Pergunta ao Tutor Kudu sobre aplicações práticas ou pede novos casos..." rows="2"></textarea>
+<div class="absolute right-2 bottom-2.5 flex items-center gap-1">
+<button class="w-7 h-7 rounded hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface" title="Anexar excerto">
+<span class="material-symbols-outlined text-[16px]">attach_file</span>
+</button>
+<button class="w-7 h-7 rounded hover:bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface" title="Comando de voz">
+<span class="material-symbols-outlined text-[16px]">mic</span>
+</button>
+<button class="w-7 h-7 rounded bg-primary hover:bg-surface-container-highest text-on-primary hover:text-on-surface flex items-center justify-center shadow-xs transition-colors" title="Enviar prompt">
+<span class="material-symbols-outlined text-[16px]">send</span>
+</button>
+</div>
+</div>
+<div class="flex items-center justify-between px-1 font-label-sm text-label-sm text-on-surface-variant">
+<span>Shift + Enter para nova linha</span>
+<span class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Pronto para inferência
+            </span>
+</div>
+</div>
+</div>
+</aside>
+</div>
+</div></main></div><footer class="fixed bottom-0 left-0 right-0 h-10 bg-surface-container-low border-t border-outline-variant/20 z-50 flex items-center justify-between px-space-lg font-label-sm text-label-sm text-on-surface-variant shadow-[0_-1px_6px_rgba(0,0,0,0.02)]"><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span><span class="font-medium text-on-surface">Corpus Pipeline:</span><span>8 Sources Active</span></div><div class="h-3.5 w-px bg-outline-variant/30"></div><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px] text-secondary">verified</span><span class="font-medium text-on-surface">RAG Grounding:</span><span class="text-secondary font-semibold">99.4% Verified</span></div><div class="h-3.5 w-px bg-outline-variant/30 hidden md:block"></div><div class="hidden md:flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">data_object</span><span class="font-medium text-on-surface">Context Tokens:</span><span>14,820 / 32,768</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">speed</span><span class="font-medium text-on-surface">SLA Latency:</span><span>240ms</span></div><div class="h-3.5 w-px bg-outline-variant/30"></div><div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-container text-on-surface font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-secondary"></span><span>Engine Live</span></div></div></footer></body></html>
