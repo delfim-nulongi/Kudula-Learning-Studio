@@ -11,6 +11,8 @@ import type {
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { sendEnvelope } from '../middleware/requestContext.ts';
 import { foundationStore } from '../repositories/store.ts';
+import { structuredLogger } from '../services/logger.ts';
+import { parseLastEventId, sseStreamRegistry } from '../services/sseStreamBuffer.ts';
 import { aiOrchestrator } from '../services/ai/modelRegistry.ts';
 import {
   normalizeAppLocale,
@@ -18,7 +20,9 @@ import {
   resolveRequestLocale,
 } from '../services/ai/localePrompt.ts';
 import {
+  clearSessionCookie,
   createFoundationSession,
+  getActiveSessionByToken,
   loginWithPassword,
   registerAccount,
   requestPasswordRecovery,
@@ -26,6 +30,7 @@ import {
   resendRecoveryOtp,
   resetPasswordWithToken,
   revokeSession,
+  setSessionCookie,
   verifyRecoveryOtp,
 } from '../services/authService.ts';
 import {
@@ -541,6 +546,7 @@ export function createV1Router(): Router {
           ? headerLoc
           : undefined);
       const session = registerAccount({ ...parsed, locale });
+      setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
     } catch (err) {
       next(err);
@@ -551,26 +557,29 @@ export function createV1Router(): Router {
     try {
       const parsed = loginSchema.parse(req.body);
       const session = loginWithPassword(parsed);
+      setSessionCookie(req, res, session);
       sendEnvelope(res, 200, session);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/auth/recovery/request', (req, res, next) => {
+  router.post('/auth/recovery/request', async (req, res, next) => {
     try {
       const parsed = recoveryRequestSchema.parse(req.body);
-      const challenge = requestPasswordRecovery(parsed);
+      const locale = resolveRequestLocale(undefined, req.header('X-Kudula-Locale'));
+      const challenge = await requestPasswordRecovery({ ...parsed, locale });
       sendEnvelope(res, 201, challenge);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/auth/recovery/resend', (req, res, next) => {
+  router.post('/auth/recovery/resend', async (req, res, next) => {
     try {
       const parsed = recoveryResendSchema.parse(req.body);
-      const challenge = resendRecoveryOtp(parsed);
+      const locale = resolveRequestLocale(undefined, req.header('X-Kudula-Locale'));
+      const challenge = await resendRecoveryOtp({ ...parsed, locale });
       sendEnvelope(res, 200, challenge);
     } catch (err) {
       next(err);
@@ -591,7 +600,26 @@ export function createV1Router(): Router {
     try {
       const parsed = resetPasswordSchema.parse(req.body);
       const session = resetPasswordWithToken(parsed);
+      setSessionCookie(req, res, session);
       sendEnvelope(res, 200, session);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Restore active session from HttpOnly cookie or Bearer token (survives browser reloads)
+  router.get('/auth/session', requireAuth, (req, res, next) => {
+    try {
+      const active = req.authToken ? getActiveSessionByToken(req.authToken) : null;
+      if (!active) {
+        throw new ApiProblemError({
+          status: 401,
+          code: 'SESSION_INVALID',
+          title: 'Sessão inválida ou expirada',
+          detail: 'Inicie sessão novamente para continuar.',
+        });
+      }
+      sendEnvelope(res, 200, active);
     } catch (err) {
       next(err);
     }
@@ -608,6 +636,7 @@ export function createV1Router(): Router {
           ? headerLoc
           : undefined);
       const session = createFoundationSession({ ...(parsed ?? {}), locale });
+      setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
     } catch (err) {
       next(err);
@@ -618,6 +647,7 @@ export function createV1Router(): Router {
     if (req.authToken) {
       revokeSession(req.authToken);
     }
+    clearSessionCookie(req, res);
     sendEnvelope(res, 200, { signedOut: true });
   });
 
@@ -690,7 +720,7 @@ export function createV1Router(): Router {
     '/users/me/avatar',
     requireAuth,
     avatarUpload.single('file'),
-    (req, res, next) => {
+    async (req, res, next) => {
       try {
         if (!req.file?.buffer) {
           throw new ApiProblemError({
@@ -700,7 +730,7 @@ export function createV1Router(): Router {
             detail: 'Seleccione uma imagem PNG, JPG ou WebP até 2 MB.',
           });
         }
-        const saved = saveUserAvatarFile(
+        const saved = await saveUserAvatarFile(
           req.authUser!.id,
           req.file.buffer,
           req.authUser!.avatarUrl,
@@ -724,9 +754,9 @@ export function createV1Router(): Router {
     },
   );
 
-  router.delete('/users/me/avatar', requireAuth, (req, res, next) => {
+  router.delete('/users/me/avatar', requireAuth, async (req, res, next) => {
     try {
-      deleteUserAvatarFileByUrl(req.authUser!.avatarUrl);
+      await deleteUserAvatarFileByUrl(req.authUser!.avatarUrl);
       const updated = foundationStore.userRepo.updateAvatar(req.authUser!.id, null);
       if (!updated) {
         throw new ApiProblemError({
@@ -742,17 +772,18 @@ export function createV1Router(): Router {
     }
   });
 
-  router.get('/avatars/:filename', (req, res, next) => {
+  router.get('/avatars/:filename', async (req, res, next) => {
     try {
-      const resolved = resolveUserAvatarFile(req.params.filename);
+      const resolved = await resolveUserAvatarFile(req.params.filename);
       if (!resolved) {
         res.status(404).end();
         return;
       }
       res.setHeader('Content-Type', resolved.mimeType);
+      res.setHeader('Content-Length', String(resolved.buffer.length));
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=3600');
-      res.sendFile(resolved.filePath);
+      res.send(resolved.buffer);
     } catch (err) {
       next(err);
     }
@@ -933,11 +964,32 @@ export function createV1Router(): Router {
           });
         }
 
-        const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
         const requestedWs =
           typeof req.body?.workspaceId === 'string' ? req.body.workspaceId.trim() : '';
-        const workspaceId =
-          workspaces.find((w) => w.id === requestedWs)?.id ?? workspaces[0]?.id ?? 'ws_default';
+        let workspaceId: string;
+        if (requestedWs) {
+          const foundWs = foundationStore.workspaceRepo.findById(requestedWs);
+          if (!foundWs) {
+            throw new ApiProblemError({
+              status: 404,
+              code: 'WORKSPACE_NOT_FOUND',
+              title: 'Workspace não encontrado',
+              detail: 'O workspace indicado não existe na sua conta.',
+            });
+          }
+          if (foundWs.ownerId !== req.authUser!.id) {
+            throw new ApiProblemError({
+              status: 403,
+              code: 'WORKSPACE_FORBIDDEN',
+              title: 'Acesso negado ao workspace',
+              detail: 'Não tem permissão para carregar documentos num workspace de outro utilizador.',
+            });
+          }
+          workspaceId = foundWs.id;
+        } else {
+          const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
+          workspaceId = workspaces[0]?.id ?? 'ws_default';
+        }
 
         const discipline =
           typeof req.body?.discipline === 'string' && req.body.discipline.trim()
@@ -973,9 +1025,30 @@ export function createV1Router(): Router {
   router.post('/documents/uploads/init', requireAuth, (req, res, next) => {
     try {
       const parsed = initChunkedUploadSchema.parse(req.body);
-      const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
-      const workspaceId =
-        workspaces.find((w) => w.id === parsed.workspaceId)?.id ?? workspaces[0]?.id ?? 'ws_default';
+      let workspaceId: string;
+      if (parsed.workspaceId && parsed.workspaceId.trim()) {
+        const foundWs = foundationStore.workspaceRepo.findById(parsed.workspaceId.trim());
+        if (!foundWs) {
+          throw new ApiProblemError({
+            status: 404,
+            code: 'WORKSPACE_NOT_FOUND',
+            title: 'Workspace não encontrado',
+            detail: 'O workspace indicado não existe na sua conta.',
+          });
+        }
+        if (foundWs.ownerId !== req.authUser!.id) {
+          throw new ApiProblemError({
+            status: 403,
+            code: 'WORKSPACE_FORBIDDEN',
+            title: 'Acesso negado ao workspace',
+            detail: 'Não tem permissão para iniciar carregamentos num workspace de outro utilizador.',
+          });
+        }
+        workspaceId = foundWs.id;
+      } else {
+        const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
+        workspaceId = workspaces[0]?.id ?? 'ws_default';
+      }
 
       const session = initChunkedUploadSession({
         ownerId: req.authUser!.id,
@@ -1033,9 +1106,30 @@ export function createV1Router(): Router {
   router.post('/documents/text', requireAuth, async (req, res, next) => {
     try {
       const parsed = createTextDocumentSchema.parse(req.body);
-      const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
-      const workspaceId =
-        workspaces.find((w) => w.id === parsed.workspaceId)?.id ?? workspaces[0]?.id ?? 'ws_default';
+      let workspaceId: string;
+      if (parsed.workspaceId && parsed.workspaceId.trim()) {
+        const foundWs = foundationStore.workspaceRepo.findById(parsed.workspaceId.trim());
+        if (!foundWs) {
+          throw new ApiProblemError({
+            status: 404,
+            code: 'WORKSPACE_NOT_FOUND',
+            title: 'Workspace não encontrado',
+            detail: 'O workspace indicado não existe na sua conta.',
+          });
+        }
+        if (foundWs.ownerId !== req.authUser!.id) {
+          throw new ApiProblemError({
+            status: 403,
+            code: 'WORKSPACE_FORBIDDEN',
+            title: 'Acesso negado ao workspace',
+            detail: 'Não tem permissão para criar documentos num workspace de outro utilizador.',
+          });
+        }
+        workspaceId = foundWs.id;
+      } else {
+        const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
+        workspaceId = workspaces[0]?.id ?? 'ws_default';
+      }
 
       const created = await createPastedTextDocument({
         ownerId: req.authUser!.id,
@@ -1087,16 +1181,18 @@ export function createV1Router(): Router {
     }
   });
 
-  router.get('/documents/:id/download', requireAuth, (req, res, next) => {
+  router.get('/documents/:id/download', requireAuth, async (req, res, next) => {
     try {
-      const info = getDocumentDownloadInfo(req.params.id, req.authUser!.id);
+      const info = await getDocumentDownloadInfo(req.params.id, req.authUser!.id);
       res.setHeader('Content-Type', info.mimeType);
+      res.setHeader('Content-Length', String(info.buffer.length));
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader(
         'Content-Disposition',
         `attachment; filename="${info.downloadName}"; filename*=UTF-8''${encodeURIComponent(info.utf8DownloadName)}`,
       );
-      res.sendFile(info.filePath);
+      res.send(info.buffer);
     } catch (err) {
       next(err);
     }
@@ -1111,9 +1207,9 @@ export function createV1Router(): Router {
     }
   });
 
-  router.delete('/documents/:id', requireAuth, (req, res, next) => {
+  router.delete('/documents/:id', requireAuth, async (req, res, next) => {
     try {
-      const result = deleteDocumentForUser(req.params.id, req.authUser!.id);
+      const result = await deleteDocumentForUser(req.params.id, req.authUser!.id);
       sendEnvelope(res, 200, result);
     } catch (err) {
       next(err);
@@ -1159,13 +1255,41 @@ export function createV1Router(): Router {
     }
   });
 
-  // Real-time SSE streaming Tutor Kudu endpoint (prevents proxy timeouts and streams tokens live)
-  router.post('/studio/:workspaceId/tutor/ask-stream', requireAuth, async (req, res) => {
+  // Real-time SSE streaming Tutor Kudu endpoint with sequential IDs + Last-Event-ID replay buffer
+  router.post('/studio/:workspaceId/tutor/ask-stream', requireAuth, async (req, res, next) => {
     const reqLocale = resolveRequestLocale(
       undefined,
       req.header('x-kudula-locale'),
       req.authUser?.preferences?.locale,
     );
+
+    // Anti-IDOR check BEFORE flushing SSE headers so unauthorized access returns HTTP 403/404 JSON
+    try {
+      getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
+    } catch (err) {
+      next(err);
+      return;
+    }
+
+    // Optional inline resume when client sends X-Stream-Id + Last-Event-ID on POST
+    const resumeStreamId = req.header('x-stream-id')?.trim();
+    const lastEventId = parseLastEventId(req);
+    if (resumeStreamId) {
+      try {
+        const existing = sseStreamRegistry.getOwnedStream({
+          streamId: resumeStreamId,
+          ownerId: req.authUser!.id,
+          workspaceId: req.params.workspaceId,
+          kind: 'tutor_ask',
+        });
+        existing.attachResponse(res, lastEventId);
+        return;
+      } catch (err) {
+        next(err);
+        return;
+      }
+    }
+
     let parsed: z.infer<typeof studioTutorAskSchema>;
     try {
       parsed = studioTutorAskSchema.parse(req.body);
@@ -1193,74 +1317,84 @@ export function createV1Router(): Router {
       return;
     }
 
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
+    const stream = sseStreamRegistry.create({
+      ownerId: req.authUser!.id,
+      workspaceId: req.params.workspaceId,
+      kind: 'tutor_ask',
+    });
+    stream.attachResponse(res, 0);
 
-    const writeEvent = (event: string, data: unknown) => {
-      if (res.writableEnded) return;
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const userWithLocale = {
+      ...req.authUser!,
+      preferences: { ...req.authUser!.preferences, locale: reqLocale },
     };
 
-    const abortController = new AbortController();
-    // In Node 18+, req.on('close') fires as soon as the POST body finishes reading;
-    // listen on res.on('close') to detect actual client disconnect before res.end().
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        abortController.abort();
-      }
-    });
-
-    const keepalive = setInterval(() => {
-      if (!res.writableEnded) {
-        res.write(': keepalive\n\n');
-      }
-    }, 8_000);
-
-    try {
-      const userWithLocale = {
-        ...req.authUser!,
-        preferences: { ...req.authUser!.preferences, locale: reqLocale },
-      };
-      const result = await askTutorKuduStream(
-        req.params.workspaceId,
-        userWithLocale,
-        parsed,
-        {
-          onStatus: (stage, detail) => writeEvent('status', { stage, detail }),
-          onDelta: (text) => writeEvent('delta', { text }),
-          signal: abortController.signal,
-        },
-      );
-      writeEvent('done', result);
-    } catch (err) {
-      const detail =
-        err instanceof ApiProblemError
-          ? err.message
-          : err instanceof Error
+    const streamStartedAt = Date.now();
+    // Run producer decoupled from a single socket so transient network drops can resume via Last-Event-ID
+    void (async () => {
+      try {
+        const result = await askTutorKuduStream(
+          req.params.workspaceId,
+          userWithLocale,
+          parsed,
+          {
+            onStatus: (stage, detail) => stream.emit('status', { stage, detail }),
+            onDelta: (text) => stream.emit('delta', { text }),
+          },
+        );
+        stream.emit('done', result);
+        structuredLogger.info('sse.stream.completed', {
+          requestId: req.requestId,
+          userId: req.authUser!.id,
+          latencyMs: Date.now() - streamStartedAt,
+          meta: { kind: 'tutor_ask', streamId: stream.id, workspaceId: req.params.workspaceId },
+        });
+      } catch (err) {
+        const detail =
+          err instanceof ApiProblemError
             ? err.message
+            : err instanceof Error
+              ? err.message
+              : pickServerLocale(reqLocale, {
+                  pt: 'Não foi possível concluir a resposta em tempo real.',
+                  en: 'Could not complete the real-time response.',
+                  fr: 'Impossible de terminer la réponse en temps réel.',
+                });
+        const code = err instanceof ApiProblemError ? err.code : 'AI_STREAM_ERROR';
+        const title =
+          err instanceof ApiProblemError
+            ? err.title
             : pickServerLocale(reqLocale, {
-                pt: 'Não foi possível concluir a resposta em tempo real.',
-                en: 'Could not complete the real-time response.',
-                fr: 'Impossible de terminer la réponse en temps réel.',
+                pt: 'Falha temporária no Tutor Kudu',
+                en: 'Temporary Tutor Kudu failure',
+                fr: 'Défaillance temporaire du Tuteur Kudu',
               });
-      const code = err instanceof ApiProblemError ? err.code : 'AI_STREAM_ERROR';
-      const title =
-        err instanceof ApiProblemError
-          ? err.title
-          : pickServerLocale(reqLocale, {
-              pt: 'Falha temporária no Tutor Kudu',
-              en: 'Temporary Tutor Kudu failure',
-              fr: 'Défaillance temporaire du Tuteur Kudu',
-            });
-      writeEvent('error', { code, title, detail });
-    } finally {
-      clearInterval(keepalive);
-      if (!res.writableEnded) {
-        res.end();
+        const isTimeout = code === 'AI_TIMEOUT' || /timeout|timed out/i.test(detail);
+        structuredLogger.error(isTimeout ? 'sse.stream.timeout' : 'sse.stream.error', {
+          requestId: req.requestId,
+          userId: req.authUser!.id,
+          latencyMs: Date.now() - streamStartedAt,
+          errorCode: code,
+          meta: { kind: 'tutor_ask', streamId: stream.id, workspaceId: req.params.workspaceId },
+        });
+        stream.emit('error', { code, title, detail });
       }
+    })();
+  });
+
+  // Resume an active or recently completed Tutor Kudu SSE stream using Last-Event-ID
+  router.get('/studio/:workspaceId/tutor/ask-stream/:streamId', requireAuth, (req, res, next) => {
+    try {
+      getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
+      const stream = sseStreamRegistry.getOwnedStream({
+        streamId: req.params.streamId,
+        ownerId: req.authUser!.id,
+        workspaceId: req.params.workspaceId,
+        kind: 'tutor_ask',
+      });
+      stream.attachResponse(res, parseLastEventId(req));
+    } catch (err) {
+      next(err);
     }
   });
 
@@ -1487,8 +1621,34 @@ export function createV1Router(): Router {
     }
   });
 
-  // SSE streaming endpoint for SCR-17 Layered Summary (flushes immediately so proxies never intercept)
-  router.post('/studio/:workspaceId/summary/generate-stream', requireAuth, async (req, res) => {
+  // SSE streaming endpoint for SCR-17 Layered Summary with sequential IDs + Last-Event-ID replay buffer
+  router.post('/studio/:workspaceId/summary/generate-stream', requireAuth, async (req, res, next) => {
+    // Anti-IDOR check BEFORE flushing SSE headers so unauthorized access returns HTTP 403/404 JSON
+    try {
+      getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
+    } catch (err) {
+      next(err);
+      return;
+    }
+
+    const resumeStreamId = req.header('x-stream-id')?.trim();
+    const lastEventId = parseLastEventId(req);
+    if (resumeStreamId) {
+      try {
+        const existing = sseStreamRegistry.getOwnedStream({
+          streamId: resumeStreamId,
+          ownerId: req.authUser!.id,
+          workspaceId: req.params.workspaceId,
+          kind: 'summary_generate',
+        });
+        existing.attachResponse(res, lastEventId);
+        return;
+      } catch (err) {
+        next(err);
+        return;
+      }
+    }
+
     const schema = z
       .object({ documentId: z.string().trim().max(64).nullable().optional() })
       .optional();
@@ -1508,55 +1668,76 @@ export function createV1Router(): Router {
       return;
     }
 
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.flushHeaders();
+    const stream = sseStreamRegistry.create({
+      ownerId: req.authUser!.id,
+      workspaceId: req.params.workspaceId,
+      kind: 'summary_generate',
+    });
+    stream.attachResponse(res, 0);
 
-    const writeEvent = (event: string, data: unknown) => {
-      if (res.writableEnded) return;
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    };
+    const authUser = req.authUser!;
+    const workspaceId = req.params.workspaceId;
 
-    const keepalive = setInterval(() => {
-      if (!res.writableEnded) {
-        res.write(': keepalive\n\n');
-      }
-    }, 6_000);
-
-    try {
-      const updated = await generateLayeredSummary(
-        req.params.workspaceId,
-        req.authUser!,
-        parsed?.documentId,
-        (stage) => writeEvent('status', { stage }),
-      );
-      recordBehavioralEventForUser(req.authUser!, {
-        eventType: 'summary_generated',
-        module: 'studio',
-        contextId: req.params.workspaceId,
-        activityId: parsed?.documentId ?? undefined,
-        properties: { format: 'summary', streamed: true },
-        source: 'backend',
-      });
-      writeEvent('done', updated);
-    } catch (err) {
-      const detail =
-        err instanceof ApiProblemError
-          ? err.message
-          : err instanceof Error
+    const summaryStreamStartedAt = Date.now();
+    void (async () => {
+      try {
+        const updated = await generateLayeredSummary(
+          workspaceId,
+          authUser,
+          parsed?.documentId,
+          (stage) => stream.emit('status', { stage }),
+        );
+        recordBehavioralEventForUser(authUser, {
+          eventType: 'summary_generated',
+          module: 'studio',
+          contextId: workspaceId,
+          activityId: parsed?.documentId ?? undefined,
+          properties: { format: 'summary', streamed: true },
+          source: 'backend',
+        });
+        stream.emit('done', updated);
+        structuredLogger.info('sse.stream.completed', {
+          requestId: req.requestId,
+          userId: authUser.id,
+          latencyMs: Date.now() - summaryStreamStartedAt,
+          meta: { kind: 'summary_generate', streamId: stream.id, workspaceId },
+        });
+      } catch (err) {
+        const detail =
+          err instanceof ApiProblemError
             ? err.message
-            : 'Não foi possível gerar o resumo em 3 níveis.';
-      const code = err instanceof ApiProblemError ? err.code : 'SUMMARY_STREAM_ERROR';
-      const title =
-        err instanceof ApiProblemError ? err.title : 'Erro ao gerar Resumo em 3 Níveis';
-      writeEvent('error', { code, title, detail });
-    } finally {
-      clearInterval(keepalive);
-      if (!res.writableEnded) {
-        res.end();
+            : err instanceof Error
+              ? err.message
+              : 'Não foi possível gerar o resumo em 3 níveis.';
+        const code = err instanceof ApiProblemError ? err.code : 'SUMMARY_STREAM_ERROR';
+        const title =
+          err instanceof ApiProblemError ? err.title : 'Erro ao gerar Resumo em 3 Níveis';
+        const isTimeout = code === 'AI_TIMEOUT' || /timeout|timed out/i.test(detail);
+        structuredLogger.error(isTimeout ? 'sse.stream.timeout' : 'sse.stream.error', {
+          requestId: req.requestId,
+          userId: authUser.id,
+          latencyMs: Date.now() - summaryStreamStartedAt,
+          errorCode: code,
+          meta: { kind: 'summary_generate', streamId: stream.id, workspaceId },
+        });
+        stream.emit('error', { code, title, detail });
       }
+    })();
+  });
+
+  // Resume an active or recently completed Layered Summary SSE stream using Last-Event-ID
+  router.get('/studio/:workspaceId/summary/generate-stream/:streamId', requireAuth, (req, res, next) => {
+    try {
+      getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
+      const stream = sseStreamRegistry.getOwnedStream({
+        streamId: req.params.streamId,
+        ownerId: req.authUser!.id,
+        workspaceId: req.params.workspaceId,
+        kind: 'summary_generate',
+      });
+      stream.attachResponse(res, parseLastEventId(req));
+    } catch (err) {
+      next(err);
     }
   });
 
@@ -1970,7 +2151,7 @@ export function createV1Router(): Router {
 
   router.get('/tasks/:id/events', requireAuth, (req, res, next) => {
     try {
-      taskEngine.subscribeSse(req.params.id, req.authUser!.id, res);
+      taskEngine.subscribeSse(req.params.id, req.authUser!.id, res, parseLastEventId(req));
     } catch (err) {
       next(err);
     }

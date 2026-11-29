@@ -609,6 +609,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const readyRes = await kudulaApi.getReadiness();
       setReadiness(readyRes.data);
+      try {
+        const sessionRes = await kudulaApi.restoreSession();
+        if (sessionRes.data?.token && sessionRes.data?.user) {
+          await adoptAuthSession(sessionRes.data);
+          setShowSplash(false);
+        }
+      } catch {
+        // No active HttpOnly session cookie — remain on guest flow
+      }
       setIsBooting(false);
       return true;
     } catch (err) {
@@ -620,7 +629,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIsBooting(false);
       return false;
     }
-  }, []);
+  }, [adoptAuthSession]);
 
   useEffect(() => {
     setApiLocale(readStoredLocale());

@@ -4,11 +4,22 @@ import type { AsyncTask, TaskSseEvent, TaskStep } from '../../src/types/contract
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { foundationStore, type StoredTask } from '../repositories/store.ts';
 
-type SseListener = (event: TaskSseEvent) => void;
+interface BufferedTaskEvent {
+  id: number;
+  event: TaskSseEvent;
+  createdAtMs: number;
+}
+
+type SseListener = (entry: BufferedTaskEvent) => void;
+
+const TASK_BUFFER_MAX_EVENTS = 100;
+const TASK_BUFFER_TTL_MS = 10 * 60 * 1000;
 
 class AsyncTaskEngine {
   private listeners = new Map<string, Set<SseListener>>();
   private timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+  private eventBuffers = new Map<string, BufferedTaskEvent[]>();
+  private eventCounters = new Map<string, number>();
 
   public stripOwner(task: StoredTask): AsyncTask {
     const { ownerId: _ownerId, ...publicTask } = task;
@@ -67,7 +78,7 @@ class AsyncTaskEngine {
     };
 
     foundationStore.taskRepo.save(stored);
-    this.emit(stored.id, 'task.updated', stored);
+    this.emit(stored.id, 'task.snapshot', stored);
     this.scheduleInitialPhase(stored.id);
     return this.stripOwner(stored);
   }
@@ -131,7 +142,12 @@ class AsyncTaskEngine {
     return this.stripOwner(updated);
   }
 
-  public subscribeSse(taskId: string, ownerId: string, res: Response): void {
+  public subscribeSse(
+    taskId: string,
+    ownerId: string,
+    res: Response,
+    lastEventId = 0,
+  ): void {
     const task = foundationStore.taskRepo.findById(taskId);
     if (!task || task.ownerId !== ownerId) {
       throw new ApiProblemError({
@@ -142,37 +158,74 @@ class AsyncTaskEngine {
       });
     }
 
+    this.pruneOldBuffers();
+
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
+    res.write('retry: 1500\n\n');
 
-    const writeEvent = (event: TaskSseEvent) => {
+    let highestSentId = Math.max(0, lastEventId);
+
+    const writeEntry = (entry: BufferedTaskEvent) => {
       if (res.writableEnded) return;
-      res.write(`event: ${event.type}\n`);
-      res.write(`data: ${JSON.stringify(event)}\n\n`);
+      if (entry.id <= highestSentId) return;
+      highestSentId = entry.id;
+      res.write(
+        `id: ${entry.id}\nevent: ${entry.event.type}\ndata: ${JSON.stringify(entry.event)}\n\n`,
+      );
     };
 
-    writeEvent({
-      type: 'task.snapshot',
-      task: this.stripOwner(task),
-      timestamp: new Date().toISOString(),
-    });
+    let buffered = this.eventBuffers.get(taskId);
+    if (!buffered || buffered.length === 0) {
+      // Task loaded from persistent storage after server restart without in-memory event log
+      const fallbackType: TaskSseEvent['type'] =
+        task.state === 'completed'
+          ? 'task.completed'
+          : task.state === 'failed'
+            ? 'task.failed'
+            : task.state === 'cancelled'
+              ? 'task.cancelled'
+              : 'task.snapshot';
+      const fallbackEntry: BufferedTaskEvent = {
+        id: this.nextSeq(taskId),
+        event: {
+          type: fallbackType,
+          task: this.stripOwner(task),
+          timestamp: new Date().toISOString(),
+        },
+        createdAtMs: Date.now(),
+      };
+      buffered = [fallbackEntry];
+      this.eventBuffers.set(taskId, buffered);
+    }
+
+    for (const entry of buffered) {
+      if (entry.id > highestSentId) {
+        writeEntry(entry);
+      }
+    }
 
     if (task.state === 'completed' || task.state === 'failed' || task.state === 'cancelled') {
-      res.end();
+      if (!res.writableEnded) {
+        res.end();
+      }
       return;
     }
 
-    const listener: SseListener = (event) => {
-      writeEvent(event);
+    const listener: SseListener = (entry) => {
+      writeEntry(entry);
       if (
-        event.type === 'task.completed' ||
-        event.type === 'task.failed' ||
-        event.type === 'task.cancelled'
+        entry.event.type === 'task.completed' ||
+        entry.event.type === 'task.failed' ||
+        entry.event.type === 'task.cancelled'
       ) {
         this.removeListener(taskId, listener);
-        res.end();
+        if (!res.writableEnded) {
+          res.end();
+        }
       }
     };
 
@@ -275,16 +328,46 @@ class AsyncTaskEngine {
     return foundationStore.taskRepo.save(next);
   }
 
+  private nextSeq(taskId: string): number {
+    const next = (this.eventCounters.get(taskId) ?? 0) + 1;
+    this.eventCounters.set(taskId, next);
+    return next;
+  }
+
   private emit(taskId: string, type: TaskSseEvent['type'], task: StoredTask): void {
+    const entry: BufferedTaskEvent = {
+      id: this.nextSeq(taskId),
+      event: {
+        type,
+        task: this.stripOwner(task),
+        timestamp: new Date().toISOString(),
+      },
+      createdAtMs: Date.now(),
+    };
+
+    const buffer = this.eventBuffers.get(taskId) ?? [];
+    buffer.push(entry);
+    if (buffer.length > TASK_BUFFER_MAX_EVENTS) {
+      buffer.shift();
+    }
+    this.eventBuffers.set(taskId, buffer);
+
     const set = this.listeners.get(taskId);
     if (!set) return;
-    const event: TaskSseEvent = {
-      type,
-      task: this.stripOwner(task),
-      timestamp: new Date().toISOString(),
-    };
-    for (const listener of set) {
-      listener(event);
+    for (const listener of Array.from(set)) {
+      listener(entry);
+    }
+  }
+
+  private pruneOldBuffers(): void {
+    const now = Date.now();
+    for (const [taskId, entries] of this.eventBuffers.entries()) {
+      const last = entries[entries.length - 1];
+      const hasListeners = (this.listeners.get(taskId)?.size ?? 0) > 0;
+      if (!hasListeners && last && now - last.createdAtMs > TASK_BUFFER_TTL_MS) {
+        this.eventBuffers.delete(taskId);
+        this.eventCounters.delete(taskId);
+      }
     }
   }
 

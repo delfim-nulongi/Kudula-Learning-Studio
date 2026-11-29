@@ -1,12 +1,21 @@
 /**
- * Kudula F1 Persistence Abstraction Layer
- * Clean repository interfaces backed by a structured server-side JSON store
- * (storing ONLY salted scrypt password hashes, never plaintext credentials),
- * cleanly swappable to PostgreSQL (Cloud SQL) or Firestore without changing services.
+ * Kudula Production Persistence Abstraction Layer (PostgreSQL + pgvector)
+ *
+ * Replaces local JSON file storage with a real PostgreSQL connection via
+ * process.env.DATABASE_URL (Supabase / Cloud SQL compatible), while keeping
+ * every existing repository method signature 100% intact for services & routes.
+ *
+ * Architecture:
+ * - On server startup (`await foundationStore.initialize()`), activates `pgvector`,
+ *   executes the unified idempotent schema (`000_unified_schema.sql`), and hydrates
+ *   the server-side read cache directly from PostgreSQL.
+ * - Every mutation updates the read cache synchronously and executes serialized,
+ *   strictly parameterized SQL writes (`INSERT ... ON CONFLICT DO UPDATE`, `DELETE`,
+ *   or ACID transactions via `withDbTransaction`) against PostgreSQL.
+ * - `documentChunkRepo` provides atomic `pgvector` chunk/embedding persistence and
+ *   native PostgreSQL hybrid search (cosine similarity + full-text/lexical ranking).
  */
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import type {
   AccountProfileType,
   AsyncTask,
@@ -16,6 +25,7 @@ import type {
   CourseModuleRecord,
   CourseRecord,
   CourseSummary,
+  DocumentChunk,
   KuduVoiceMode,
   KuduVoiceSessionRecord,
   KuduVoiceUsageSummary,
@@ -46,6 +56,13 @@ import type {
   UserRole,
   WorkspaceContext,
 } from '../../src/types/contracts.ts';
+import {
+  dbQuery,
+  formatPgVector,
+  initializeDatabaseSchema,
+  isDatabaseReady,
+  withDbTransaction,
+} from '../db/postgres.ts';
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   theme: 'light',
@@ -215,9 +232,28 @@ export interface StoredTask extends AsyncTask {
   ownerId: string;
 }
 
+export interface StoredDocumentPageText {
+  pageNumber: number;
+  text: string;
+}
+
 export interface StoredDocument extends LibraryDocument {
   /** Safe server-generated filename inside .kudula-data/uploads/ */
   storageFilename: string;
+  /** Real page-by-page extracted texts preserved for accurate PDF/slide page citations */
+  pageTexts?: StoredDocumentPageText[];
+}
+
+export interface PersistableDocumentChunk extends DocumentChunk {
+  embedding?: number[] | null;
+  embeddingModel?: string | null;
+}
+
+export interface HybridChunkSearchResult {
+  chunk: DocumentChunk;
+  score: number;
+  vectorScore: number;
+  lexicalScore: number;
 }
 
 export interface UserRepository {
@@ -281,6 +317,25 @@ export interface DocumentRepository {
   findById(id: string): StoredDocument | undefined;
   save(doc: StoredDocument): StoredDocument;
   delete(id: string, ownerId: string): StoredDocument | undefined;
+}
+
+export interface DocumentChunkRepository {
+  listByDocument(documentId: string): DocumentChunk[];
+  replaceChunksForDocument(
+    documentId: string,
+    ownerId: string,
+    chunks: PersistableDocumentChunk[],
+  ): Promise<void>;
+  deleteByDocument(documentId: string, ownerId: string): void;
+  hybridSearchChunks(params: {
+    ownerId: string;
+    documentIds: string[];
+    queryText: string;
+    queryEmbedding: number[] | null;
+    activeDocumentId?: string | null;
+    focusedChunkId?: string | null;
+    limit: number;
+  }): Promise<HybridChunkSearchResult[]>;
 }
 
 export interface TaskRepository {
@@ -398,31 +453,6 @@ export interface LearningTelemetryRepository {
   append(event: LearningTelemetryEventRecord): LearningTelemetryEventRecord;
 }
 
-interface PersistedSnapshot {
-  users: UserProfile[];
-  credentials: StoredCredential[];
-  workspaces: WorkspaceContext[];
-  documents: StoredDocument[];
-  studioSessions?: StudioSession[];
-  careerProfiles?: CareerFoundationProfile[];
-  voiceSessions?: KuduVoiceSessionRecord[];
-  kuiDeclaredPrefs?: StoredKuiDeclaredPreferences[];
-  kuiAssessments?: KuiAssessmentRecord[];
-  kuiEvents?: KuiBehavioralEvent[];
-  kuiInferences?: KuiInferredHypothesis[];
-  kuiConsents?: KuiConsentRecord[];
-  kuiAuditLogs?: KuiProfileUpdateLogEntry[];
-  // Sprint S9 normalized course tables
-  courses?: CourseRecord[];
-  course_modules?: CourseModuleRecord[];
-  course_lessons?: CourseLessonRecord[];
-  // Sprint S10 normalized active learning tables
-  learning_exercises?: LearningExerciseRecord[];
-  learning_exercise_attempts?: LearningExerciseAttemptRecord[];
-  lesson_progress?: LessonProgressRecord[];
-  learning_telemetry_events?: LearningTelemetryEventRecord[];
-}
-
 function normalizePhone(raw: string): string {
   return raw.replace(/[^\d+]/g, '');
 }
@@ -453,13 +483,53 @@ function normalizeUser(user: UserProfile): UserProfile {
   };
 }
 
-class LocalFoundationStore {
+function toIsoString(value: unknown, fallback?: string): string {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+    return value;
+  }
+  return fallback ?? new Date().toISOString();
+}
+
+function toOptionalIsoString(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
+  }
+  return undefined;
+}
+
+function toNumber(value: unknown, fallback = 0): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+function toNullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const n = toNumber(value, Number.NaN);
+  return Number.isFinite(n) ? n : null;
+}
+
+function toArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+class PostgresFoundationStore {
   private users = new Map<string, UserProfile>();
   private credentials = new Map<string, StoredCredential>();
   private sessions = new Map<string, StoredSession>();
   private recoveryChallenges = new Map<string, StoredRecoveryChallenge>();
   private workspaces = new Map<string, WorkspaceContext>();
   private documents = new Map<string, StoredDocument>();
+  private documentChunks = new Map<string, DocumentChunk[]>();
   private tasks = new Map<string, StoredTask>();
   private studioSessions = new Map<string, StudioSession>();
   private careerProfiles = new Map<string, CareerFoundationProfile>();
@@ -481,151 +551,828 @@ class LocalFoundationStore {
   private lessonProgress = new Map<string, LessonProgressRecord>();
   private learningTelemetryEvents: LearningTelemetryEventRecord[] = [];
 
-  private readonly dataDir = path.resolve(process.cwd(), '.kudula-data');
-  private readonly snapshotPath = path.join(this.dataDir, 'store.json');
+  private initialized = false;
+  private initPromise: Promise<void> | null = null;
+  private writeQueue: Promise<void> = Promise.resolve();
 
   constructor() {
-    this.loadFromDisk();
-    this.ensureFoundationDefaultUser();
+    // Ensure default user is immediately available even before async initialize() runs (e.g. unit tests)
+    this.ensureFoundationDefaultUser(false);
   }
 
-  private loadFromDisk(): void {
-    try {
-      if (!fs.existsSync(this.snapshotPath)) return;
-      const raw = fs.readFileSync(this.snapshotPath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<PersistedSnapshot>;
-      for (const user of parsed.users ?? []) {
-        this.users.set(user.id, normalizeUser(user));
+  /**
+   * Serializes asynchronous write-through SQL operations in strict mutation order
+   * while preserving synchronous repository method signatures for all existing services.
+   */
+  private enqueueDbWrite(label: string, task: () => Promise<void>): void {
+    if (!isDatabaseReady()) return;
+    this.writeQueue = this.writeQueue
+      .then(async () => {
+        if (!isDatabaseReady()) return;
+        await task();
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[Kudula PostgreSQL Write] Falha em ${label}:`, msg);
+      });
+  }
+
+  public async waitForPendingWrites(): Promise<void> {
+    await this.writeQueue;
+  }
+
+  /**
+   * Connects to PostgreSQL (via process.env.DATABASE_URL), activates pgvector,
+   * runs 000_unified_schema.sql, hydrates all repositories from PostgreSQL,
+   * and ensures the default workspace/user exists in PostgreSQL.
+   */
+  public async initialize(): Promise<void> {
+    if (this.initialized) return;
+    if (this.initPromise) return this.initPromise;
+
+    this.initPromise = (async () => {
+      const schemaStatus = await initializeDatabaseSchema();
+      if (schemaStatus.connected && schemaStatus.tablesReady) {
+        await this.hydrateFromPostgres();
+        this.ensureFoundationDefaultUser(true);
+        await this.waitForPendingWrites();
+      } else {
+        this.ensureFoundationDefaultUser(false);
       }
-      for (const cred of parsed.credentials ?? []) {
-        this.credentials.set(cred.userId, cred);
-      }
-      for (const ws of parsed.workspaces ?? []) {
-        this.workspaces.set(ws.id, ws);
-      }
-      for (const doc of parsed.documents ?? []) {
-        this.documents.set(doc.id, doc);
-      }
-      for (const session of parsed.studioSessions ?? []) {
-        this.studioSessions.set(session.id, session);
-      }
-      for (const career of parsed.careerProfiles ?? []) {
-        this.careerProfiles.set(career.ownerId, career);
-      }
-      for (const voiceSession of parsed.voiceSessions ?? []) {
-        this.voiceSessions.set(voiceSession.id, voiceSession);
-      }
-      for (const pref of parsed.kuiDeclaredPrefs ?? []) {
-        this.kuiDeclaredPrefs.set(pref.userId, pref);
-      }
-      for (const assessment of parsed.kuiAssessments ?? []) {
-        this.kuiAssessments.set(assessment.id, assessment);
-      }
-      this.kuiEvents = Array.isArray(parsed.kuiEvents) ? parsed.kuiEvents : [];
-      for (const inference of parsed.kuiInferences ?? []) {
-        this.kuiInferences.set(inference.id, inference);
-      }
-      for (const consent of parsed.kuiConsents ?? []) {
-        this.kuiConsents.set(consent.userId, consent);
-      }
-      this.kuiAuditLogs = Array.isArray(parsed.kuiAuditLogs) ? parsed.kuiAuditLogs : [];
-      for (const course of parsed.courses ?? []) {
-        this.courses.set(course.id, course);
-      }
-      for (const mod of parsed.course_modules ?? []) {
-        if (this.courses.has(mod.courseId)) {
-          this.courseModules.set(mod.id, mod);
-        }
-      }
-      for (const lesson of parsed.course_lessons ?? []) {
-        if (this.courses.has(lesson.courseId) && this.courseModules.has(lesson.moduleId)) {
-          this.courseLessons.set(lesson.id, lesson);
-        }
-      }
-      for (const ex of parsed.learning_exercises ?? []) {
-        this.learningExercises.set(ex.id, ex);
-      }
-      for (const att of parsed.learning_exercise_attempts ?? []) {
-        if (this.learningExercises.has(att.exerciseId)) {
-          this.exerciseAttempts.set(att.id, att);
-        }
-      }
-      for (const prog of parsed.lesson_progress ?? []) {
-        if (this.courses.has(prog.courseId) && this.courseLessons.has(prog.lessonId)) {
-          this.lessonProgress.set(`${prog.ownerId}:${prog.lessonId}`, prog);
-        }
-      }
-      this.learningTelemetryEvents = Array.isArray(parsed.learning_telemetry_events)
-        ? parsed.learning_telemetry_events
-        : [];
-    } catch {
-      // Fall back to fresh store if snapshot file is unreadable
+      this.initialized = true;
+    })();
+
+    return this.initPromise;
+  }
+
+  private async hydrateFromPostgres(): Promise<void> {
+    this.users.clear();
+    this.credentials.clear();
+    this.sessions.clear();
+    this.recoveryChallenges.clear();
+    this.workspaces.clear();
+    this.documents.clear();
+    this.documentChunks.clear();
+    this.tasks.clear();
+    this.studioSessions.clear();
+    this.careerProfiles.clear();
+    this.voiceSessions.clear();
+    this.kuiDeclaredPrefs.clear();
+    this.kuiAssessments.clear();
+    this.kuiEvents = [];
+    this.kuiInferences.clear();
+    this.kuiConsents.clear();
+    this.kuiAuditLogs = [];
+    this.courses.clear();
+    this.courseModules.clear();
+    this.courseLessons.clear();
+    this.learningExercises.clear();
+    this.exerciseAttempts.clear();
+    this.lessonProgress.clear();
+    this.learningTelemetryEvents = [];
+
+    // 1. Users
+    const usersRes = await dbQuery<{
+      id: string;
+      email: string;
+      phone: string | null;
+      name: string;
+      role: UserRole;
+      profile_type: AccountProfileType;
+      institution: string;
+      course_or_focus: string | null;
+      avatar_url: string | null;
+      email_avatar_url: string | null;
+      preferences: Partial<UserPreferences> | null;
+      safety_profile: Partial<SafetyProfile> | null;
+      onboarding: Partial<OnboardingState> | null;
+      created_at: Date | string;
+    }>(`SELECT id, email, phone, name, role, profile_type, institution, course_or_focus,
+               avatar_url, email_avatar_url, preferences, safety_profile, onboarding, created_at
+        FROM users`);
+    for (const row of usersRes.rows) {
+      const user = normalizeUser({
+        id: row.id,
+        email: row.email,
+        phone: row.phone ?? undefined,
+        name: row.name,
+        role: row.role,
+        profileType: row.profile_type,
+        institution: row.institution,
+        courseOrFocus: row.course_or_focus ?? undefined,
+        avatarUrl: row.avatar_url ?? null,
+        emailAvatarUrl: row.email_avatar_url ?? undefined,
+        preferences: { ...DEFAULT_USER_PREFERENCES, ...(row.preferences ?? {}) },
+        safetyProfile: buildSafetyProfile(row.safety_profile ?? undefined),
+        onboarding: createDefaultOnboardingState(
+          row.profile_type ?? 'university',
+          row.onboarding ?? undefined,
+        ),
+        createdAt: toIsoString(row.created_at),
+      });
+      this.users.set(user.id, user);
     }
-  }
 
-  private persistToDisk(): void {
-    try {
-      fs.mkdirSync(this.dataDir, { recursive: true });
-      const snapshot: PersistedSnapshot = {
-        users: Array.from(this.users.values()),
-        credentials: Array.from(this.credentials.values()),
-        workspaces: Array.from(this.workspaces.values()),
-        documents: Array.from(this.documents.values()),
-        studioSessions: Array.from(this.studioSessions.values()),
-        careerProfiles: Array.from(this.careerProfiles.values()),
-        voiceSessions: Array.from(this.voiceSessions.values()),
-        kuiDeclaredPrefs: Array.from(this.kuiDeclaredPrefs.values()),
-        kuiAssessments: Array.from(this.kuiAssessments.values()),
-        kuiEvents: this.kuiEvents,
-        kuiInferences: Array.from(this.kuiInferences.values()),
-        kuiConsents: Array.from(this.kuiConsents.values()),
-        kuiAuditLogs: this.kuiAuditLogs,
-        courses: Array.from(this.courses.values()),
-        course_modules: Array.from(this.courseModules.values()),
-        course_lessons: Array.from(this.courseLessons.values()),
-        learning_exercises: Array.from(this.learningExercises.values()),
-        learning_exercise_attempts: Array.from(this.exerciseAttempts.values()),
-        lesson_progress: Array.from(this.lessonProgress.values()),
-        learning_telemetry_events: this.learningTelemetryEvents,
-      };
-      const tmpPath = `${this.snapshotPath}.${process.pid}.${Date.now()}.tmp`;
-      fs.writeFileSync(tmpPath, JSON.stringify(snapshot), 'utf8');
-      fs.renameSync(tmpPath, this.snapshotPath);
-    } catch {
-      // Non-fatal in read-only containers; in-memory state remains authoritative
+    // 2. Credentials
+    const credsRes = await dbQuery<{
+      user_id: string;
+      password_hash: string;
+      password_history: string[] | null;
+      updated_at: Date | string;
+    }>(`SELECT user_id, password_hash, password_history, updated_at FROM user_credentials`);
+    for (const row of credsRes.rows) {
+      this.credentials.set(row.user_id, {
+        userId: row.user_id,
+        passwordHash: row.password_hash,
+        passwordHistory: toArray<string>(row.password_history),
+        updatedAt: toIsoString(row.updated_at),
+      });
     }
+
+    // 3. Active (non-expired) sessions
+    await dbQuery(`DELETE FROM user_sessions WHERE expires_at < NOW()`);
+    const sessionsRes = await dbQuery<{
+      token: string;
+      session_id: string;
+      user_id: string;
+      remember_device: boolean;
+      expires_at: Date | string;
+      created_at: Date | string;
+    }>(
+      `SELECT token, session_id, user_id, remember_device, expires_at, created_at
+       FROM user_sessions
+       WHERE expires_at >= NOW()`,
+    );
+    for (const row of sessionsRes.rows) {
+      this.sessions.set(row.token, {
+        token: row.token,
+        sessionId: row.session_id,
+        userId: row.user_id,
+        rememberDevice: Boolean(row.remember_device),
+        expiresAt: toIsoString(row.expires_at),
+        createdAt: toIsoString(row.created_at),
+      });
+    }
+
+    // 4. Recovery challenges (non-expired)
+    const nowMs = Date.now();
+    const recRes = await dbQuery<{ payload: StoredRecoveryChallenge }>(
+      `SELECT payload FROM recovery_challenges WHERE expires_at >= $1`,
+      [nowMs],
+    );
+    for (const row of recRes.rows) {
+      if (row.payload?.id) {
+        this.recoveryChallenges.set(row.payload.id, row.payload);
+      }
+    }
+
+    // 5. Workspaces
+    const wsRes = await dbQuery<{
+      id: string;
+      owner_id: string;
+      name: string;
+      description: string;
+      default_studio_tab: StudioTabId;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(
+      `SELECT id, owner_id, name, description, default_studio_tab, created_at, updated_at
+       FROM workspaces`,
+    );
+    for (const row of wsRes.rows) {
+      this.workspaces.set(row.id, {
+        id: row.id,
+        ownerId: row.owner_id,
+        name: row.name,
+        description: row.description,
+        defaultStudioTab: row.default_studio_tab,
+        createdAt: toIsoString(row.created_at),
+        updatedAt: toIsoString(row.updated_at),
+      });
+    }
+
+    // 6. Documents
+    const docsRes = await dbQuery<{
+      id: string;
+      owner_id: string;
+      workspace_id: string;
+      title: string;
+      original_filename: string;
+      format: LibraryDocument['format'];
+      mime_type: string;
+      size_bytes: number;
+      discipline: string;
+      status: LibraryDocument['status'];
+      progress: number;
+      page_count: number | null;
+      word_count: number;
+      char_count: number;
+      excerpt: string;
+      extracted_text: string;
+      page_texts: StoredDocumentPageText[] | null;
+      reading_progress: number;
+      sha256_prefix: string;
+      error_message: string | null;
+      pipeline: LibraryDocument['pipeline'] | null;
+      storage_filename: string;
+      last_opened_at: Date | string | null;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(
+      `SELECT id, owner_id, workspace_id, title, original_filename, format, mime_type,
+              size_bytes, discipline, status, progress, page_count, word_count, char_count,
+              excerpt, extracted_text, page_texts, reading_progress, sha256_prefix,
+              error_message, pipeline, storage_filename, last_opened_at, created_at, updated_at
+       FROM documents`,
+    );
+    for (const row of docsRes.rows) {
+      this.documents.set(row.id, {
+        id: row.id,
+        ownerId: row.owner_id,
+        workspaceId: row.workspace_id,
+        title: row.title,
+        originalFilename: row.original_filename,
+        format: row.format,
+        mimeType: row.mime_type,
+        sizeBytes: toNumber(row.size_bytes),
+        discipline: row.discipline,
+        status: row.status,
+        progress: toNumber(row.progress),
+        pageCount: toNullableNumber(row.page_count),
+        wordCount: toNumber(row.word_count),
+        charCount: toNumber(row.char_count),
+        excerpt: row.excerpt,
+        extractedText: row.extracted_text,
+        pageTexts: Array.isArray(row.page_texts) ? row.page_texts : undefined,
+        readingProgress: toNumber(row.reading_progress),
+        sha256Prefix: row.sha256_prefix,
+        errorMessage: row.error_message ?? undefined,
+        pipeline: toArray(row.pipeline),
+        storageFilename: row.storage_filename,
+        lastOpenedAt: toOptionalIsoString(row.last_opened_at),
+        createdAt: toIsoString(row.created_at),
+        updatedAt: toIsoString(row.updated_at),
+      });
+    }
+
+    // 7. Document chunks (ordered by chunk_index; embeddings remain in PostgreSQL for pgvector HNSW search)
+    const chunksRes = await dbQuery<{
+      id: string;
+      document_id: string;
+      document_title: string;
+      chunk_index: number;
+      page_number: number;
+      section_heading: string;
+      content: string;
+      start_offset: number;
+      end_offset: number;
+    }>(
+      `SELECT id, document_id, document_title, chunk_index, page_number,
+              section_heading, content, start_offset, end_offset
+       FROM document_chunks
+       ORDER BY document_id ASC, chunk_index ASC`,
+    );
+    for (const row of chunksRes.rows) {
+      const bucket = this.documentChunks.get(row.document_id) ?? [];
+      bucket.push({
+        id: row.id,
+        documentId: row.document_id,
+        documentTitle: row.document_title,
+        index: toNumber(row.chunk_index, 1),
+        pageNumber: toNumber(row.page_number, 1),
+        sectionHeading: row.section_heading,
+        text: row.content,
+        startOffset: toNumber(row.start_offset, 0),
+        endOffset: toNumber(row.end_offset, 0),
+      });
+      this.documentChunks.set(row.document_id, bucket);
+    }
+
+    // 8. Async tasks
+    const tasksRes = await dbQuery<{ payload: StoredTask }>(
+      `SELECT payload FROM async_tasks ORDER BY created_at DESC LIMIT 200`,
+    );
+    for (const row of tasksRes.rows) {
+      if (row.payload?.id) this.tasks.set(row.payload.id, row.payload);
+    }
+
+    // 9. Studio sessions
+    const studioRes = await dbQuery<{ payload: StudioSession }>(`SELECT payload FROM studio_sessions`);
+    for (const row of studioRes.rows) {
+      if (row.payload?.id) this.studioSessions.set(row.payload.id, row.payload);
+    }
+
+    // 10. Career profiles
+    const careerRes = await dbQuery<{ owner_id: string; payload: CareerFoundationProfile }>(
+      `SELECT owner_id, payload FROM career_profiles`,
+    );
+    for (const row of careerRes.rows) {
+      if (row.payload) this.careerProfiles.set(row.owner_id, row.payload);
+    }
+
+    // 11. Voice sessions
+    const voiceRes = await dbQuery<{ payload: KuduVoiceSessionRecord }>(
+      `SELECT payload FROM voice_sessions`,
+    );
+    for (const row of voiceRes.rows) {
+      if (row.payload?.id) this.voiceSessions.set(row.payload.id, row.payload);
+    }
+
+    // 12. KUI tables
+    const kuiPrefsRes = await dbQuery<{ user_id: string; payload: StoredKuiDeclaredPreferences }>(
+      `SELECT user_id, payload FROM kui_declared_prefs`,
+    );
+    for (const row of kuiPrefsRes.rows) {
+      if (row.payload) this.kuiDeclaredPrefs.set(row.user_id, row.payload);
+    }
+
+    const kuiAssRes = await dbQuery<{ payload: KuiAssessmentRecord }>(
+      `SELECT payload FROM kui_assessments`,
+    );
+    for (const row of kuiAssRes.rows) {
+      if (row.payload?.id) this.kuiAssessments.set(row.payload.id, row.payload);
+    }
+
+    const kuiEventsRes = await dbQuery<{ payload: KuiBehavioralEvent }>(
+      `SELECT payload FROM kui_behavioral_events ORDER BY timestamp ASC`,
+    );
+    this.kuiEvents = kuiEventsRes.rows.map((r) => r.payload).filter(Boolean);
+
+    const kuiInfRes = await dbQuery<{ payload: KuiInferredHypothesis }>(
+      `SELECT payload FROM kui_inferences`,
+    );
+    for (const row of kuiInfRes.rows) {
+      if (row.payload?.id) this.kuiInferences.set(row.payload.id, row.payload);
+    }
+
+    const kuiConsRes = await dbQuery<{ user_id: string; payload: KuiConsentRecord }>(
+      `SELECT user_id, payload FROM kui_consents`,
+    );
+    for (const row of kuiConsRes.rows) {
+      if (row.payload) this.kuiConsents.set(row.user_id, row.payload);
+    }
+
+    const kuiAuditRes = await dbQuery<{ payload: KuiProfileUpdateLogEntry }>(
+      `SELECT payload FROM kui_audit_logs ORDER BY timestamp ASC`,
+    );
+    this.kuiAuditLogs = kuiAuditRes.rows.map((r) => r.payload).filter(Boolean);
+
+    // 13. Courses, modules, lessons (001_courses_schema)
+    const coursesRes = await dbQuery<{
+      id: string;
+      owner_id: string;
+      workspace_id: string | null;
+      title: string;
+      description: string;
+      topic: string;
+      target_audience: CourseRecord['targetAudience'];
+      difficulty_level: CourseRecord['difficultyLevel'];
+      learning_objectives: string[] | null;
+      source_document_ids: string[] | null;
+      source_gaps: string[] | null;
+      status: CourseRecord['status'];
+      locale: CourseRecord['locale'];
+      model_used: string | null;
+      approved_at: Date | string | null;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(`SELECT * FROM courses`);
+    for (const row of coursesRes.rows) {
+      this.courses.set(row.id, {
+        id: row.id,
+        ownerId: row.owner_id,
+        workspaceId: row.workspace_id,
+        title: row.title,
+        description: row.description,
+        topic: row.topic,
+        targetAudience: row.target_audience,
+        difficultyLevel: row.difficulty_level,
+        learningObjectives: toArray<string>(row.learning_objectives),
+        sourceDocumentIds: toArray<string>(row.source_document_ids),
+        sourceGaps: toArray<string>(row.source_gaps),
+        status: row.status,
+        locale: row.locale,
+        modelUsed: row.model_used ?? undefined,
+        approvedAt: row.approved_at ? toIsoString(row.approved_at) : null,
+        createdAt: toIsoString(row.created_at),
+        updatedAt: toIsoString(row.updated_at),
+      });
+    }
+
+    const modsRes = await dbQuery<{
+      id: string;
+      course_id: string;
+      title: string;
+      description: string;
+      objectives: string[] | null;
+      bloom_focus: string | null;
+      estimated_minutes: number | null;
+      order_index: number;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(`SELECT * FROM course_modules ORDER BY order_index ASC`);
+    for (const row of modsRes.rows) {
+      if (this.courses.has(row.course_id)) {
+        this.courseModules.set(row.id, {
+          id: row.id,
+          courseId: row.course_id,
+          title: row.title,
+          description: row.description,
+          objectives: toArray<string>(row.objectives),
+          bloomFocus: row.bloom_focus ?? undefined,
+          estimatedMinutes: row.estimated_minutes ?? undefined,
+          orderIndex: toNumber(row.order_index),
+          createdAt: toIsoString(row.created_at),
+          updatedAt: toIsoString(row.updated_at),
+        });
+      }
+    }
+
+    const lessonsRes = await dbQuery<{
+      id: string;
+      module_id: string;
+      course_id: string;
+      title: string;
+      description: string;
+      pedagogical_objective: string;
+      key_concepts: string[] | null;
+      source_references: CourseLessonRecord['sourceReferences'] | null;
+      practical_activity: string | null;
+      estimated_minutes: number | null;
+      order_index: number;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(`SELECT * FROM course_lessons ORDER BY order_index ASC`);
+    for (const row of lessonsRes.rows) {
+      if (this.courses.has(row.course_id) && this.courseModules.has(row.module_id)) {
+        this.courseLessons.set(row.id, {
+          id: row.id,
+          moduleId: row.module_id,
+          courseId: row.course_id,
+          title: row.title,
+          description: row.description,
+          pedagogicalObjective: row.pedagogical_objective,
+          keyConcepts: toArray<string>(row.key_concepts),
+          sourceReferences: toArray(row.source_references),
+          practicalActivity: row.practical_activity ?? undefined,
+          estimatedMinutes: row.estimated_minutes ?? undefined,
+          orderIndex: toNumber(row.order_index),
+          createdAt: toIsoString(row.created_at),
+          updatedAt: toIsoString(row.updated_at),
+        });
+      }
+    }
+
+    // 14. Active Learning tables (002_active_learning_schema)
+    const exRes = await dbQuery<{
+      id: string;
+      owner_id: string;
+      workspace_id: string | null;
+      course_id: string | null;
+      module_id: string | null;
+      lesson_id: string | null;
+      source_document_ids: string[] | null;
+      origin_type: LearningExerciseRecord['originType'];
+      origin_title: string;
+      exercise_type: LearningExerciseType;
+      title: string;
+      description: string;
+      difficulty_level: LearningExerciseRecord['difficultyLevel'];
+      locale: LearningExerciseRecord['locale'];
+      knowledge_focus: LearningExerciseRecord['knowledgeFocus'] | null;
+      required_for_completion: boolean;
+      status: LearningExerciseRecord['status'];
+      model_used: string | null;
+      source_gaps: string[] | null;
+      source_coverage_warning: string | null;
+      validation_summary: LearningExerciseRecord['validationSummary'] | null;
+      content_payload: {
+        flashcards?: LearningExerciseRecord['flashcards'];
+        quizQuestions?: LearningExerciseRecord['quizQuestions'];
+      } | null;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(`SELECT * FROM learning_exercises`);
+    for (const row of exRes.rows) {
+      this.learningExercises.set(row.id, {
+        id: row.id,
+        ownerId: row.owner_id,
+        workspaceId: row.workspace_id,
+        courseId: row.course_id,
+        moduleId: row.module_id,
+        lessonId: row.lesson_id,
+        sourceDocumentIds: toArray<string>(row.source_document_ids),
+        originType: row.origin_type,
+        originTitle: row.origin_title,
+        exerciseType: row.exercise_type,
+        title: row.title,
+        description: row.description,
+        difficultyLevel: row.difficulty_level,
+        locale: row.locale,
+        knowledgeFocus: row.knowledge_focus ?? undefined,
+        requiredForCompletion: Boolean(row.required_for_completion),
+        status: row.status,
+        modelUsed: row.model_used ?? undefined,
+        sourceGaps: toArray<string>(row.source_gaps),
+        sourceCoverageWarning: row.source_coverage_warning ?? undefined,
+        validationSummary: row.validation_summary ?? undefined,
+        flashcards: row.content_payload?.flashcards,
+        quizQuestions: row.content_payload?.quizQuestions,
+        createdAt: toIsoString(row.created_at),
+        updatedAt: toIsoString(row.updated_at),
+      });
+    }
+
+    const attRes = await dbQuery<{
+      id: string;
+      exercise_id: string;
+      owner_id: string;
+      course_id: string | null;
+      module_id: string | null;
+      lesson_id: string | null;
+      exercise_type: LearningExerciseType;
+      attempt_number: number;
+      status: LearningExerciseAttemptRecord['status'];
+      started_at: Date | string;
+      completed_at: Date | string | null;
+      duration_seconds: number;
+      total_items: number;
+      answered_items: number;
+      correct_items: number;
+      score_percent: number | string;
+      needs_review_item_ids: string[] | null;
+      quiz_answers: LearningExerciseAttemptRecord['quizAnswers'] | null;
+      flashcard_reviews: LearningExerciseAttemptRecord['flashcardReviews'] | null;
+      created_at: Date | string;
+      updated_at: Date | string;
+    }>(`SELECT * FROM learning_exercise_attempts`);
+    for (const row of attRes.rows) {
+      if (this.learningExercises.has(row.exercise_id)) {
+        this.exerciseAttempts.set(row.id, {
+          id: row.id,
+          exerciseId: row.exercise_id,
+          ownerId: row.owner_id,
+          courseId: row.course_id,
+          moduleId: row.module_id,
+          lessonId: row.lesson_id,
+          exerciseType: row.exercise_type,
+          attemptNumber: toNumber(row.attempt_number, 1),
+          status: row.status,
+          startedAt: toIsoString(row.started_at),
+          completedAt: row.completed_at ? toIsoString(row.completed_at) : null,
+          durationSeconds: toNumber(row.duration_seconds, 0),
+          totalItems: toNumber(row.total_items, 0),
+          answeredItems: toNumber(row.answered_items, 0),
+          correctItems: toNumber(row.correct_items, 0),
+          scorePercent: toNumber(row.score_percent, 0),
+          needsReviewItemIds: toArray<string>(row.needs_review_item_ids),
+          quizAnswers: toArray(row.quiz_answers),
+          flashcardReviews: toArray(row.flashcard_reviews),
+          createdAt: toIsoString(row.created_at),
+          updatedAt: toIsoString(row.updated_at),
+        });
+      }
+    }
+
+    const progRes = await dbQuery<{
+      id: string;
+      owner_id: string;
+      course_id: string;
+      module_id: string;
+      lesson_id: string;
+      completed_required_exercise_ids: string[] | null;
+      required_exercises_completed: number;
+      total_required_exercises: number;
+      progress_percent: number | string;
+      status: LessonProgressRecord['status'];
+      best_quiz_score_percent: number | string | null;
+      flashcard_mastery_percent: number | string | null;
+      completed_at: Date | string | null;
+      updated_at: Date | string;
+    }>(`SELECT * FROM lesson_progress`);
+    for (const row of progRes.rows) {
+      if (this.courses.has(row.course_id) && this.courseLessons.has(row.lesson_id)) {
+        this.lessonProgress.set(`${row.owner_id}:${row.lesson_id}`, {
+          id: row.id,
+          ownerId: row.owner_id,
+          courseId: row.course_id,
+          moduleId: row.module_id,
+          lessonId: row.lesson_id,
+          completedRequiredExerciseIds: toArray<string>(row.completed_required_exercise_ids),
+          requiredExercisesCompleted: toNumber(row.required_exercises_completed, 0),
+          totalRequiredExercises: toNumber(row.total_required_exercises, 0),
+          progressPercent: toNumber(row.progress_percent, 0),
+          status: row.status,
+          bestQuizScorePercent: toNullableNumber(row.best_quiz_score_percent),
+          flashcardMasteryPercent: toNullableNumber(row.flashcard_mastery_percent),
+          completedAt: row.completed_at ? toIsoString(row.completed_at) : null,
+          updatedAt: toIsoString(row.updated_at),
+        });
+      }
+    }
+
+    const telRes = await dbQuery<{
+      id: string;
+      user_id: string;
+      course_id: string | null;
+      module_id: string | null;
+      lesson_id: string | null;
+      exercise_id: string | null;
+      event_type: LearningTelemetryEventRecord['eventType'];
+      result: string | null;
+      duration_ms: number | null;
+      timestamp: Date | string;
+    }>(`SELECT * FROM learning_telemetry_events ORDER BY timestamp ASC`);
+    this.learningTelemetryEvents = telRes.rows.map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      courseId: row.course_id,
+      moduleId: row.module_id,
+      lessonId: row.lesson_id,
+      exerciseId: row.exercise_id,
+      eventType: row.event_type,
+      result: row.result ?? undefined,
+      durationMs: row.duration_ms ?? undefined,
+      timestamp: toIsoString(row.timestamp),
+    }));
+
+    console.log(
+      `[Kudula PostgreSQL] Hidratação concluída: ${this.users.size} utilizadores, ${this.documents.size} documentos, ${chunksRes.rows.length} chunks, ${this.courses.size} cursos.`,
+    );
   }
 
-  private ensureFoundationDefaultUser(): void {
+  private persistUser(user: UserProfile): void {
+    this.enqueueDbWrite(`upsert user ${user.id}`, async () => {
+      await dbQuery(
+        `INSERT INTO users (
+           id, email, phone, name, role, profile_type, institution, course_or_focus,
+           avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
+           created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6, $7, $8,
+           $9, $10, $11::jsonb, $12::jsonb, $13::jsonb,
+           $14::timestamptz, NOW()
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           email = EXCLUDED.email,
+           phone = EXCLUDED.phone,
+           name = EXCLUDED.name,
+           role = EXCLUDED.role,
+           profile_type = EXCLUDED.profile_type,
+           institution = EXCLUDED.institution,
+           course_or_focus = EXCLUDED.course_or_focus,
+           avatar_url = EXCLUDED.avatar_url,
+           email_avatar_url = EXCLUDED.email_avatar_url,
+           preferences = EXCLUDED.preferences,
+           safety_profile = EXCLUDED.safety_profile,
+           onboarding = EXCLUDED.onboarding,
+           updated_at = NOW()`,
+        [
+          user.id,
+          user.email,
+          user.phone ?? null,
+          user.name,
+          user.role,
+          user.profileType,
+          user.institution,
+          user.courseOrFocus ?? null,
+          user.avatarUrl ?? null,
+          user.emailAvatarUrl ?? null,
+          JSON.stringify(user.preferences ?? DEFAULT_USER_PREFERENCES),
+          JSON.stringify(user.safetyProfile ?? DEFAULT_SAFETY_PROFILE),
+          JSON.stringify(user.onboarding ?? createDefaultOnboardingState(user.profileType)),
+          user.createdAt,
+        ],
+      );
+    });
+  }
+
+  private persistWorkspace(ws: WorkspaceContext): void {
+    this.enqueueDbWrite(`upsert workspace ${ws.id}`, async () => {
+      await dbQuery(
+        `INSERT INTO workspaces (
+           id, owner_id, name, description, default_studio_tab, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::timestamptz)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name,
+           description = EXCLUDED.description,
+           default_studio_tab = EXCLUDED.default_studio_tab,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          ws.id,
+          ws.ownerId,
+          ws.name,
+          ws.description,
+          ws.defaultStudioTab,
+          ws.createdAt,
+          ws.updatedAt,
+        ],
+      );
+    });
+  }
+
+  private persistDocument(doc: StoredDocument): void {
+    this.enqueueDbWrite(`upsert document ${doc.id}`, async () => {
+      await dbQuery(
+        `INSERT INTO documents (
+           id, owner_id, workspace_id, title, original_filename, format, mime_type,
+           size_bytes, discipline, status, progress, page_count, word_count, char_count,
+           excerpt, extracted_text, page_texts, reading_progress, sha256_prefix,
+           error_message, pipeline, storage_filename, last_opened_at, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6, $7,
+           $8, $9, $10, $11, $12, $13, $14,
+           $15, $16, $17::jsonb, $18, $19,
+           $20, $21::jsonb, $22, $23::timestamptz, $24::timestamptz, $25::timestamptz
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           workspace_id = EXCLUDED.workspace_id,
+           title = EXCLUDED.title,
+           original_filename = EXCLUDED.original_filename,
+           format = EXCLUDED.format,
+           mime_type = EXCLUDED.mime_type,
+           size_bytes = EXCLUDED.size_bytes,
+           discipline = EXCLUDED.discipline,
+           status = EXCLUDED.status,
+           progress = EXCLUDED.progress,
+           page_count = EXCLUDED.page_count,
+           word_count = EXCLUDED.word_count,
+           char_count = EXCLUDED.char_count,
+           excerpt = EXCLUDED.excerpt,
+           extracted_text = EXCLUDED.extracted_text,
+           page_texts = EXCLUDED.page_texts,
+           reading_progress = EXCLUDED.reading_progress,
+           sha256_prefix = EXCLUDED.sha256_prefix,
+           error_message = EXCLUDED.error_message,
+           pipeline = EXCLUDED.pipeline,
+           storage_filename = EXCLUDED.storage_filename,
+           last_opened_at = EXCLUDED.last_opened_at,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          doc.id,
+          doc.ownerId,
+          doc.workspaceId,
+          doc.title,
+          doc.originalFilename,
+          doc.format,
+          doc.mimeType,
+          doc.sizeBytes,
+          doc.discipline,
+          doc.status,
+          doc.progress,
+          doc.pageCount ?? null,
+          doc.wordCount,
+          doc.charCount,
+          doc.excerpt,
+          doc.extractedText,
+          doc.pageTexts ? JSON.stringify(doc.pageTexts) : null,
+          doc.readingProgress,
+          doc.sha256Prefix,
+          doc.errorMessage ?? null,
+          JSON.stringify(doc.pipeline ?? []),
+          doc.storageFilename,
+          doc.lastOpenedAt ?? null,
+          doc.createdAt,
+          doc.updatedAt,
+        ],
+      );
+    });
+  }
+
+  private ensureFoundationDefaultUser(persistToDb: boolean): void {
     const defaultId = 'usr_kudula_f0_primary';
-    if (this.users.has(defaultId)) return;
+    if (!this.users.has(defaultId)) {
+      const now = new Date().toISOString();
+      const defaultUser = normalizeUser({
+        id: defaultId,
+        name: 'Visitante Kudula',
+        email: 'equipa@nulongi.ao',
+        phone: '+244 923 000 000',
+        role: 'researcher',
+        profileType: 'university',
+        institution: 'ISPTEC Luanda · Kudula Core',
+        courseOrFocus: 'Engenharia Informática & Economia Quantitativa',
+        preferences: { ...DEFAULT_USER_PREFERENCES },
+        safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
+        onboarding: createDefaultOnboardingState('university', {
+          status: 'completed',
+          universityCourse: 'Engenharia Informática & Economia Quantitativa',
+        }),
+        createdAt: now,
+      });
+      this.users.set(defaultUser.id, defaultUser);
+      if (persistToDb) {
+        this.persistUser(defaultUser);
+      }
+    }
 
-    const now = new Date().toISOString();
-    const defaultUser: UserProfile = {
-      id: defaultId,
-      name: 'Visitante Kudula',
-      email: 'equipa@nulongi.ao',
-      phone: '+244 923 000 000',
-      role: 'researcher',
-      profileType: 'university',
-      institution: 'ISPTEC Luanda · Kudula Core',
-      courseOrFocus: 'Engenharia Informática & Economia Quantitativa',
-      preferences: { ...DEFAULT_USER_PREFERENCES },
-      safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
-      onboarding: createDefaultOnboardingState('university', {
-        status: 'completed',
-        universityCourse: 'Engenharia Informática & Economia Quantitativa',
-      }),
-      createdAt: now,
-    };
-    this.users.set(defaultUser.id, defaultUser);
-
-    if (this.workspaceRepo.listByOwner(defaultUser.id).length === 0) {
+    if (this.workspaceRepo.listByOwner(defaultId).length === 0) {
+      const now = new Date().toISOString();
       const mainWorkspace: WorkspaceContext = {
         id: 'ws_kudula_core',
         name: 'Workspace Principal',
         description: 'Espaço de trabalho base para exploração da plataforma Kudula.',
-        ownerId: defaultUser.id,
+        ownerId: defaultId,
         defaultStudioTab: 'documents',
         createdAt: now,
         updatedAt: now,
@@ -634,15 +1381,18 @@ class LocalFoundationStore {
         id: 'ws_estudo_superior',
         name: 'Estudo & Investigação',
         description: 'Espaço preparado para fontes académicas e síntese no Estúdio de Aprendizagem.',
-        ownerId: defaultUser.id,
+        ownerId: defaultId,
         defaultStudioTab: 'analysis',
         createdAt: now,
         updatedAt: now,
       };
       this.workspaces.set(mainWorkspace.id, mainWorkspace);
       this.workspaces.set(academicWorkspace.id, academicWorkspace);
+      if (persistToDb) {
+        this.persistWorkspace(mainWorkspace);
+        this.persistWorkspace(academicWorkspace);
+      }
     }
-    this.persistToDisk();
   }
 
   public readonly userRepo: UserRepository = {
@@ -678,7 +1428,7 @@ class LocalFoundationStore {
     upsert: (user) => {
       const normalized = normalizeUser(user);
       this.users.set(normalized.id, normalized);
-      this.persistToDisk();
+      this.persistUser(normalized);
       return normalized;
     },
     updateRole: (id, role) => {
@@ -686,7 +1436,7 @@ class LocalFoundationStore {
       if (!existing) return undefined;
       const updated: UserProfile = { ...existing, role };
       this.users.set(id, updated);
-      this.persistToDisk();
+      this.persistUser(updated);
       return updated;
     },
     updateProfile: (id, patch) => {
@@ -708,7 +1458,7 @@ class LocalFoundationStore {
           : existing.safetyProfile,
       };
       this.users.set(id, updated);
-      this.persistToDisk();
+      this.persistUser(updated);
       return updated;
     },
     updatePreferences: (id, prefs) => {
@@ -719,7 +1469,7 @@ class LocalFoundationStore {
         preferences: { ...DEFAULT_USER_PREFERENCES, ...existing.preferences, ...prefs },
       };
       this.users.set(id, updated);
-      this.persistToDisk();
+      this.persistUser(updated);
       return updated;
     },
     updateAvatar: (id, avatarUrl) => {
@@ -731,7 +1481,7 @@ class LocalFoundationStore {
         emailAvatarUrl: computeEmailAvatarUrl(existing.email),
       };
       this.users.set(id, updated);
-      this.persistToDisk();
+      this.persistUser(updated);
       return updated;
     },
     updateOnboarding: (id, patch) => {
@@ -821,7 +1571,7 @@ class LocalFoundationStore {
       };
 
       this.users.set(id, updated);
-      this.persistToDisk();
+      this.persistUser(updated);
       return updated;
     },
   };
@@ -830,7 +1580,22 @@ class LocalFoundationStore {
     findByUserId: (userId) => this.credentials.get(userId),
     save: (credential) => {
       this.credentials.set(credential.userId, credential);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert credential ${credential.userId}`, async () => {
+        await dbQuery(
+          `INSERT INTO user_credentials (user_id, password_hash, password_history, updated_at)
+           VALUES ($1, $2, $3::jsonb, $4::timestamptz)
+           ON CONFLICT (user_id) DO UPDATE SET
+             password_hash = EXCLUDED.password_hash,
+             password_history = EXCLUDED.password_history,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            credential.userId,
+            credential.passwordHash,
+            JSON.stringify(credential.passwordHistory ?? []),
+            credential.updatedAt,
+          ],
+        );
+      });
       return credential;
     },
   };
@@ -850,6 +1615,22 @@ class LocalFoundationStore {
         expiresAt: new Date(now + ttlMs).toISOString(),
       };
       this.sessions.set(token, session);
+      this.enqueueDbWrite(`insert session ${sessionId}`, async () => {
+        await dbQuery(
+          `INSERT INTO user_sessions (token, session_id, user_id, remember_device, expires_at, created_at)
+           VALUES ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz)
+           ON CONFLICT (token) DO UPDATE SET
+             expires_at = EXCLUDED.expires_at`,
+          [
+            session.token,
+            session.sessionId,
+            session.userId,
+            session.rememberDevice,
+            session.expiresAt,
+            session.createdAt,
+          ],
+        );
+      });
       return session;
     },
     findByToken: (token) => {
@@ -857,11 +1638,20 @@ class LocalFoundationStore {
       if (!session) return undefined;
       if (Date.parse(session.expiresAt) < Date.now()) {
         this.sessions.delete(token);
+        this.enqueueDbWrite(`delete expired session`, async () => {
+          await dbQuery(`DELETE FROM user_sessions WHERE token = $1`, [token]);
+        });
         return undefined;
       }
       return session;
     },
-    deleteByToken: (token) => this.sessions.delete(token),
+    deleteByToken: (token) => {
+      const existed = this.sessions.delete(token);
+      this.enqueueDbWrite(`delete session`, async () => {
+        await dbQuery(`DELETE FROM user_sessions WHERE token = $1`, [token]);
+      });
+      return existed;
+    },
     deleteAllByUser: (userId, exceptToken) => {
       let removed = 0;
       for (const [token, session] of this.sessions.entries()) {
@@ -870,6 +1660,16 @@ class LocalFoundationStore {
           removed++;
         }
       }
+      this.enqueueDbWrite(`delete user sessions ${userId}`, async () => {
+        if (exceptToken) {
+          await dbQuery(`DELETE FROM user_sessions WHERE user_id = $1 AND token <> $2`, [
+            userId,
+            exceptToken,
+          ]);
+        } else {
+          await dbQuery(`DELETE FROM user_sessions WHERE user_id = $1`, [userId]);
+        }
+      });
       return removed;
     },
   };
@@ -877,11 +1677,43 @@ class LocalFoundationStore {
   public readonly recoveryRepo: RecoveryRepository = {
     create: (challenge) => {
       this.recoveryChallenges.set(challenge.id, challenge);
+      this.enqueueDbWrite(`upsert recovery ${challenge.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO recovery_challenges (id, user_id, payload, expires_at, created_at)
+           VALUES ($1, $2, $3::jsonb, $4, $5::timestamptz)
+           ON CONFLICT (id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             expires_at = EXCLUDED.expires_at`,
+          [
+            challenge.id,
+            challenge.userId,
+            JSON.stringify(challenge),
+            challenge.expiresAt,
+            challenge.createdAt,
+          ],
+        );
+      });
       return challenge;
     },
     findById: (id) => this.recoveryChallenges.get(id),
     save: (challenge) => {
       this.recoveryChallenges.set(challenge.id, challenge);
+      this.enqueueDbWrite(`save recovery ${challenge.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO recovery_challenges (id, user_id, payload, expires_at, created_at)
+           VALUES ($1, $2, $3::jsonb, $4, $5::timestamptz)
+           ON CONFLICT (id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             expires_at = EXCLUDED.expires_at`,
+          [
+            challenge.id,
+            challenge.userId,
+            JSON.stringify(challenge),
+            challenge.expiresAt,
+            challenge.createdAt,
+          ],
+        );
+      });
       return challenge;
     },
   };
@@ -904,7 +1736,7 @@ class LocalFoundationStore {
         updatedAt: now,
       };
       this.workspaces.set(ws.id, ws);
-      this.persistToDisk();
+      this.persistWorkspace(ws);
       return ws;
     },
     update: (id, ownerId, patch) => {
@@ -916,7 +1748,7 @@ class LocalFoundationStore {
         updatedAt: new Date().toISOString(),
       };
       this.workspaces.set(id, updated);
-      this.persistToDisk();
+      this.persistWorkspace(updated);
       return updated;
     },
   };
@@ -929,15 +1761,204 @@ class LocalFoundationStore {
     findById: (id) => this.documents.get(id),
     save: (doc) => {
       this.documents.set(doc.id, doc);
-      this.persistToDisk();
+      this.persistDocument(doc);
       return doc;
     },
     delete: (id, ownerId) => {
       const existing = this.documents.get(id);
       if (!existing || existing.ownerId !== ownerId) return undefined;
       this.documents.delete(id);
-      this.persistToDisk();
+      this.documentChunks.delete(id);
+      this.enqueueDbWrite(`delete document ${id}`, async () => {
+        await dbQuery(`DELETE FROM documents WHERE id = $1 AND owner_id = $2`, [id, ownerId]);
+      });
       return existing;
+    },
+  };
+
+  public readonly documentChunkRepo: DocumentChunkRepository = {
+    listByDocument: (documentId) => {
+      const list = this.documentChunks.get(documentId);
+      return list ? [...list] : [];
+    },
+
+    replaceChunksForDocument: async (documentId, ownerId, chunks) => {
+      const publicChunks: DocumentChunk[] = chunks.map(
+        ({ embedding: _emb, embeddingModel: _model, ...chunk }) => chunk,
+      );
+      this.documentChunks.set(documentId, publicChunks);
+
+      if (!isDatabaseReady()) return;
+
+      // Ensure parent document write has flushed before inserting child chunks (FK constraint)
+      await this.waitForPendingWrites();
+
+      await withDbTransaction(async (client) => {
+        await client.query(
+          `DELETE FROM document_chunks WHERE document_id = $1 AND owner_id = $2`,
+          [documentId, ownerId],
+        );
+
+        for (const chunk of chunks) {
+          const vectorLiteral = formatPgVector(chunk.embedding);
+          await client.query(
+            `INSERT INTO document_chunks (
+               id, document_id, owner_id, document_title, chunk_index, page_number,
+               section_heading, content, start_offset, end_offset, embedding, embedding_model
+             ) VALUES (
+               $1, $2, $3, $4, $5, $6,
+               $7, $8, $9, $10, $11::vector, $12
+             )`,
+            [
+              chunk.id,
+              documentId,
+              ownerId,
+              chunk.documentTitle,
+              chunk.index,
+              chunk.pageNumber,
+              chunk.sectionHeading,
+              chunk.text,
+              chunk.startOffset,
+              chunk.endOffset,
+              vectorLiteral,
+              vectorLiteral ? chunk.embeddingModel ?? 'gemini-embedding-2' : null,
+            ],
+          );
+        }
+      });
+    },
+
+    deleteByDocument: (documentId, ownerId) => {
+      this.documentChunks.delete(documentId);
+      this.enqueueDbWrite(`delete chunks for ${documentId}`, async () => {
+        await dbQuery(
+          `DELETE FROM document_chunks WHERE document_id = $1 AND owner_id = $2`,
+          [documentId, ownerId],
+        );
+      });
+    },
+
+    hybridSearchChunks: async ({
+      ownerId,
+      documentIds,
+      queryText,
+      queryEmbedding,
+      activeDocumentId,
+      focusedChunkId,
+      limit,
+    }) => {
+      if (!isDatabaseReady() || documentIds.length === 0) return [];
+
+      const safeLimit = Math.min(24, Math.max(1, limit));
+      const vectorLiteral = formatPgVector(queryEmbedding);
+      const trimmedQuery = queryText.trim().slice(0, 500);
+      const ilikeNeedle =
+        trimmedQuery.length >= 4
+          ? `%${trimmedQuery.slice(0, 90).replace(/[%_\\]/g, '\\$&')}%`
+          : '';
+
+      const res = await dbQuery<{
+        id: string;
+        document_id: string;
+        document_title: string;
+        chunk_index: number;
+        page_number: number;
+        section_heading: string;
+        content: string;
+        start_offset: number;
+        end_offset: number;
+        vector_score: number;
+        lexical_score: number;
+        hybrid_score: number;
+      }>(
+        `WITH scored AS (
+           SELECT
+             dc.id,
+             dc.document_id,
+             dc.document_title,
+             dc.chunk_index,
+             dc.page_number,
+             dc.section_heading,
+             dc.content,
+             dc.start_offset,
+             dc.end_offset,
+             CASE
+               WHEN $3::vector IS NOT NULL AND dc.embedding IS NOT NULL
+                 THEN GREATEST(0.0, 1.0 - (dc.embedding <=> $3::vector))
+               ELSE 0.0
+             END::double precision AS vector_score,
+             (
+               CASE
+                 WHEN length($4::text) > 0 AND websearch_to_tsquery('simple', $4::text) @@ dc.search_vector
+                   THEN LEAST(1.0, ts_rank_cd(dc.search_vector, websearch_to_tsquery('simple', $4::text)) * 2.5)
+                 ELSE 0.0
+               END
+               + CASE
+                   WHEN length($5::text) > 0 AND (dc.content ILIKE $5::text ESCAPE '\\' OR dc.section_heading ILIKE $5::text ESCAPE '\\')
+                     THEN 0.35
+                   ELSE 0.0
+                 END
+             )::double precision AS lexical_score,
+             (
+               CASE WHEN $6::text IS NOT NULL AND dc.id = $6::text THEN 1.25 ELSE 0.0 END
+               + CASE WHEN $7::text IS NOT NULL AND dc.document_id = $7::text THEN 0.05 ELSE 0.0 END
+             )::double precision AS context_boost
+           FROM document_chunks dc
+           WHERE dc.owner_id = $1
+             AND dc.document_id = ANY($2::text[])
+         )
+         SELECT
+           id,
+           document_id,
+           document_title,
+           chunk_index,
+           page_number,
+           section_heading,
+           content,
+           start_offset,
+           end_offset,
+           vector_score,
+           lexical_score,
+           (
+             CASE
+               WHEN vector_score > 0 AND lexical_score > 0 THEN (vector_score * 0.65) + (LEAST(1.0, lexical_score) * 0.35)
+               WHEN vector_score > 0 THEN vector_score * 0.85
+               ELSE LEAST(1.0, lexical_score) * 0.80
+             END
+             + context_boost
+           )::double precision AS hybrid_score
+         FROM scored
+         WHERE vector_score >= 0.28 OR lexical_score > 0.02 OR context_boost >= 1.0
+         ORDER BY hybrid_score DESC, chunk_index ASC
+         LIMIT $8`,
+        [
+          ownerId,
+          documentIds,
+          vectorLiteral,
+          trimmedQuery,
+          ilikeNeedle,
+          focusedChunkId ?? null,
+          activeDocumentId ?? null,
+          safeLimit,
+        ],
+      );
+
+      return res.rows.map((row) => ({
+        chunk: {
+          id: row.id,
+          documentId: row.document_id,
+          documentTitle: row.document_title,
+          index: toNumber(row.chunk_index, 1),
+          pageNumber: toNumber(row.page_number, 1),
+          sectionHeading: row.section_heading,
+          text: row.content,
+          startOffset: toNumber(row.start_offset, 0),
+          endOffset: toNumber(row.end_offset, 0),
+        },
+        score: Number(Math.min(0.99, Math.max(0.35, toNumber(row.hybrid_score, 0.35))).toFixed(2)),
+        vectorScore: Number(toNumber(row.vector_score, 0).toFixed(4)),
+        lexicalScore: Number(toNumber(row.lexical_score, 0).toFixed(4)),
+      }));
     },
   };
 
@@ -949,6 +1970,16 @@ class LocalFoundationStore {
     findById: (id) => this.tasks.get(id),
     save: (task) => {
       this.tasks.set(task.id, task);
+      this.enqueueDbWrite(`upsert task ${task.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO async_tasks (id, owner_id, payload, created_at, updated_at)
+           VALUES ($1, $2, $3::jsonb, $4::timestamptz, $5::timestamptz)
+           ON CONFLICT (id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             updated_at = EXCLUDED.updated_at`,
+          [task.id, task.ownerId, JSON.stringify(task), task.createdAt, task.updatedAt],
+        );
+      });
       return task;
     },
   };
@@ -968,7 +1999,23 @@ class LocalFoundationStore {
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     save: (session) => {
       this.studioSessions.set(session.id, session);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert studio session ${session.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO studio_sessions (id, workspace_id, owner_id, payload, created_at, updated_at)
+           VALUES ($1, $2, $3, $4::jsonb, $5::timestamptz, $6::timestamptz)
+           ON CONFLICT (id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            session.id,
+            session.workspaceId,
+            session.ownerId,
+            JSON.stringify(session),
+            session.createdAt,
+            session.updatedAt,
+          ],
+        );
+      });
       return session;
     },
   };
@@ -977,7 +2024,16 @@ class LocalFoundationStore {
     findByOwner: (ownerId) => this.careerProfiles.get(ownerId),
     save: (profile) => {
       this.careerProfiles.set(profile.ownerId, profile);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert career profile ${profile.ownerId}`, async () => {
+        await dbQuery(
+          `INSERT INTO career_profiles (owner_id, payload, updated_at)
+           VALUES ($1, $2::jsonb, NOW())
+           ON CONFLICT (owner_id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             updated_at = NOW()`,
+          [profile.ownerId, JSON.stringify(profile)],
+        );
+      });
       return profile;
     },
   };
@@ -994,7 +2050,21 @@ class LocalFoundationStore {
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
     save: (record) => {
       this.voiceSessions.set(record.id, record);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert voice session ${record.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO voice_sessions (id, owner_id, workspace_id, started_at, payload)
+           VALUES ($1, $2, $3, $4::timestamptz, $5::jsonb)
+           ON CONFLICT (id) DO UPDATE SET
+             payload = EXCLUDED.payload`,
+          [
+            record.id,
+            record.ownerId,
+            record.workspaceId,
+            record.startedAt,
+            JSON.stringify(record),
+          ],
+        );
+      });
       return record;
     },
     getUsageSummaryByOwner: (ownerId) => {
@@ -1040,7 +2110,16 @@ class LocalFoundationStore {
     findByUser: (userId) => this.kuiDeclaredPrefs.get(userId),
     save: (record) => {
       this.kuiDeclaredPrefs.set(record.userId, record);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert kui_declared_prefs ${record.userId}`, async () => {
+        await dbQuery(
+          `INSERT INTO kui_declared_prefs (user_id, payload, updated_at)
+           VALUES ($1, $2::jsonb, NOW())
+           ON CONFLICT (user_id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             updated_at = NOW()`,
+          [record.userId, JSON.stringify(record)],
+        );
+      });
       return record;
     },
   };
@@ -1056,7 +2135,15 @@ class LocalFoundationStore {
         .sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0],
     save: (record) => {
       this.kuiAssessments.set(record.id, record);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert kui_assessment ${record.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO kui_assessments (id, user_id, kind, completed_at, payload)
+           VALUES ($1, $2, $3, $4::timestamptz, $5::jsonb)
+           ON CONFLICT (id) DO UPDATE SET
+             payload = EXCLUDED.payload`,
+          [record.id, record.userId, record.kind, record.completedAt, JSON.stringify(record)],
+        );
+      });
       return record;
     },
   };
@@ -1068,21 +2155,39 @@ class LocalFoundationStore {
         .sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
     append: (event) => {
       this.kuiEvents.push(event);
-      // Bounded ring buffer: max 250 events per user to keep storage lightweight
       const userEvents = this.kuiEvents.filter((e) => e.userId === event.userId);
+      const dropIds: string[] = [];
       if (userEvents.length > 250) {
         const overflow = userEvents.length - 250;
-        const dropIds = new Set(userEvents.slice(0, overflow).map((e) => e.eventId));
-        this.kuiEvents = this.kuiEvents.filter((e) => !dropIds.has(e.eventId));
+        const dropSet = new Set(userEvents.slice(0, overflow).map((e) => e.eventId));
+        dropIds.push(...dropSet);
+        this.kuiEvents = this.kuiEvents.filter((e) => !dropSet.has(e.eventId));
       }
-      this.persistToDisk();
+      this.enqueueDbWrite(`append kui_event ${event.eventId}`, async () => {
+        await dbQuery(
+          `INSERT INTO kui_behavioral_events (event_id, user_id, timestamp, payload)
+           VALUES ($1, $2, $3::timestamptz, $4::jsonb)
+           ON CONFLICT (event_id) DO NOTHING`,
+          [event.eventId, event.userId, event.timestamp, JSON.stringify(event)],
+        );
+        if (dropIds.length > 0) {
+          await dbQuery(
+            `DELETE FROM kui_behavioral_events WHERE user_id = $1 AND event_id = ANY($2::text[])`,
+            [event.userId, dropIds],
+          );
+        }
+      });
       return event;
     },
     clearByUser: (userId) => {
       const before = this.kuiEvents.length;
       this.kuiEvents = this.kuiEvents.filter((e) => e.userId !== userId);
       const removed = before - this.kuiEvents.length;
-      if (removed > 0) this.persistToDisk();
+      if (removed > 0) {
+        this.enqueueDbWrite(`clear kui_events ${userId}`, async () => {
+          await dbQuery(`DELETE FROM kui_behavioral_events WHERE user_id = $1`, [userId]);
+        });
+      }
       return removed;
     },
   };
@@ -1095,7 +2200,16 @@ class LocalFoundationStore {
     findById: (id) => this.kuiInferences.get(id),
     save: (record) => {
       this.kuiInferences.set(record.id, record);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert kui_inference ${record.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO kui_inferences (id, user_id, updated_at, payload)
+           VALUES ($1, $2, $3::timestamptz, $4::jsonb)
+           ON CONFLICT (id) DO UPDATE SET
+             updated_at = EXCLUDED.updated_at,
+             payload = EXCLUDED.payload`,
+          [record.id, record.userId, record.updatedAt, JSON.stringify(record)],
+        );
+      });
       return record;
     },
     clearByUser: (userId) => {
@@ -1106,7 +2220,11 @@ class LocalFoundationStore {
           removed++;
         }
       }
-      if (removed > 0) this.persistToDisk();
+      if (removed > 0) {
+        this.enqueueDbWrite(`clear kui_inferences ${userId}`, async () => {
+          await dbQuery(`DELETE FROM kui_inferences WHERE user_id = $1`, [userId]);
+        });
+      }
       return removed;
     },
   };
@@ -1115,7 +2233,16 @@ class LocalFoundationStore {
     findByUser: (userId) => this.kuiConsents.get(userId),
     save: (record) => {
       this.kuiConsents.set(record.userId, record);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert kui_consent ${record.userId}`, async () => {
+        await dbQuery(
+          `INSERT INTO kui_consents (user_id, payload, updated_at)
+           VALUES ($1, $2::jsonb, NOW())
+           ON CONFLICT (user_id) DO UPDATE SET
+             payload = EXCLUDED.payload,
+             updated_at = NOW()`,
+          [record.userId, JSON.stringify(record)],
+        );
+      });
       return record;
     },
   };
@@ -1129,12 +2256,27 @@ class LocalFoundationStore {
     append: (entry) => {
       this.kuiAuditLogs.push(entry);
       const userLogs = this.kuiAuditLogs.filter((l) => l.userId === entry.userId);
+      const dropIds: string[] = [];
       if (userLogs.length > 100) {
         const overflow = userLogs.length - 100;
-        const dropIds = new Set(userLogs.slice(0, overflow).map((l) => l.id));
-        this.kuiAuditLogs = this.kuiAuditLogs.filter((l) => !dropIds.has(l.id));
+        const dropSet = new Set(userLogs.slice(0, overflow).map((l) => l.id));
+        dropIds.push(...dropSet);
+        this.kuiAuditLogs = this.kuiAuditLogs.filter((l) => !dropSet.has(l.id));
       }
-      this.persistToDisk();
+      this.enqueueDbWrite(`append kui_audit ${entry.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO kui_audit_logs (id, user_id, timestamp, payload)
+           VALUES ($1, $2, $3::timestamptz, $4::jsonb)
+           ON CONFLICT (id) DO NOTHING`,
+          [entry.id, entry.userId, entry.timestamp, JSON.stringify(entry)],
+        );
+        if (dropIds.length > 0) {
+          await dbQuery(
+            `DELETE FROM kui_audit_logs WHERE user_id = $1 AND id = ANY($2::text[])`,
+            [entry.userId, dropIds],
+          );
+        }
+      });
       return entry;
     },
   };
@@ -1254,7 +2396,7 @@ class LocalFoundationStore {
       );
 
       try {
-        // 3. Remove previous children so zero orphans remain, then write normalized records
+        // 3. Replace in-memory normalized hierarchy cleanly
         for (const oldMod of prevModules) {
           this.courseModules.delete(oldMod.id);
         }
@@ -1270,8 +2412,159 @@ class LocalFoundationStore {
           this.courseLessons.set(lesson.id, lesson);
         }
 
-        // 4. Atomic disk snapshot (tmp file + renameSync)
-        this.persistToDisk();
+        // 4. Atomic PostgreSQL transaction preserving existing exercises/progress for unchanged IDs
+        const keepModuleIds = modules.map((m) => m.id);
+        const keepLessonIds = lessons.map((l) => l.id);
+        this.enqueueDbWrite(`saveHierarchyTransactional course ${course.id}`, async () => {
+          await withDbTransaction(async (client) => {
+            await client.query(
+              `INSERT INTO courses (
+                 id, owner_id, workspace_id, title, description, topic, target_audience,
+                 difficulty_level, learning_objectives, source_document_ids, source_gaps,
+                 status, locale, model_used, approved_at, created_at, updated_at
+               ) VALUES (
+                 $1, $2, $3, $4, $5, $6, $7,
+                 $8, $9::jsonb, $10::jsonb, $11::jsonb,
+                 $12, $13, $14, $15::timestamptz, $16::timestamptz, $17::timestamptz
+               )
+               ON CONFLICT (id) DO UPDATE SET
+                 workspace_id = EXCLUDED.workspace_id,
+                 title = EXCLUDED.title,
+                 description = EXCLUDED.description,
+                 topic = EXCLUDED.topic,
+                 target_audience = EXCLUDED.target_audience,
+                 difficulty_level = EXCLUDED.difficulty_level,
+                 learning_objectives = EXCLUDED.learning_objectives,
+                 source_document_ids = EXCLUDED.source_document_ids,
+                 source_gaps = EXCLUDED.source_gaps,
+                 status = EXCLUDED.status,
+                 locale = EXCLUDED.locale,
+                 model_used = EXCLUDED.model_used,
+                 approved_at = EXCLUDED.approved_at,
+                 updated_at = EXCLUDED.updated_at`,
+              [
+                course.id,
+                course.ownerId,
+                course.workspaceId ?? null,
+                course.title,
+                course.description,
+                course.topic,
+                course.targetAudience,
+                course.difficultyLevel,
+                JSON.stringify(course.learningObjectives ?? []),
+                JSON.stringify(course.sourceDocumentIds ?? []),
+                JSON.stringify(course.sourceGaps ?? []),
+                course.status,
+                course.locale,
+                course.modelUsed ?? null,
+                course.approvedAt ?? null,
+                course.createdAt,
+                course.updatedAt,
+              ],
+            );
+
+            // Delete removed lessons/modules first (avoids UNIQUE(order_index) collisions during reorders)
+            if (keepLessonIds.length > 0) {
+              await client.query(
+                `DELETE FROM course_lessons WHERE course_id = $1 AND NOT (id = ANY($2::text[]))`,
+                [course.id, keepLessonIds],
+              );
+            } else {
+              await client.query(`DELETE FROM course_lessons WHERE course_id = $1`, [course.id]);
+            }
+
+            if (keepModuleIds.length > 0) {
+              await client.query(
+                `DELETE FROM course_modules WHERE course_id = $1 AND NOT (id = ANY($2::text[]))`,
+                [course.id, keepModuleIds],
+              );
+            } else {
+              await client.query(`DELETE FROM course_modules WHERE course_id = $1`, [course.id]);
+            }
+
+            // Shift existing order_index temporarily to avoid UNIQUE conflicts during reordering
+            await client.query(
+              `UPDATE course_modules SET order_index = order_index + 10000 WHERE course_id = $1`,
+              [course.id],
+            );
+            await client.query(
+              `UPDATE course_lessons SET order_index = order_index + 10000 WHERE course_id = $1`,
+              [course.id],
+            );
+
+            for (const mod of modules) {
+              await client.query(
+                `INSERT INTO course_modules (
+                   id, course_id, title, description, objectives, bloom_focus,
+                   estimated_minutes, order_index, created_at, updated_at
+                 ) VALUES (
+                   $1, $2, $3, $4, $5::jsonb, $6,
+                   $7, $8, $9::timestamptz, $10::timestamptz
+                 )
+                 ON CONFLICT (id) DO UPDATE SET
+                   title = EXCLUDED.title,
+                   description = EXCLUDED.description,
+                   objectives = EXCLUDED.objectives,
+                   bloom_focus = EXCLUDED.bloom_focus,
+                   estimated_minutes = EXCLUDED.estimated_minutes,
+                   order_index = EXCLUDED.order_index,
+                   updated_at = EXCLUDED.updated_at`,
+                [
+                  mod.id,
+                  mod.courseId,
+                  mod.title,
+                  mod.description,
+                  JSON.stringify(mod.objectives ?? []),
+                  mod.bloomFocus ?? null,
+                  mod.estimatedMinutes ?? null,
+                  mod.orderIndex,
+                  mod.createdAt,
+                  mod.updatedAt,
+                ],
+              );
+            }
+
+            for (const lesson of lessons) {
+              await client.query(
+                `INSERT INTO course_lessons (
+                   id, module_id, course_id, title, description, pedagogical_objective,
+                   key_concepts, source_references, practical_activity, estimated_minutes,
+                   order_index, created_at, updated_at
+                 ) VALUES (
+                   $1, $2, $3, $4, $5, $6,
+                   $7::jsonb, $8::jsonb, $9, $10,
+                   $11, $12::timestamptz, $13::timestamptz
+                 )
+                 ON CONFLICT (id) DO UPDATE SET
+                   module_id = EXCLUDED.module_id,
+                   title = EXCLUDED.title,
+                   description = EXCLUDED.description,
+                   pedagogical_objective = EXCLUDED.pedagogical_objective,
+                   key_concepts = EXCLUDED.key_concepts,
+                   source_references = EXCLUDED.source_references,
+                   practical_activity = EXCLUDED.practical_activity,
+                   estimated_minutes = EXCLUDED.estimated_minutes,
+                   order_index = EXCLUDED.order_index,
+                   updated_at = EXCLUDED.updated_at`,
+                [
+                  lesson.id,
+                  lesson.moduleId,
+                  lesson.courseId,
+                  lesson.title,
+                  lesson.description,
+                  lesson.pedagogicalObjective,
+                  JSON.stringify(lesson.keyConcepts ?? []),
+                  JSON.stringify(lesson.sourceReferences ?? []),
+                  lesson.practicalActivity ?? null,
+                  lesson.estimatedMinutes ?? null,
+                  lesson.orderIndex,
+                  lesson.createdAt,
+                  lesson.updatedAt,
+                ],
+              );
+            }
+          });
+        });
 
         const detail = this.courseRepo.findDetailById(course.id);
         if (!detail) {
@@ -1312,7 +2605,9 @@ class LocalFoundationStore {
       for (const [key, prog] of this.lessonProgress.entries()) {
         if (prog.courseId === courseId) this.lessonProgress.delete(key);
       }
-      this.persistToDisk();
+      this.enqueueDbWrite(`delete course cascade ${courseId}`, async () => {
+        await dbQuery(`DELETE FROM courses WHERE id = $1 AND owner_id = $2`, [courseId, ownerId]);
+      });
       return existing;
     },
   };
@@ -1332,7 +2627,67 @@ class LocalFoundationStore {
     findById: (exerciseId) => this.learningExercises.get(exerciseId),
     save: (exercise) => {
       this.learningExercises.set(exercise.id, exercise);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert learning_exercise ${exercise.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO learning_exercises (
+             id, owner_id, workspace_id, course_id, module_id, lesson_id,
+             source_document_ids, origin_type, origin_title, exercise_type,
+             title, description, difficulty_level, locale, knowledge_focus,
+             required_for_completion, status, model_used, source_gaps,
+             source_coverage_warning, validation_summary, content_payload,
+             created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6,
+             $7::jsonb, $8, $9, $10,
+             $11, $12, $13, $14, $15,
+             $16, $17, $18, $19::jsonb,
+             $20, $21::jsonb, $22::jsonb,
+             $23::timestamptz, $24::timestamptz
+           )
+           ON CONFLICT (id) DO UPDATE SET
+             title = EXCLUDED.title,
+             description = EXCLUDED.description,
+             difficulty_level = EXCLUDED.difficulty_level,
+             knowledge_focus = EXCLUDED.knowledge_focus,
+             required_for_completion = EXCLUDED.required_for_completion,
+             status = EXCLUDED.status,
+             model_used = EXCLUDED.model_used,
+             source_gaps = EXCLUDED.source_gaps,
+             source_coverage_warning = EXCLUDED.source_coverage_warning,
+             validation_summary = EXCLUDED.validation_summary,
+             content_payload = EXCLUDED.content_payload,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            exercise.id,
+            exercise.ownerId,
+            exercise.workspaceId ?? null,
+            exercise.courseId ?? null,
+            exercise.moduleId ?? null,
+            exercise.lessonId ?? null,
+            JSON.stringify(exercise.sourceDocumentIds ?? []),
+            exercise.originType,
+            exercise.originTitle,
+            exercise.exerciseType,
+            exercise.title,
+            exercise.description,
+            exercise.difficultyLevel,
+            exercise.locale,
+            exercise.knowledgeFocus ?? null,
+            Boolean(exercise.requiredForCompletion),
+            exercise.status,
+            exercise.modelUsed ?? null,
+            JSON.stringify(exercise.sourceGaps ?? []),
+            exercise.sourceCoverageWarning ?? null,
+            exercise.validationSummary ? JSON.stringify(exercise.validationSummary) : null,
+            JSON.stringify({
+              flashcards: exercise.flashcards,
+              quizQuestions: exercise.quizQuestions,
+            }),
+            exercise.createdAt,
+            exercise.updatedAt,
+          ],
+        );
+      });
       return exercise;
     },
     deleteCascade: (exerciseId, ownerId) => {
@@ -1342,7 +2697,12 @@ class LocalFoundationStore {
       for (const [id, att] of this.exerciseAttempts.entries()) {
         if (att.exerciseId === exerciseId) this.exerciseAttempts.delete(id);
       }
-      this.persistToDisk();
+      this.enqueueDbWrite(`delete learning_exercise ${exerciseId}`, async () => {
+        await dbQuery(`DELETE FROM learning_exercises WHERE id = $1 AND owner_id = $2`, [
+          exerciseId,
+          ownerId,
+        ]);
+      });
       return existing;
     },
   };
@@ -1363,7 +2723,58 @@ class LocalFoundationStore {
         .sort((a, b) => b.attemptNumber - a.attemptNumber)[0],
     save: (attempt) => {
       this.exerciseAttempts.set(attempt.id, attempt);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert exercise_attempt ${attempt.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO learning_exercise_attempts (
+             id, exercise_id, owner_id, course_id, module_id, lesson_id,
+             exercise_type, attempt_number, status, started_at, completed_at,
+             duration_seconds, total_items, answered_items, correct_items,
+             score_percent, needs_review_item_ids, quiz_answers, flashcard_reviews,
+             created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6,
+             $7, $8, $9, $10::timestamptz, $11::timestamptz,
+             $12, $13, $14, $15,
+             $16, $17::jsonb, $18::jsonb, $19::jsonb,
+             $20::timestamptz, $21::timestamptz
+           )
+           ON CONFLICT (id) DO UPDATE SET
+             status = EXCLUDED.status,
+             completed_at = EXCLUDED.completed_at,
+             duration_seconds = EXCLUDED.duration_seconds,
+             total_items = EXCLUDED.total_items,
+             answered_items = EXCLUDED.answered_items,
+             correct_items = EXCLUDED.correct_items,
+             score_percent = EXCLUDED.score_percent,
+             needs_review_item_ids = EXCLUDED.needs_review_item_ids,
+             quiz_answers = EXCLUDED.quiz_answers,
+             flashcard_reviews = EXCLUDED.flashcard_reviews,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            attempt.id,
+            attempt.exerciseId,
+            attempt.ownerId,
+            attempt.courseId ?? null,
+            attempt.moduleId ?? null,
+            attempt.lessonId ?? null,
+            attempt.exerciseType,
+            attempt.attemptNumber,
+            attempt.status,
+            attempt.startedAt,
+            attempt.completedAt ?? null,
+            attempt.durationSeconds,
+            attempt.totalItems,
+            attempt.answeredItems,
+            attempt.correctItems,
+            attempt.scorePercent,
+            JSON.stringify(attempt.needsReviewItemIds ?? []),
+            JSON.stringify(attempt.quizAnswers ?? []),
+            JSON.stringify(attempt.flashcardReviews ?? []),
+            attempt.createdAt,
+            attempt.updatedAt,
+          ],
+        );
+      });
       return attempt;
     },
   };
@@ -1377,7 +2788,47 @@ class LocalFoundationStore {
         .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
     save: (record) => {
       this.lessonProgress.set(`${record.ownerId}:${record.lessonId}`, record);
-      this.persistToDisk();
+      this.enqueueDbWrite(`upsert lesson_progress ${record.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO lesson_progress (
+             id, owner_id, course_id, module_id, lesson_id,
+             completed_required_exercise_ids, required_exercises_completed,
+             total_required_exercises, progress_percent, status,
+             best_quiz_score_percent, flashcard_mastery_percent, completed_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5,
+             $6::jsonb, $7,
+             $8, $9, $10,
+             $11, $12, $13::timestamptz, $14::timestamptz
+           )
+           ON CONFLICT (owner_id, lesson_id) DO UPDATE SET
+             completed_required_exercise_ids = EXCLUDED.completed_required_exercise_ids,
+             required_exercises_completed = EXCLUDED.required_exercises_completed,
+             total_required_exercises = EXCLUDED.total_required_exercises,
+             progress_percent = EXCLUDED.progress_percent,
+             status = EXCLUDED.status,
+             best_quiz_score_percent = EXCLUDED.best_quiz_score_percent,
+             flashcard_mastery_percent = EXCLUDED.flashcard_mastery_percent,
+             completed_at = EXCLUDED.completed_at,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            record.id,
+            record.ownerId,
+            record.courseId,
+            record.moduleId,
+            record.lessonId,
+            JSON.stringify(record.completedRequiredExerciseIds ?? []),
+            record.requiredExercisesCompleted,
+            record.totalRequiredExercises,
+            record.progressPercent,
+            record.status,
+            record.bestQuizScorePercent ?? null,
+            record.flashcardMasteryPercent ?? null,
+            record.completedAt ?? null,
+            record.updatedAt,
+          ],
+        );
+      });
       return record;
     },
   };
@@ -1394,17 +2845,47 @@ class LocalFoundationStore {
     },
     append: (event) => {
       this.learningTelemetryEvents.push(event);
-      // Bounded ring buffer: max 1000 telemetry events per user to prevent unbounded growth
       const userEvents = this.learningTelemetryEvents.filter((e) => e.userId === event.userId);
+      const dropIds: string[] = [];
       if (userEvents.length > 1000) {
         const overflow = userEvents.length - 1000;
-        const dropIds = new Set(userEvents.slice(0, overflow).map((e) => e.id));
-        this.learningTelemetryEvents = this.learningTelemetryEvents.filter((e) => !dropIds.has(e.id));
+        const dropSet = new Set(userEvents.slice(0, overflow).map((e) => e.id));
+        dropIds.push(...dropSet);
+        this.learningTelemetryEvents = this.learningTelemetryEvents.filter((e) => !dropSet.has(e.id));
       }
-      this.persistToDisk();
+      this.enqueueDbWrite(`append learning_telemetry ${event.id}`, async () => {
+        await dbQuery(
+          `INSERT INTO learning_telemetry_events (
+             id, user_id, course_id, module_id, lesson_id, exercise_id,
+             event_type, result, duration_ms, timestamp
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6,
+             $7, $8, $9, $10::timestamptz
+           )
+           ON CONFLICT (id) DO NOTHING`,
+          [
+            event.id,
+            event.userId,
+            event.courseId ?? null,
+            event.moduleId ?? null,
+            event.lessonId ?? null,
+            event.exerciseId ?? null,
+            event.eventType,
+            event.result ?? null,
+            event.durationMs ?? null,
+            event.timestamp,
+          ],
+        );
+        if (dropIds.length > 0) {
+          await dbQuery(
+            `DELETE FROM learning_telemetry_events WHERE user_id = $1 AND id = ANY($2::text[])`,
+            [event.userId, dropIds],
+          );
+        }
+      });
       return event;
     },
   };
 }
 
-export const foundationStore = new LocalFoundationStore();
+export const foundationStore = new PostgresFoundationStore();

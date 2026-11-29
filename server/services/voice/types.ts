@@ -101,12 +101,19 @@ export const KUDU_VOICE_MODES: KuduVoiceModeInfo[] = [
 ];
 
 export interface VoiceToolExecutionContext {
-  searchLinkedDocuments: (query: string) => {
-    found: boolean;
-    summary: string;
-    citations: StudioCitation[];
-    visualAids: KuduVoiceVisualAid[];
-  };
+  searchLinkedDocuments: (query: string) =>
+    | {
+        found: boolean;
+        summary: string;
+        citations: StudioCitation[];
+        visualAids: KuduVoiceVisualAid[];
+      }
+    | Promise<{
+        found: boolean;
+        summary: string;
+        citations: StudioCitation[];
+        visualAids: KuduVoiceVisualAid[];
+      }>;
   projectVisualAid: (input: {
     kind: 'concept' | 'formula' | 'example';
     title: string;

@@ -1,11 +1,11 @@
 /**
- * Kudula F1 Smart Library Document Service
- * Handles real PDF & TXT file validation, safe server-side persistence inside
- * .kudula-data/uploads/, text extraction via unpdf (with fallback), reprocessing,
- * filtering, reading progress updates, download, and deletion.
+ * Kudula Smart Library Document Service
+ * Handles real PDF, TXT, Excel & PowerPoint validation, safe server-side file
+ * storage in Supabase Storage private `documents` bucket (with automatic local
+ * fallback when Supabase Storage env vars are not configured), text extraction
+ * via unpdf / multimodal OCR, reprocessing, download, and deletion.
  */
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
@@ -19,6 +19,17 @@ import type {
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { foundationStore, type StoredDocument } from '../repositories/store.ts';
 import { aiOrchestrator } from './ai/modelRegistry.ts';
+import {
+  indexDocumentChunksAndEmbeddings,
+  parseOcrPageMarkers,
+  type DocumentPageText,
+} from './documentChunkingService.ts';
+import { structuredLogger } from './logger.ts';
+import {
+  deleteStorageObject,
+  getStorageObject,
+  putStorageObject,
+} from './storageService.ts';
 
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_INLINE_OCR_BYTES = 18 * 1024 * 1024; // Fallback cap if a malformed PDF cannot be split
@@ -28,9 +39,7 @@ const OCR_FAST_BATCH_SIZE = 6; // Pages per synchronous fast-start batch
 const OCR_BG_BATCH_SIZE = 8; // Pages per background continuation batch (high throughput & zero timeouts)
 const OCR_FAST_CONCURRENCY = 3; // Concurrent fast-start Gemini OCR batches
 const OCR_BG_CONCURRENCY = 2; // Gentle concurrency for background full-book completion
-const MAX_STORED_TEXT_CHARS = 350_000; // Keeps store.json & API responses fast even on 400-page books
-
-const UPLOADS_DIR = path.resolve(process.cwd(), '.kudula-data', 'uploads');
+const MAX_STORED_TEXT_CHARS = 350_000; // Bounds extracted text for fast API responses on large books
 
 // Tracks active background OCR enrichment jobs so delete/reprocess can cancel cleanly
 const activeBackgroundOcrJobs = new Map<string, { cancelled: boolean }>();
@@ -43,31 +52,25 @@ function cancelBackgroundOcrJob(docId: string): void {
   }
 }
 
-function ensureUploadsDir(): void {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
-
 /**
- * Resolves a server-generated filename strictly inside UPLOADS_DIR,
- * preventing any path traversal outside the confinement boundary.
+ * Builds a tenant-scoped object key for the private `documents` bucket (e.g. `usr_abc/doc_123.pdf`)
+ * along with its legacy flat filename fallback for pre-migration records.
  */
-function resolveSafeUploadPath(storageFilename: string): string {
+function buildDocumentStorageKeys(
+  ownerId: string,
+  storageFilename: string,
+): { objectKey: string; legacyFallbackKeys: string[] } {
   const safeBase = path.basename(storageFilename);
-  const resolved = path.resolve(UPLOADS_DIR, safeBase);
-  if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
-    throw new ApiProblemError({
-      status: 400,
-      code: 'INVALID_STORAGE_PATH',
-      title: 'Caminho de ficheiro inválido',
-      detail: 'Não foi possível validar o caminho de armazenamento interno do documento.',
-    });
-  }
-  return resolved;
+  const safeOwner = ownerId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'owner';
+  return {
+    objectKey: `${safeOwner}/${safeBase}`,
+    legacyFallbackKeys: [safeBase],
+  };
 }
 
 function toPublicDocument(doc: StoredDocument): LibraryDocument {
-  // Strip internal storage filename before returning over API
-  const { storageFilename: _hidden, ...publicDoc } = doc;
+  // Strip internal server storage fields before returning over API
+  const { storageFilename: _hidden, pageTexts: _pageTexts, ...publicDoc } = doc;
   return publicDoc;
 }
 
@@ -313,6 +316,7 @@ interface PendingBackgroundPdfOcr {
 interface ExtractedDocumentContent {
   text: string;
   pageCount: number | null;
+  pageTexts?: DocumentPageText[];
   usedMultimodalOcr?: boolean;
   ocrExtractedPages?: number;
   pendingBackgroundOcr?: PendingBackgroundPdfOcr;
@@ -409,6 +413,29 @@ function assembleOrderedOcrText(
     if (cleaned) parts.push(cleaned);
   }
   return parts.join('\n\n').trim();
+}
+
+function assembleOrderedOcrPages(
+  completedRanges: Array<{ range: PageRange; text: string }>,
+): DocumentPageText[] {
+  const sorted = [...completedRanges].sort((a, b) => a.range.startPage - b.range.startPage);
+  const byPage = new Map<number, string[]>();
+  for (const item of sorted) {
+    const parsed = parseOcrPageMarkers(item.text, item.range.startPage);
+    for (const page of parsed) {
+      const safePageNum = Math.max(1, page.pageNumber);
+      const bucket = byPage.get(safePageNum) ?? [];
+      bucket.push(page.text);
+      byPage.set(safePageNum, bucket);
+    }
+  }
+  return Array.from(byPage.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([pageNumber, parts]) => ({
+      pageNumber,
+      text: parts.join('\n\n').trim(),
+    }))
+    .filter((p) => p.text.length > 0);
 }
 
 function countPagesInRanges(ranges: Array<{ range: PageRange }>): number {
@@ -594,9 +621,11 @@ async function tryMultimodalPdfFallback(
               ? buildPageRanges(microRange.endPage + 1, totalPages, OCR_BG_BATCH_SIZE)
               : [];
           const assembled = assembleOrderedOcrText(completedRanges);
+          const pageTexts = assembleOrderedOcrPages(completedRanges);
           return {
             text: assembled,
             pageCount: totalPages,
+            pageTexts,
             usedMultimodalOcr: true,
             ocrExtractedPages: countPagesInRanges(completedRanges),
             pendingBackgroundOcr:
@@ -624,9 +653,11 @@ async function tryMultimodalPdfFallback(
     );
 
     const assembled = assembleOrderedOcrText(completedRanges);
+    const pageTexts = assembleOrderedOcrPages(completedRanges);
     return {
       text: assembled,
       pageCount: totalPages,
+      pageTexts,
       usedMultimodalOcr: true,
       ocrExtractedPages: countPagesInRanges(completedRanges),
       pendingBackgroundOcr:
@@ -665,6 +696,7 @@ async function tryMultimodalPdfFallback(
   return {
     text: cleaned,
     pageCount: detectedPages,
+    pageTexts: parseOcrPageMarkers(cleaned, 1),
     usedMultimodalOcr: true,
     ocrExtractedPages: detectedPages,
   };
@@ -673,7 +705,7 @@ async function tryMultimodalPdfFallback(
 function scheduleBackgroundPdfOcr(
   docId: string,
   ownerId: string,
-  filePath: string,
+  storageFilename: string,
   pending: PendingBackgroundPdfOcr,
 ): void {
   cancelBackgroundOcrJob(docId);
@@ -682,8 +714,14 @@ function scheduleBackgroundPdfOcr(
 
   void (async () => {
     try {
-      if (!fs.existsSync(filePath)) return;
-      const rawBuffer = normalizePdfBufferHeader(fs.readFileSync(filePath));
+      const keys = buildDocumentStorageKeys(ownerId, storageFilename);
+      const storedBuffer = await getStorageObject({
+        bucket: 'documents',
+        objectKey: keys.objectKey,
+        legacyFallbackKeys: keys.legacyFallbackKeys,
+      });
+      if (!storedBuffer) return;
+      const rawBuffer = normalizePdfBufferHeader(storedBuffer);
       const srcDoc = await PDFDocument.load(rawBuffer, {
         ignoreEncryption: true,
         updateMetadata: false,
@@ -692,7 +730,7 @@ function scheduleBackgroundPdfOcr(
       const allCompleted = [...pending.completedRanges];
       let currentCharEstimate = assembleOrderedOcrText(allCompleted).length;
 
-      const persistProgress = (isFinal: boolean) => {
+      const persistProgress = async (isFinal: boolean) => {
         if (jobToken.cancelled) return;
         const latest = foundationStore.documentRepo.findById(docId);
         if (!latest || latest.ownerId !== ownerId) {
@@ -702,6 +740,7 @@ function scheduleBackgroundPdfOcr(
         const merged = cleanExtractedText(assembleOrderedOcrText(allCompleted));
         if (!merged) return;
 
+        const pageTexts = assembleOrderedOcrPages(allCompleted);
         const stats = computeStats(merged);
         const extractedPages = Math.min(pending.totalPages, countPagesInRanges(allCompleted));
         const detail = isFinal
@@ -714,6 +753,7 @@ function scheduleBackgroundPdfOcr(
           charCount: stats.charCount,
           excerpt: stats.excerpt,
           extractedText: merged,
+          pageTexts,
           pipeline: buildPipelineStages({
             state: 'ready',
             sha256Prefix: latest.sha256Prefix,
@@ -726,6 +766,29 @@ function scheduleBackgroundPdfOcr(
           updatedAt: new Date().toISOString(),
         };
         foundationStore.documentRepo.save(updated);
+
+        if (isFinal) {
+          try {
+            const idxStats = await indexDocumentChunksAndEmbeddings(updated, pageTexts);
+            foundationStore.documentRepo.save({
+              ...updated,
+              pipeline: buildPipelineStages({
+                state: 'ready',
+                sha256Prefix: latest.sha256Prefix,
+                format: latest.format,
+                pageCount: pending.totalPages,
+                wordCount: stats.wordCount,
+                usedMultimodalOcr: true,
+                ocrDetailOverride: detail,
+                chunkCount: idxStats.chunkCount,
+                embeddedCount: idxStats.embeddedCount,
+              }),
+              updatedAt: new Date().toISOString(),
+            });
+          } catch {
+            // Non-fatal; chunks will be lazily built on demand if indexing fails
+          }
+        }
       };
 
       // Process remaining batches in small waves so the event loop stays responsive and store updates every wave
@@ -761,10 +824,10 @@ function scheduleBackgroundPdfOcr(
           }),
         );
 
-        persistProgress(false);
+        await persistProgress(false);
       }
 
-      persistProgress(true);
+      await persistProgress(true);
       console.info(
         `[Kudula PDF OCR BG] doc=${docId} finished progressive indexing (${countPagesInRanges(allCompleted)}/${pending.totalPages} pages, ~${currentCharEstimate} chars).`,
       );
@@ -875,6 +938,7 @@ async function extractExcelFromBuffer(
   }
 
   const sections: string[] = [];
+  const pageTexts: DocumentPageText[] = [];
   const MAX_ROWS_PER_SHEET = 450;
 
   sheetNames.forEach((sheetName, idx) => {
@@ -925,7 +989,9 @@ async function extractExcelFromBuffer(
       );
     }
 
-    sections.push(lines.join('\n'));
+    const sheetText = lines.join('\n');
+    sections.push(sheetText);
+    pageTexts.push({ pageNumber: idx + 1, text: sheetText });
   });
 
   const combined = cleanExtractedText(sections.join('\n\n'));
@@ -936,6 +1002,7 @@ async function extractExcelFromBuffer(
   return {
     text: combined,
     pageCount: Math.max(1, sheetNames.length),
+    pageTexts,
   };
 }
 
@@ -969,6 +1036,7 @@ async function extractPptxFromBuffer(buffer: Buffer): Promise<ExtractedDocumentC
   }
 
   const slideBlocks: string[] = [];
+  const slidePageTexts: DocumentPageText[] = [];
 
   for (let i = 0; i < slideKeys.length; i++) {
     const slideKey = slideKeys[i];
@@ -1047,6 +1115,7 @@ async function extractPptxFromBuffer(buffer: Buffer): Promise<ExtractedDocumentC
     const bodyLines = paragraphs.slice(1);
     const assembled = [titleLine, ...bodyLines, notesText].filter(Boolean).join('\n');
     slideBlocks.push(assembled);
+    slidePageTexts.push({ pageNumber: Math.max(1, slideNum), text: assembled });
   }
 
   const combined = cleanExtractedText(slideBlocks.join('\n\n'));
@@ -1115,6 +1184,7 @@ async function extractPptxFromBuffer(buffer: Buffer): Promise<ExtractedDocumentC
   return {
     text: combined,
     pageCount: Math.max(1, slideKeys.length),
+    pageTexts: slidePageTexts,
   };
 }
 
@@ -1150,7 +1220,13 @@ async function extractContentFromBuffer(
   const local = await extractPdfLocalTextResilient(normalizedPdf);
   const unpdfPageCount = local.totalPages > 0 ? local.totalPages : null;
   const unpdfError = local.error ?? null;
-  const extractedText = local.pageTexts.filter(Boolean).join('\n\n').trim();
+  const realPageTexts: DocumentPageText[] = local.pageTexts
+    .map((pageText, idx) => ({
+      pageNumber: idx + 1,
+      text: pageText.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim(),
+    }))
+    .filter((entry) => entry.text.length > 0);
+  const extractedText = realPageTexts.map((p) => p.text).join('\n\n').trim();
 
   // Decide whether the PDF has a genuine text layer vs. being scanned/image-only/mostly-image
   const effectivePages = Math.max(1, unpdfPageCount ?? 1);
@@ -1165,6 +1241,7 @@ async function extractContentFromBuffer(
     return {
       text: cleanExtractedText(extractedText),
       pageCount: effectivePages,
+      pageTexts: realPageTexts,
       usedMultimodalOcr: false,
     };
   }
@@ -1175,9 +1252,14 @@ async function extractContentFromBuffer(
     fallback.text.length >= minTextThreshold &&
     (fallback.pageCount <= 3 || fallback.text.length / fallback.pageCount >= 75)
   ) {
+    const cleanedFallback = cleanExtractedText(fallback.text);
     return {
-      text: cleanExtractedText(fallback.text),
+      text: cleanedFallback,
       pageCount: fallback.pageCount,
+      pageTexts:
+        realPageTexts.length > 0
+          ? realPageTexts
+          : [{ pageNumber: 1, text: cleanedFallback }],
       usedMultimodalOcr: false,
     };
   }
@@ -1202,6 +1284,7 @@ async function extractContentFromBuffer(
       return {
         text: cleanExtractedText(extractedText),
         pageCount: effectivePages,
+        pageTexts: realPageTexts,
         usedMultimodalOcr: false,
       };
     }
@@ -1214,6 +1297,7 @@ async function extractContentFromBuffer(
     return {
       text: cleanExtractedText(extractedText),
       pageCount: effectivePages,
+      pageTexts: realPageTexts,
       usedMultimodalOcr: false,
     };
   }
@@ -1236,6 +1320,8 @@ function buildPipelineStages(params: {
   usedMultimodalOcr?: boolean;
   ocrExtractedPages?: number;
   ocrDetailOverride?: string;
+  chunkCount?: number;
+  embeddedCount?: number;
   errorMessage?: string;
 }): DocumentPipelineStage[] {
   const {
@@ -1247,6 +1333,8 @@ function buildPipelineStages(params: {
     usedMultimodalOcr,
     ocrExtractedPages,
     ocrDetailOverride,
+    chunkCount,
+    embeddedCount,
     errorMessage,
   } = params;
   const isReady = state === 'ready';
@@ -1265,6 +1353,14 @@ function buildPipelineStages(params: {
         : `${usedMultimodalOcr ? 'OCR multimodal · ' : ''}${totalUnits} ${totalUnits === 1 ? unitSingular : unitPlural} lido(s)`
       : errorMessage || 'Falha na extracção de texto';
 
+  const indexDetail = !isReady
+    ? 'A aguardar reprocessamento'
+    : embeddedCount && embeddedCount > 0
+      ? `Índice híbrido (pgvector + lexical) · ${embeddedCount}/${chunkCount ?? embeddedCount} vectores`
+      : chunkCount && chunkCount > 0
+        ? `Índice lexical activo · ${chunkCount} passagens`
+        : 'Índice híbrido pronto';
+
   return [
     {
       step: 1,
@@ -1282,7 +1378,7 @@ function buildPipelineStages(params: {
         format === 'pdf'
           ? usedMultimodalOcr
             ? 'Leitura multimodal assistida por lotes (OCR de PDF digitalizado/imagens) via Gemini.'
-            : 'Leitura da camada textual e paginação do documento PDF.'
+            : 'Leitura da camada textual e paginação real página-a-página do documento PDF.'
           : format === 'xlsx'
             ? 'Leitura estruturada de folhas de cálculo, cabeçalhos e registos Excel.'
             : format === 'pptx'
@@ -1297,7 +1393,7 @@ function buildPipelineStages(params: {
       step: 3,
       id: 'structure',
       title: 'Compreender a Estrutura',
-      description: 'Identificação de secções, blocos de leitura e densidade lexical.',
+      description: 'Segmentação por página real, identificação de secções e blocos de leitura.',
       status: isReady ? 'completed' : 'pending',
       detail: isReady ? `${wordCount.toLocaleString('pt-PT')} palavras` : 'Interrompido na Etapa 02',
     },
@@ -1305,9 +1401,9 @@ function buildPipelineStages(params: {
       step: 4,
       id: 'index',
       title: 'Indexar na Pesquisa',
-      description: 'Preparação de termos-chave para pesquisa imediata na Smart Library.',
+      description: 'Geração de embeddings semânticos (gemini-embedding-2) e índice híbrido PostgreSQL/pgvector.',
       status: isReady ? 'completed' : 'pending',
-      detail: isReady ? 'Índice lexical activo' : 'A aguardar reprocessamento',
+      detail: indexDetail,
     },
     {
       step: 5,
@@ -1321,9 +1417,9 @@ function buildPipelineStages(params: {
       step: 6,
       id: 'persist',
       title: 'Guardar na Biblioteca',
-      description: 'Persistência privada na conta para recuperação em sessões futuras.',
+      description: 'Persistência privada em PostgreSQL na conta para recuperação em sessões futuras.',
       status: isReady ? 'completed' : 'pending',
-      detail: isReady ? 'Persistido no servidor' : 'Registo de erro guardado',
+      detail: isReady ? 'Persistido em PostgreSQL' : 'Registo de erro guardado',
     },
   ];
 }
@@ -1378,10 +1474,15 @@ export async function uploadDocumentFile(input: {
 
   const docId = `doc_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
   const storageFilename = `${docId}.${format}`;
+  const resolvedMimeType = resolveMimeTypeForFormat(format);
 
-  ensureUploadsDir();
-  const safePath = resolveSafeUploadPath(storageFilename);
-  fs.writeFileSync(safePath, input.buffer);
+  const storageKeys = buildDocumentStorageKeys(input.ownerId, storageFilename);
+  await putStorageObject({
+    bucket: 'documents',
+    objectKey: storageKeys.objectKey,
+    buffer: input.buffer,
+    contentType: resolvedMimeType,
+  });
 
   const now = new Date().toISOString();
   const discipline = input.discipline?.trim() || 'Geral';
@@ -1390,6 +1491,7 @@ export async function uploadDocumentFile(input: {
   let status: 'ready' | 'failed' = 'ready';
   let extractedText = '';
   let pageCount: number | null = null;
+  let pageTexts: DocumentPageText[] | undefined;
   let usedMultimodalOcr = false;
   let ocrExtractedPages: number | undefined;
   let pendingBackgroundOcr: PendingBackgroundPdfOcr | undefined;
@@ -1408,6 +1510,7 @@ export async function uploadDocumentFile(input: {
       );
       extractedText = extracted.text;
       pageCount = extracted.pageCount;
+      pageTexts = extracted.pageTexts;
       usedMultimodalOcr = Boolean(extracted.usedMultimodalOcr);
       ocrExtractedPages = extracted.ocrExtractedPages;
       pendingBackgroundOcr = extracted.pendingBackgroundOcr;
@@ -1417,11 +1520,23 @@ export async function uploadDocumentFile(input: {
         err instanceof Error
           ? err.message
           : 'Não foi possível extrair o conteúdo textual do documento.';
+      structuredLogger.error('document.ingestion.failed', {
+        userId: input.ownerId,
+        errorCode: 'DOCUMENT_EXTRACTION_FAILED',
+        meta: {
+          documentId: docId,
+          workspaceId: input.workspaceId,
+          format,
+          sizeBytes: input.buffer.length,
+          stage: 'extract_content',
+          reason: errorMessage,
+        },
+      });
     }
   }
 
   const stats = computeStats(extractedText);
-  const stored: StoredDocument = {
+  let stored: StoredDocument = {
     id: docId,
     ownerId: input.ownerId,
     workspaceId: input.workspaceId,
@@ -1441,6 +1556,7 @@ export async function uploadDocumentFile(input: {
         ? stats.excerpt
         : errorMessage || 'Ocorreu uma falha durante a extracção. Tente reprocessar.',
     extractedText,
+    pageTexts,
     readingProgress: 0,
     sha256Prefix,
     errorMessage,
@@ -1460,8 +1576,35 @@ export async function uploadDocumentFile(input: {
   };
 
   foundationStore.documentRepo.save(stored);
+  if (status === 'ready') {
+    try {
+      const indexStats = await indexDocumentChunksAndEmbeddings(stored, pageTexts);
+      stored = {
+        ...stored,
+        pipeline: buildPipelineStages({
+          state: status,
+          sha256Prefix,
+          format,
+          pageCount,
+          wordCount: stats.wordCount,
+          usedMultimodalOcr,
+          ocrExtractedPages,
+          chunkCount: indexStats.chunkCount,
+          embeddedCount: indexStats.embeddedCount,
+          errorMessage,
+        }),
+        updatedAt: new Date().toISOString(),
+      };
+      foundationStore.documentRepo.save(stored);
+    } catch (indexErr) {
+      console.warn(
+        `[Kudula Document Index] Falha ao persistir embeddings de ${docId}:`,
+        indexErr instanceof Error ? indexErr.message : indexErr,
+      );
+    }
+  }
   if (status === 'ready' && pendingBackgroundOcr) {
-    scheduleBackgroundPdfOcr(docId, input.ownerId, safePath, pendingBackgroundOcr);
+    scheduleBackgroundPdfOcr(docId, input.ownerId, storageFilename, pendingBackgroundOcr);
   }
   return toPublicDocument(stored);
 }
@@ -1598,6 +1741,7 @@ export function updateDocumentForUser(
     nextExcerpt = stats.excerpt || existing.excerpt;
   }
 
+  const textChanged = patch.extractedText !== undefined;
   const updated: StoredDocument = {
     ...existing,
     title: patch.title !== undefined ? patch.title.trim() : existing.title,
@@ -1607,6 +1751,7 @@ export function updateDocumentForUser(
         ? Math.max(0, Math.min(100, Math.round(patch.readingProgress)))
         : existing.readingProgress,
     extractedText: nextText,
+    pageTexts: textChanged ? undefined : existing.pageTexts,
     wordCount: nextWordCount,
     charCount: nextCharCount,
     excerpt: nextExcerpt,
@@ -1614,6 +1759,14 @@ export function updateDocumentForUser(
     updatedAt: now,
   };
   foundationStore.documentRepo.save(updated);
+  if (textChanged && updated.status === 'ready') {
+    void indexDocumentChunksAndEmbeddings(updated).catch((err) => {
+      console.warn(
+        `[Kudula Document Index] Falha ao reindexar texto actualizado de ${docId}:`,
+        err instanceof Error ? err.message : err,
+      );
+    });
+  }
   return toPublicDocument(updated);
 }
 
@@ -1622,31 +1775,44 @@ export async function reprocessDocumentForUser(
   ownerId: string,
 ): Promise<LibraryDocument> {
   const existing = getOwnedStoredDocument(docId, ownerId);
-  const filePath = resolveSafeUploadPath(existing.storageFilename);
+  const storageKeys = buildDocumentStorageKeys(ownerId, existing.storageFilename);
+  const buffer = await getStorageObject({
+    bucket: 'documents',
+    objectKey: storageKeys.objectKey,
+    legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+  });
 
-  if (!fs.existsSync(filePath)) {
+  if (!buffer) {
     const failedDoc: StoredDocument = {
       ...existing,
       status: 'failed',
       progress: 20,
       errorMessage:
-        'O ficheiro original não foi encontrado no armazenamento local. Importe o ficheiro novamente.',
+        'O ficheiro original não foi encontrado no armazenamento. Importe o ficheiro novamente.',
       pipeline: buildPipelineStages({
         state: 'failed',
         sha256Prefix: existing.sha256Prefix,
         format: existing.format,
         pageCount: existing.pageCount,
         wordCount: 0,
-        errorMessage: 'Ficheiro original indisponível em disco.',
+        errorMessage: 'Ficheiro original indisponível no armazenamento.',
       }),
       updatedAt: new Date().toISOString(),
     };
     foundationStore.documentRepo.save(failedDoc);
+    structuredLogger.error('document.reprocess.failed', {
+      userId: ownerId,
+      errorCode: 'DOCUMENT_SOURCE_MISSING',
+      meta: {
+        documentId: docId,
+        format: existing.format,
+        stage: 'storage_read',
+      },
+    });
     return toPublicDocument(failedDoc);
   }
 
   cancelBackgroundOcrJob(docId);
-  const buffer = fs.readFileSync(filePath);
   const now = new Date().toISOString();
 
   try {
@@ -1656,7 +1822,7 @@ export async function reprocessDocumentForUser(
       existing.originalFilename,
     );
     const stats = computeStats(extracted.text);
-    const updated: StoredDocument = {
+    let updated: StoredDocument = {
       ...existing,
       status: 'ready',
       progress: 100,
@@ -1665,6 +1831,7 @@ export async function reprocessDocumentForUser(
       charCount: stats.charCount,
       excerpt: stats.excerpt,
       extractedText: extracted.text,
+      pageTexts: extracted.pageTexts,
       errorMessage: undefined,
       pipeline: buildPipelineStages({
         state: 'ready',
@@ -1678,13 +1845,57 @@ export async function reprocessDocumentForUser(
       updatedAt: now,
     };
     foundationStore.documentRepo.save(updated);
+    try {
+      const indexStats = await indexDocumentChunksAndEmbeddings(updated, extracted.pageTexts);
+      updated = {
+        ...updated,
+        pipeline: buildPipelineStages({
+          state: 'ready',
+          sha256Prefix: existing.sha256Prefix,
+          format: existing.format,
+          pageCount: extracted.pageCount,
+          wordCount: stats.wordCount,
+          usedMultimodalOcr: Boolean(extracted.usedMultimodalOcr),
+          ocrExtractedPages: extracted.ocrExtractedPages,
+          chunkCount: indexStats.chunkCount,
+          embeddedCount: indexStats.embeddedCount,
+        }),
+        updatedAt: new Date().toISOString(),
+      };
+      foundationStore.documentRepo.save(updated);
+    } catch (indexErr) {
+      structuredLogger.warn('document.indexing.failed', {
+        userId: ownerId,
+        errorCode: 'DOCUMENT_REINDEX_FAILED',
+        meta: {
+          documentId: docId,
+          format: existing.format,
+          reason: indexErr instanceof Error ? indexErr.message : 'unknown',
+        },
+      });
+    }
     if (extracted.pendingBackgroundOcr) {
-      scheduleBackgroundPdfOcr(docId, ownerId, filePath, extracted.pendingBackgroundOcr);
+      scheduleBackgroundPdfOcr(
+        docId,
+        ownerId,
+        existing.storageFilename,
+        extracted.pendingBackgroundOcr,
+      );
     }
     return toPublicDocument(updated);
   } catch (err) {
     const msg =
       err instanceof Error ? err.message : 'Falha persistente durante o reprocessamento do documento.';
+    structuredLogger.error('document.reprocess.failed', {
+      userId: ownerId,
+      errorCode: 'DOCUMENT_REPROCESS_FAILED',
+      meta: {
+        documentId: docId,
+        format: existing.format,
+        stage: 'extract_content',
+        reason: msg,
+      },
+    });
     const failedDoc: StoredDocument = {
       ...existing,
       status: 'failed',
@@ -1706,28 +1917,43 @@ export async function reprocessDocumentForUser(
   }
 }
 
-export function deleteDocumentForUser(docId: string, ownerId: string): { deletedId: string } {
+export async function deleteDocumentForUser(
+  docId: string,
+  ownerId: string,
+): Promise<{ deletedId: string }> {
   const existing = getOwnedStoredDocument(docId, ownerId);
   cancelBackgroundOcrJob(docId);
-  const filePath = resolveSafeUploadPath(existing.storageFilename);
+  const storageKeys = buildDocumentStorageKeys(ownerId, existing.storageFilename);
   try {
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+    await deleteStorageObject({
+      bucket: 'documents',
+      objectKey: storageKeys.objectKey,
+      legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+    });
   } catch {
-    // Continue removing metadata record even if disk file was already absent
+    // Continue removing metadata record even if storage object was already absent
   }
   foundationStore.documentRepo.delete(docId, ownerId);
   return { deletedId: docId };
 }
 
-export function getDocumentDownloadInfo(
+export async function getDocumentDownloadInfo(
   docId: string,
   ownerId: string,
-): { filePath: string; downloadName: string; utf8DownloadName: string; mimeType: string } {
+): Promise<{
+  buffer: Buffer;
+  downloadName: string;
+  utf8DownloadName: string;
+  mimeType: string;
+}> {
   const existing = getOwnedStoredDocument(docId, ownerId);
-  const filePath = resolveSafeUploadPath(existing.storageFilename);
-  if (!fs.existsSync(filePath)) {
+  const storageKeys = buildDocumentStorageKeys(ownerId, existing.storageFilename);
+  const buffer = await getStorageObject({
+    bucket: 'documents',
+    objectKey: storageKeys.objectKey,
+    legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+  });
+  if (!buffer) {
     throw new ApiProblemError({
       status: 404,
       code: 'DOCUMENT_FILE_MISSING',
@@ -1740,7 +1966,7 @@ export function getDocumentDownloadInfo(
     ? normalizedOriginal
     : `${normalizedOriginal}.${existing.format}`;
   return {
-    filePath,
+    buffer,
     downloadName: sanitizeDownloadFilename(normalizedOriginal, existing.format),
     utf8DownloadName,
     mimeType: existing.mimeType,

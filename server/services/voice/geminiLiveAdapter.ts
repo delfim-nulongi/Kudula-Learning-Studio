@@ -148,76 +148,82 @@ export class GeminiLiveVoiceAdapter implements RealtimeVoiceAdapter {
 
           const functionCalls = message.toolCall?.functionCalls ?? [];
           if (functionCalls.length > 0) {
-            const functionResponses = functionCalls.map((call) => {
-              const args = (call.args ?? {}) as Record<string, unknown>;
-              if (call.name === 'search_linked_documents') {
-                const query = typeof args.query === 'string' ? args.query : '';
-                const result = options.toolsContext.searchLinkedDocuments(query);
-                for (const cit of result.citations) {
-                  options.callbacks.onCitation(cit);
+            void (async () => {
+              try {
+                const functionResponses = await Promise.all(
+                  functionCalls.map(async (call) => {
+                    const args = (call.args ?? {}) as Record<string, unknown>;
+                    if (call.name === 'search_linked_documents') {
+                      const query = typeof args.query === 'string' ? args.query : '';
+                      const result = await options.toolsContext.searchLinkedDocuments(query);
+                      for (const cit of result.citations) {
+                        options.callbacks.onCitation(cit);
+                      }
+                      for (const aid of result.visualAids) {
+                        options.callbacks.onVisualAid(aid);
+                      }
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          found: result.found,
+                          passages: result.summary,
+                        },
+                      };
+                    }
+
+                    if (call.name === 'display_visual_aid') {
+                      const rawKind = typeof args.kind === 'string' ? args.kind : 'concept';
+                      const kind: 'concept' | 'formula' | 'example' =
+                        rawKind === 'formula' || rawKind === 'example' ? rawKind : 'concept';
+                      const title =
+                        typeof args.title === 'string' && args.title.trim()
+                          ? args.title.trim().slice(0, 120)
+                          : 'Apoio Visual';
+                      const body =
+                        typeof args.body === 'string' && args.body.trim()
+                          ? args.body.trim().slice(0, 1600)
+                          : '';
+                      const subtitle =
+                        typeof args.subtitle === 'string' && args.subtitle.trim()
+                          ? args.subtitle.trim().slice(0, 120)
+                          : undefined;
+
+                      if (body) {
+                        const aid = options.toolsContext.projectVisualAid({
+                          kind,
+                          title,
+                          body,
+                          subtitle,
+                        });
+                        options.callbacks.onVisualAid(aid);
+                      }
+
+                      return {
+                        id: call.id,
+                        name: call.name,
+                        response: {
+                          displayed: true,
+                          title,
+                        },
+                      };
+                    }
+
+                    return {
+                      id: call.id,
+                      name: call.name,
+                      response: { error: `Ferramenta desconhecida: ${call.name}` },
+                    };
+                  }),
+                );
+
+                if (!closed) {
+                  session.sendToolResponse({ functionResponses });
                 }
-                for (const aid of result.visualAids) {
-                  options.callbacks.onVisualAid(aid);
-                }
-                return {
-                  id: call.id,
-                  name: call.name,
-                  response: {
-                    found: result.found,
-                    passages: result.summary,
-                  },
-                };
+              } catch (err) {
+                console.warn('[Kudu Voice] Falha ao enviar resposta de ferramenta Live:', err);
               }
-
-              if (call.name === 'display_visual_aid') {
-                const rawKind = typeof args.kind === 'string' ? args.kind : 'concept';
-                const kind: 'concept' | 'formula' | 'example' =
-                  rawKind === 'formula' || rawKind === 'example' ? rawKind : 'concept';
-                const title =
-                  typeof args.title === 'string' && args.title.trim()
-                    ? args.title.trim().slice(0, 120)
-                    : 'Apoio Visual';
-                const body =
-                  typeof args.body === 'string' && args.body.trim()
-                    ? args.body.trim().slice(0, 1600)
-                    : '';
-                const subtitle =
-                  typeof args.subtitle === 'string' && args.subtitle.trim()
-                    ? args.subtitle.trim().slice(0, 120)
-                    : undefined;
-
-                if (body) {
-                  const aid = options.toolsContext.projectVisualAid({
-                    kind,
-                    title,
-                    body,
-                    subtitle,
-                  });
-                  options.callbacks.onVisualAid(aid);
-                }
-
-                return {
-                  id: call.id,
-                  name: call.name,
-                  response: {
-                    displayed: true,
-                    title,
-                  },
-                };
-              }
-
-              return {
-                id: call.id,
-                name: call.name,
-                response: { error: `Ferramenta desconhecida: ${call.name}` },
-              };
-            });
-
-            try {
-              session.sendToolResponse({ functionResponses });
-            } catch (err) {
-              console.warn('[Kudu Voice] Falha ao enviar resposta de ferramenta Live:', err);
-            }
+            })();
           }
         },
         onerror: (errEvent) => {

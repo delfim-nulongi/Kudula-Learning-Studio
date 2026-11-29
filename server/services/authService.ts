@@ -22,6 +22,7 @@ import {
   foundationStore,
   type StoredRecoveryChallenge,
 } from '../repositories/store.ts';
+import { sendPasswordRecoveryEmail } from './emailService.ts';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -285,11 +286,12 @@ export function loginWithPassword(input: {
   };
 }
 
-// --- F1 SCR-04: Password Recovery Request (Issues 6-digit OTP) ---
-export function requestPasswordRecovery(input: {
+// --- F1 SCR-04: Password Recovery Request (Issues 6-digit OTP + Real Resend E-mail) ---
+export async function requestPasswordRecovery(input: {
   identifier: string;
   channel: RecoveryChannel;
-}): RecoveryRequestResponse {
+  locale?: AppLocale;
+}): Promise<RecoveryRequestResponse> {
   const user = foundationStore.userRepo.findByIdentifier(input.identifier);
   if (!user) {
     throw new ApiProblemError({
@@ -319,6 +321,16 @@ export function requestPasswordRecovery(input: {
 
   foundationStore.recoveryRepo.create(challenge);
 
+  const dispatch = await sendPasswordRecoveryEmail({
+    toEmail: user.email,
+    maskedEmail: challenge.maskedEmail,
+    recipientName: user.name,
+    otpCode,
+    ttlSeconds: OTP_TTL_SECONDS,
+    locale: input.locale ?? user.preferences?.locale,
+    challengeId: challenge.id,
+  });
+
   return {
     challengeId: challenge.id,
     maskedEmail: challenge.maskedEmail,
@@ -327,15 +339,17 @@ export function requestPasswordRecovery(input: {
     expiresAt: new Date(expiresAtMs).toISOString(),
     ttlSeconds: OTP_TTL_SECONDS,
     maxAttempts: OTP_MAX_ATTEMPTS,
-    deliveryPreviewCode: otpCode,
+    deliveryMethod: dispatch.mode === 'resend' ? 'resend_email' : 'preview_fallback',
+    ...(dispatch.mode === 'preview_fallback' ? { deliveryPreviewCode: otpCode } : {}),
   };
 }
 
 // --- F1 SCR-05 / SCR-152: Resend Fresh OTP ---
-export function resendRecoveryOtp(input: {
+export async function resendRecoveryOtp(input: {
   challengeId: string;
   channel?: RecoveryChannel;
-}): RecoveryRequestResponse {
+  locale?: AppLocale;
+}): Promise<RecoveryRequestResponse> {
   const existing = foundationStore.recoveryRepo.findById(input.challengeId);
   if (!existing) {
     throw new ApiProblemError({
@@ -343,6 +357,16 @@ export function resendRecoveryOtp(input: {
       code: 'RECOVERY_CHALLENGE_NOT_FOUND',
       title: 'Pedido de recuperação não encontrado',
       detail: 'Inicie um novo pedido de recuperação de acesso.',
+    });
+  }
+
+  const user = foundationStore.userRepo.findById(existing.userId);
+  if (!user) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível localizar a conta associada ao pedido de recuperação.',
     });
   }
 
@@ -361,6 +385,16 @@ export function resendRecoveryOtp(input: {
 
   foundationStore.recoveryRepo.save(updated);
 
+  const dispatch = await sendPasswordRecoveryEmail({
+    toEmail: user.email,
+    maskedEmail: updated.maskedEmail,
+    recipientName: user.name,
+    otpCode,
+    ttlSeconds: OTP_TTL_SECONDS,
+    locale: input.locale ?? user.preferences?.locale,
+    challengeId: updated.id,
+  });
+
   return {
     challengeId: updated.id,
     maskedEmail: updated.maskedEmail,
@@ -369,7 +403,8 @@ export function resendRecoveryOtp(input: {
     expiresAt: new Date(expiresAtMs).toISOString(),
     ttlSeconds: OTP_TTL_SECONDS,
     maxAttempts: updated.maxAttempts,
-    deliveryPreviewCode: otpCode,
+    deliveryMethod: dispatch.mode === 'resend' ? 'resend_email' : 'preview_fallback',
+    ...(dispatch.mode === 'preview_fallback' ? { deliveryPreviewCode: otpCode } : {}),
   };
 }
 
@@ -565,13 +600,89 @@ export function resetPasswordWithToken(input: {
   };
 }
 
+export const AUTH_SESSION_COOKIE_NAME = 'kudula_session';
+
+export function parseSessionCookie(req: Request): string | null {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key !== AUTH_SESSION_COOKIE_NAME) continue;
+    const rawVal = part.slice(eqIdx + 1).trim();
+    if (!rawVal) return null;
+    try {
+      return decodeURIComponent(rawVal);
+    } catch {
+      return rawVal;
+    }
+  }
+  return null;
+}
+
+export function setSessionCookie(req: Request, res: Response, session: AuthSession): void {
+  const isSecure = req.secure || req.header('x-forwarded-proto') === 'https';
+  const expiresMs = Date.parse(session.expiresAt);
+  const maxAgeSeconds = Number.isFinite(expiresMs)
+    ? Math.max(60, Math.floor((expiresMs - Date.now()) / 1000))
+    : 7 * 24 * 60 * 60;
+
+  const directives = [
+    `${AUTH_SESSION_COOKIE_NAME}=${encodeURIComponent(session.token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${maxAgeSeconds}`,
+    isSecure ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (isSecure) {
+    directives.push('Secure');
+  }
+  res.setHeader('Set-Cookie', directives.join('; '));
+}
+
+export function clearSessionCookie(req: Request, res: Response): void {
+  const isSecure = req.secure || req.header('x-forwarded-proto') === 'https';
+  const directives = [
+    `${AUTH_SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+    isSecure ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (isSecure) {
+    directives.push('Secure');
+  }
+  res.setHeader('Set-Cookie', directives.join('; '));
+}
+
+export function getActiveSessionByToken(token: string): AuthSession | null {
+  const session = foundationStore.sessionRepo.findByToken(token);
+  if (!session) return null;
+  const user = foundationStore.userRepo.findById(session.userId);
+  if (!user) return null;
+  return {
+    sessionId: session.sessionId,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user,
+  };
+}
+
 export function revokeSession(token: string): void {
   foundationStore.sessionRepo.deleteByToken(token);
 }
 
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
   const authHeader = req.header('Authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  let token: string | null = null;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.slice('Bearer '.length).trim();
+  } else if (!authHeader) {
+    token = parseSessionCookie(req);
+  }
+
+  if (!token) {
     next(
       new ApiProblemError({
         status: 401,
@@ -583,7 +694,6 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     return;
   }
 
-  const token = authHeader.slice('Bearer '.length).trim();
   const session = foundationStore.sessionRepo.findByToken(token);
   if (!session) {
     next(

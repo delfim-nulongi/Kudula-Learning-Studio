@@ -32,6 +32,7 @@ import type {
   TutorPedagogicalMode,
   UserProfile,
 } from '../../src/types/contracts.ts';
+import { isDatabaseReady } from '../db/postgres.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { foundationStore } from '../repositories/store.ts';
 import {
@@ -40,6 +41,10 @@ import {
   pickServerLocale,
 } from './ai/localePrompt.ts';
 import { aiOrchestrator } from './ai/modelRegistry.ts';
+import {
+  buildDocumentChunks,
+  indexDocumentChunksAndEmbeddings,
+} from './documentChunkingService.ts';
 import { getDocumentForUser } from './documentService.ts';
 import { buildSilentKuiTutorDirective, recordBehavioralEventForUser } from './kui/kuiService.ts';
 import {
@@ -88,157 +93,17 @@ function tokenizeQuery(input: string): string[] {
   return Array.from(new Set(tokens));
 }
 
-function detectHeading(paragraph: string): string | null {
-  const firstLine = paragraph.split('\n')[0]?.trim() ?? '';
-  if (!firstLine || firstLine.length > 90) return null;
-  if (
-    /^(cap[ií]tulo|m[óo]dulo|unidade|sec[çc][ãa]o|tema|parte|aula|li[çc][ãa]o|folha|diapositivo|slide|\d+(\.\d+)*[.)]?\s+[A-ZÁÀÂÃÉÈÊÍÏÓÔÕÖÚÇ])/i.test(
-      firstLine,
-    )
-  ) {
-    return firstLine.replace(/[:\-]+$/, '').trim();
-  }
-  if (firstLine.length <= 64 && !/[.!?]$/.test(firstLine) && paragraph.includes('\n')) {
-    return firstLine;
-  }
-  return null;
-}
-
 /**
- * Deterministically splits a Smart Library document's extracted text into verifiable
- * passages (chunks) with stable IDs, character offsets, section headings, and page numbers.
+ * Returns persisted page-accurate chunks for a Smart Library document when indexed
+ * in PostgreSQL, falling back to deterministic page-aware chunking if not yet indexed.
  */
 export function chunkDocument(doc: LibraryDocument): DocumentChunk[] {
-  const raw = (doc.extractedText ?? '').replace(/\r\n/g, '\n').trim();
-  if (!raw) return [];
-
-  const totalChars = Math.max(1, raw.length);
-  const totalPages = Math.max(1, doc.pageCount ?? Math.ceil(totalChars / 2600));
-
-  // Split into paragraph blocks while preserving character positions
-  const blocks: Array<{ text: string; start: number; end: number }> = [];
-  const regex = /[^\n]+(?:\n(?!\n)[^\n]+)*/g;
-  let match: RegExpExecArray | null = regex.exec(raw);
-  while (match !== null) {
-    const cleaned = match[0].trim();
-    if (cleaned.length > 0) {
-      blocks.push({
-        text: cleaned,
-        start: match.index,
-        end: match.index + match[0].length,
-      });
-    }
-    match = regex.exec(raw);
+  const persisted = foundationStore.documentChunkRepo.listByDocument(doc.id);
+  if (persisted.length > 0) {
+    return persisted;
   }
-
-  if (blocks.length === 0) {
-    return [
-      {
-        id: `chk_${doc.id}_1`,
-        documentId: doc.id,
-        documentTitle: doc.title,
-        index: 1,
-        pageNumber: 1,
-        sectionHeading: 'Secção 1',
-        text: raw,
-        startOffset: 0,
-        endOffset: raw.length,
-      },
-    ];
-  }
-
-  const TARGET_MAX_CHARS = 780;
-  const MIN_MERGE_CHARS = 260;
-
-  const chunks: DocumentChunk[] = [];
-  let currentHeading = doc.discipline ? `${doc.discipline} · Início` : 'Introdução';
-  let accText = '';
-  let accStart = blocks[0].start;
-  let accEnd = blocks[0].end;
-
-  const flushChunk = () => {
-    const trimmed = accText.trim();
-    if (!trimmed) return;
-    const index = chunks.length + 1;
-    const ratio = accStart / totalChars;
-    const pageNumber = Math.min(totalPages, Math.max(1, Math.floor(ratio * totalPages) + 1));
-    chunks.push({
-      id: `chk_${doc.id}_${index}`,
-      documentId: doc.id,
-      documentTitle: doc.title,
-      index,
-      pageNumber,
-      sectionHeading: currentHeading,
-      text: trimmed,
-      startOffset: accStart,
-      endOffset: accEnd,
-    });
-    accText = '';
-  };
-
-  for (const block of blocks) {
-    const maybeHeading = detectHeading(block.text);
-    const isShortStandaloneHeading =
-      maybeHeading !== null && block.text.length <= 95 && !block.text.includes('\n');
-
-    if (isShortStandaloneHeading) {
-      if (accText.trim().length >= MIN_MERGE_CHARS) {
-        flushChunk();
-        accStart = block.start;
-      }
-      currentHeading = maybeHeading;
-      accText = accText ? `${accText}\n\n${block.text}` : block.text;
-      accEnd = block.end;
-      continue;
-    }
-
-    if (maybeHeading) {
-      if (accText.trim().length >= MIN_MERGE_CHARS) {
-        flushChunk();
-        accStart = block.start;
-      }
-      currentHeading = maybeHeading;
-    }
-
-    if (accText && accText.length + block.text.length + 2 > TARGET_MAX_CHARS) {
-      flushChunk();
-      accStart = block.start;
-    }
-
-    if (!accText) {
-      accStart = block.start;
-    }
-    accText = accText ? `${accText}\n\n${block.text}` : block.text;
-    accEnd = block.end;
-
-    // Split overly long single blocks cleanly on sentence boundaries
-    while (accText.length > TARGET_MAX_CHARS + 240) {
-      const slicePoint = accText.lastIndexOf('. ', TARGET_MAX_CHARS);
-      const cutAt = slicePoint > 300 ? slicePoint + 1 : TARGET_MAX_CHARS;
-      const head = accText.slice(0, cutAt).trim();
-      const tail = accText.slice(cutAt).trim();
-      const headEnd = accStart + cutAt;
-      const index = chunks.length + 1;
-      const ratio = accStart / totalChars;
-      const pageNumber = Math.min(totalPages, Math.max(1, Math.floor(ratio * totalPages) + 1));
-      chunks.push({
-        id: `chk_${doc.id}_${index}`,
-        documentId: doc.id,
-        documentTitle: doc.title,
-        index,
-        pageNumber,
-        sectionHeading: currentHeading,
-        text: head,
-        startOffset: accStart,
-        endOffset: headEnd,
-      });
-      accStart = headEnd;
-      accText = tail;
-    }
-  }
-
-  flushChunk();
-  return chunks;
+  const stored = foundationStore.documentRepo.findById(doc.id);
+  return buildDocumentChunks(stored ?? doc);
 }
 
 export function getDocumentChunksForUser(docId: string, ownerId: string): DocumentChunk[] {
@@ -251,20 +116,17 @@ interface ScoredChunk {
   score: number;
 }
 
-export function retrieveRelevantChunks(params: {
+function retrieveRelevantChunksLexicalFallback(params: {
   query: string;
   documents: LibraryDocument[];
+  allChunks: DocumentChunk[];
   activeDocumentId?: string | null;
   focusedChunkId?: string | null;
-  maxChunks?: number;
+  maxChunks: number;
 }): ScoredChunk[] {
-  const { query, documents, activeDocumentId, focusedChunkId, maxChunks = 6 } = params;
-  if (documents.length === 0) return [];
-
+  const { query, allChunks, activeDocumentId, focusedChunkId, maxChunks } = params;
   const tokens = tokenizeQuery(query);
   const normalizedQuery = normalizeTextForSearch(query);
-  const allChunks: DocumentChunk[] = documents.flatMap((doc) => chunkDocument(doc));
-  if (allChunks.length === 0) return [];
 
   const scored: ScoredChunk[] = allChunks.map((chunk) => {
     const haystack = normalizeTextForSearch(`${chunk.sectionHeading} ${chunk.text}`);
@@ -319,7 +181,102 @@ export function retrieveRelevantChunks(params: {
     }));
   }
 
-  // Broad query fallback (e.g., "resume os documentos", "cria um plano de estudo"):
+  return [];
+}
+
+/**
+ * Performs hybrid retrieval (pgvector semantic cosine similarity via gemini-embedding-2
+ * + PostgreSQL lexical full-text/substring ranking) directly in PostgreSQL, strictly
+ * scoped to the owner's linked documents. Gracefully preserves broad-query synthesis
+ * and offline fallback when DATABASE_URL is absent.
+ */
+export async function retrieveRelevantChunks(params: {
+  query: string;
+  documents: LibraryDocument[];
+  activeDocumentId?: string | null;
+  focusedChunkId?: string | null;
+  maxChunks?: number;
+}): Promise<ScoredChunk[]> {
+  const { query, documents, activeDocumentId, focusedChunkId, maxChunks = 6 } = params;
+  if (documents.length === 0) return [];
+
+  const ownerId = documents[0].ownerId;
+  const documentIds = documents.map((d) => d.id);
+
+  // 1. Primary path: Native PostgreSQL hybrid search (pgvector cosine + tsvector lexical)
+  if (isDatabaseReady() && ownerId) {
+    // Lazily ensure legacy/unindexed documents have chunks persisted in document_chunks
+    for (const doc of documents) {
+      if (foundationStore.documentChunkRepo.listByDocument(doc.id).length === 0) {
+        const stored = foundationStore.documentRepo.findById(doc.id);
+        if (stored && stored.extractedText.trim().length > 0) {
+          try {
+            await indexDocumentChunksAndEmbeddings(stored, stored.pageTexts);
+          } catch {
+            // Non-fatal; continue searching remaining indexed documents
+          }
+        }
+      }
+    }
+
+    let queryEmbedding: number[] | null = null;
+    if (aiOrchestrator.isPrimaryConfigured() && query.trim().length > 0) {
+      try {
+        const embedRes = await aiOrchestrator.embedTexts([query.trim()], 'gemini-embedding-2');
+        const firstVec = embedRes.embeddings[0];
+        if (Array.isArray(firstVec) && firstVec.length > 0) {
+          queryEmbedding = firstVec;
+        }
+      } catch (err) {
+        console.warn(
+          '[Kudula Hybrid RAG] Falha ao gerar embedding da consulta (a usar correspondência lexical PostgreSQL):',
+          err instanceof Error ? err.message.slice(0, 160) : err,
+        );
+      }
+    }
+
+    try {
+      const hybridResults = await foundationStore.documentChunkRepo.hybridSearchChunks({
+        ownerId,
+        documentIds,
+        queryText: query,
+        queryEmbedding,
+        activeDocumentId,
+        focusedChunkId,
+        limit: maxChunks,
+      });
+
+      if (hybridResults.length > 0) {
+        return hybridResults.map((item) => ({
+          chunk: item.chunk,
+          score: item.score,
+        }));
+      }
+    } catch (err) {
+      console.warn(
+        '[Kudula Hybrid RAG] Falha na consulta híbrida PostgreSQL (a recorrer ao fallback):',
+        err instanceof Error ? err.message.slice(0, 180) : err,
+      );
+    }
+  }
+
+  // 2. Fallback lexical scoring (used when DB is offline or PostgreSQL returned 0 direct hits)
+  const allChunks: DocumentChunk[] = documents.flatMap((doc) => chunkDocument(doc));
+  if (allChunks.length === 0) return [];
+
+  const lexicalMatches = retrieveRelevantChunksLexicalFallback({
+    query,
+    documents,
+    allChunks,
+    activeDocumentId,
+    focusedChunkId,
+    maxChunks,
+  });
+  if (lexicalMatches.length > 0) {
+    return lexicalMatches;
+  }
+
+  // 3. Broad query fallback (e.g., "resume os documentos", "cria um plano de estudo"):
   // pick representative opening/structural passages evenly across linked documents.
   const broadKeywords =
     /resum|sintet|visao geral|visão geral|programa|plano|estud|explic|documento|fonte|texto|pdf|conceit|exerci|pergunt|teste|exame|compar/i;
@@ -842,7 +799,7 @@ function buildActionPromptPrefix(actionKind?: TutorActionKind): string {
   }
 }
 
-function prepareTutorTurn(
+async function prepareTutorTurn(
   workspaceId: string,
   user: UserProfile,
   input: {
@@ -873,7 +830,7 @@ function prepareTutorTurn(
         })
       : null;
 
-  const retrieved = retrieveRelevantChunks({
+  const retrieved = await retrieveRelevantChunks({
     query: input.message,
     documents: linkedDocs,
     activeDocumentId: input.activeDocumentId ?? session.activeDocumentId,
@@ -1232,7 +1189,7 @@ export async function askTutorKudu(
     socraticIntent?: SocraticIntent;
   },
 ): Promise<TutorAskResponse> {
-  const prepared = prepareTutorTurn(workspaceId, user, input);
+  const prepared = await prepareTutorTurn(workspaceId, user, input);
 
   const aiResult = await aiOrchestrator.generateText({
     taskClass: 'tutor_reasoning',
@@ -1306,7 +1263,7 @@ export async function askTutorKuduStream(
       fr: 'Analyse de votre question et vérification des sources liées...',
     }),
   );
-  const prepared = prepareTutorTurn(workspaceId, user, input);
+  const prepared = await prepareTutorTurn(workspaceId, user, input);
 
   callbacks.onStatus(
     prepared.socraticPlan
@@ -1475,7 +1432,7 @@ export async function generateOverviewProposal(
     });
   }
 
-  const retrieved = retrieveRelevantChunks({
+  const retrieved = await retrieveRelevantChunks({
     query: 'visão geral resumo conceitos principais objectivos de estudo',
     documents: linkedDocs,
     activeDocumentId: session.activeDocumentId,
@@ -1594,7 +1551,7 @@ export async function generateStudyProgramProposal(
     });
   }
 
-  const retrieved = retrieveRelevantChunks({
+  const retrieved = await retrieveRelevantChunks({
     query: focusPrompt?.trim()
       ? focusPrompt
       : 'programa teórico módulos lições conceitos principais estrutura de estudo',

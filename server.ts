@@ -3,9 +3,15 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closeDatabasePool, pingDatabase } from './server/db/postgres.ts';
 import { notFoundApiHandler, rfc9457ErrorHandler } from './server/middleware/errorHandler.ts';
 import { requestContextMiddleware } from './server/middleware/requestContext.ts';
+import { foundationStore } from './server/repositories/store.ts';
 import { createV1Router } from './server/routes/v1.ts';
+import { aiOrchestrator } from './server/services/ai/modelRegistry.ts';
+import { isResendEmailConfigured } from './server/services/emailService.ts';
+import { apiLatencyLoggingMiddleware, structuredLogger } from './server/services/logger.ts';
+import { checkStorageHealth, initializeStorageBackend } from './server/services/storageService.ts';
 import { attachKuduVoiceWebSocketServer } from './server/services/voice/voiceWebSocketServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -13,12 +19,84 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT ?? 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+process.on('unhandledRejection', (reason) => {
+  structuredLogger.error('process.unhandled_rejection', {
+    errorCode: 'UNHANDLED_REJECTION',
+    meta: {
+      reason:
+        reason instanceof Error ? { name: reason.name, message: reason.message } : { type: typeof reason },
+    },
+  });
+});
+
+process.on('uncaughtException', (err) => {
+  structuredLogger.error('process.uncaught_exception', {
+    errorCode: 'UNCAUGHT_EXCEPTION',
+    meta: {
+      error: { name: err.name, message: err.message },
+    },
+  });
+});
+
 async function startServer(): Promise<void> {
+  // Initialize Supabase/PostgreSQL connection, pgvector extension, unified schema & hydration
+  await foundationStore.initialize();
+  await initializeStorageBackend();
+
   const app = express();
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '2mb' }));
   app.use(requestContextMiddleware);
+  app.use(apiLatencyLoggingMiddleware);
+
+  // Operational Health Endpoint — actively verifies PostgreSQL & Supabase Storage connectivity
+  app.get('/api/health', async (req, res) => {
+    const startedAt = Date.now();
+    const [postgresql, storage] = await Promise.all([
+      pingDatabase(5_000),
+      checkStorageHealth(5_000),
+    ]);
+
+    const postgresDegraded = postgresql.configured && postgresql.status !== 'ok';
+    const storageDegraded = storage.status !== 'ok';
+    const healthy = !postgresDegraded && !storageDegraded;
+    const statusCode = healthy ? 200 : 503;
+
+    if (!healthy) {
+      structuredLogger.warn('health.check.degraded', {
+        requestId: req.requestId,
+        status: statusCode,
+        latencyMs: Date.now() - startedAt,
+        meta: {
+          postgresqlStatus: postgresql.status,
+          storageMode: storage.mode,
+          storageStatus: storage.status,
+        },
+      });
+    }
+
+    res.status(statusCode).json({
+      status: healthy ? 'ok' : 'degraded',
+      service: 'kudula-web-api',
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+      latencyMs: Date.now() - startedAt,
+      checks: {
+        postgresql,
+        storage,
+        email: {
+          provider: 'resend',
+          configured: isResendEmailConfigured(),
+          mode: isResendEmailConfigured() ? 'resend' : 'preview_fallback',
+        },
+        ai: {
+          provider: 'gemini',
+          configured: aiOrchestrator.isPrimaryConfigured(),
+        },
+      },
+    });
+  });
 
   // Versioned REST + SSE API
   app.use('/api/v1', createV1Router());
@@ -48,7 +126,12 @@ async function startServer(): Promise<void> {
   app.use(rfc9457ErrorHandler);
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Kudula Web] Servidor activo em http://0.0.0.0:${PORT} (${isProduction ? 'prod' : 'dev'})`);
+    structuredLogger.info('server.started', {
+      meta: {
+        port: PORT,
+        env: isProduction ? 'production' : 'development',
+      },
+    });
   });
 
   // Mount authenticated Kudu Voice WebSocket relay (/api/v1/voice/live)
@@ -58,9 +141,29 @@ async function startServer(): Promise<void> {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
   server.requestTimeout = 180_000;
+
+  const shutdown = () => {
+    void (async () => {
+      try {
+        await foundationStore.waitForPendingWrites();
+        await closeDatabasePool();
+      } catch {
+        // Non-fatal on exit
+      } finally {
+        process.exit(0);
+      }
+    })();
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 startServer().catch((err) => {
-  console.error('[Kudula Web] Falha crítica ao iniciar servidor:', err);
+  structuredLogger.error('server.boot_failed', {
+    errorCode: 'SERVER_BOOT_FAILED',
+    meta: {
+      error: err instanceof Error ? { name: err.name, message: err.message } : { type: typeof err },
+    },
+  });
   process.exit(1);
 });

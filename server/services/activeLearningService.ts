@@ -529,6 +529,44 @@ function resolveLearningOriginContext(
 ): ResolvedOriginContext {
   const originType = input.originType;
 
+  let validatedWorkspaceId: string | null = null;
+  if (input.workspaceId && input.workspaceId.trim()) {
+    const ws = foundationStore.workspaceRepo.findById(input.workspaceId.trim());
+    if (!ws) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'WORKSPACE_NOT_FOUND',
+        title: pickServerLocale(locale, {
+          pt: 'Workspace não encontrado',
+          en: 'Workspace not found',
+          fr: 'Espace de travail introuvable',
+        }),
+        detail: pickServerLocale(locale, {
+          pt: 'O workspace indicado não existe na sua conta.',
+          en: 'The specified workspace does not exist in your account.',
+          fr: 'L’espace de travail indiqué n’existe pas dans votre compte.',
+        }),
+      });
+    }
+    if (ws.ownerId !== userId) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'WORKSPACE_FORBIDDEN',
+        title: pickServerLocale(locale, {
+          pt: 'Acesso negado ao workspace',
+          en: 'Workspace access denied',
+          fr: 'Accès à l’espace de travail refusé',
+        }),
+        detail: pickServerLocale(locale, {
+          pt: 'Não tem permissão para associar atividades ao workspace de outro utilizador.',
+          en: 'You do not have permission to associate activities with another user’s workspace.',
+          fr: 'Vous n’avez pas l’autorisation d’associer des activités à l’espace d’un autre utilisateur.',
+        }),
+      });
+    }
+    validatedWorkspaceId = ws.id;
+  }
+
   if (originType === 'document') {
     const docs = resolveOwnedDocumentsByIds(userId, input.sourceDocumentIds ?? [], locale, true);
     const evidence = buildSourceEvidenceBlock(docs, [], 14);
@@ -546,7 +584,7 @@ function resolveLearningOriginContext(
         docs.length === 1
           ? docs[0].title
           : `${docs[0].title} (+${docs.length - 1})`,
-      workspaceId: input.workspaceId ?? null,
+      workspaceId: validatedWorkspaceId,
       courseId: null,
       moduleId: null,
       lessonId: null,
@@ -677,7 +715,7 @@ function resolveLearningOriginContext(
     return {
       originType: 'lesson',
       originTitle: foundLesson.title,
-      workspaceId: input.workspaceId ?? detail.course.workspaceId ?? null,
+      workspaceId: validatedWorkspaceId ?? detail.course.workspaceId ?? null,
       courseId: detail.course.id,
       moduleId: foundModule.id,
       lessonId: foundLesson.id,
@@ -735,7 +773,7 @@ function resolveLearningOriginContext(
     return {
       originType: 'module',
       originTitle: foundModule.title,
-      workspaceId: input.workspaceId ?? detail.course.workspaceId ?? null,
+      workspaceId: validatedWorkspaceId ?? detail.course.workspaceId ?? null,
       courseId: detail.course.id,
       moduleId: foundModule.id,
       lessonId: null,
@@ -775,7 +813,7 @@ function resolveLearningOriginContext(
   return {
     originType: 'course',
     originTitle: detail.course.title,
-    workspaceId: input.workspaceId ?? detail.course.workspaceId ?? null,
+    workspaceId: validatedWorkspaceId ?? detail.course.workspaceId ?? null,
     courseId: detail.course.id,
     moduleId: null,
     lessonId: null,
@@ -1612,6 +1650,28 @@ export function listExercisesForUser(
     exerciseType?: LearningExerciseType;
   },
 ): LearningExerciseClientView[] {
+  if (filters?.workspaceId) {
+    const ws = foundationStore.workspaceRepo.findById(filters.workspaceId);
+    if (ws && ws.ownerId !== ownerId) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'WORKSPACE_FORBIDDEN',
+        title: 'Acesso negado ao workspace',
+        detail: 'Não tem permissão para listar atividades do workspace de outro utilizador.',
+      });
+    }
+  }
+  if (filters?.courseId) {
+    const course = foundationStore.courseRepo.findCourseById(filters.courseId);
+    if (course && course.ownerId !== ownerId) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'COURSE_FORBIDDEN',
+        title: 'Acesso negado ao curso',
+        detail: 'Não tem permissão para listar atividades de um curso pertencente a outro utilizador.',
+      });
+    }
+  }
   const records = foundationStore.learningExerciseRepo.listByOwner(ownerId, filters);
   return records.map((ex) => sanitizeExerciseForClient(ex, ownerId));
 }
@@ -2382,6 +2442,25 @@ export function recordTelemetryForUser(
     // Ensure caller owns the exercise
     requireOwnedExercise(input.exerciseId, ownerId, locale);
   }
+  if (input.courseId) {
+    const course = foundationStore.courseRepo.findCourseById(input.courseId);
+    if (!course) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'COURSE_NOT_FOUND',
+        title: 'Curso não encontrado',
+        detail: 'O curso indicado não existe.',
+      });
+    }
+    if (course.ownerId !== ownerId) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'COURSE_FORBIDDEN',
+        title: 'Acesso negado ao curso',
+        detail: 'Não tem permissão para registar telemetria num curso de outro utilizador.',
+      });
+    }
+  }
   return appendTelemetryEvent({
     userId: ownerId,
     courseId: input.courseId ?? null,
@@ -2398,5 +2477,16 @@ export function listTelemetryForUser(
   ownerId: string,
   filters?: { exerciseId?: string; lessonId?: string; limit?: number },
 ): LearningTelemetryEventRecord[] {
+  if (filters?.exerciseId) {
+    const ex = foundationStore.learningExerciseRepo.findById(filters.exerciseId);
+    if (ex && ex.ownerId !== ownerId) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'EXERCISE_FORBIDDEN',
+        title: 'Acesso negado à atividade',
+        detail: 'Não tem permissão para consultar eventos de uma atividade pertencente a outro utilizador.',
+      });
+    }
+  }
   return foundationStore.learningTelemetryRepo.listByUser(ownerId, filters);
 }

@@ -265,6 +265,7 @@ export function OtpVerificationScreen({
   };
 
   const handleAutofillPreview = () => {
+    if (!challenge.deliveryPreviewCode) return;
     const chars = challenge.deliveryPreviewCode.slice(0, 6).split('');
     setDigits(chars);
     setFailure(null);
@@ -487,7 +488,7 @@ export function OtpVerificationScreen({
             </div>
           )}
 
-          {!isExpired && !isLocked && (
+          {!isExpired && !isLocked && challenge.deliveryPreviewCode && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-accent-cyan)]/30 bg-[var(--color-accent-cyan)]/8 px-3.5 py-2.5 text-xs">
               <div className="flex items-center gap-2">
                 <KeyRound className="h-3.5 w-3.5 text-[var(--color-accent-cyan)] shrink-0" />
@@ -509,6 +510,19 @@ export function OtpVerificationScreen({
               >
                 {L({ pt: 'Preencher código', en: 'Autofill code', fr: 'Remplir le code' })}
               </button>
+            </div>
+          )}
+
+          {!isExpired && !isLocked && !challenge.deliveryPreviewCode && (
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 px-3.5 py-2.5 text-xs text-[var(--color-text-secondary)]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-status-success)] shrink-0" />
+              <span>
+                {L({
+                  pt: `Enviámos o código de 6 dígitos para ${challenge.maskedEmail}. Verifique a caixa de entrada e a pasta de spam.`,
+                  en: `We sent a 6-digit code to ${challenge.maskedEmail}. Check your inbox and spam folder.`,
+                  fr: `Nous avons envoyé un code à 6 chiffres à ${challenge.maskedEmail}. Vérifiez votre boîte de réception et vos spams.`,
+                })}
+              </span>
             </div>
           )}
 

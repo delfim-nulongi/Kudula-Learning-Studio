@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import type { ProblemDetails } from '../../src/types/contracts.ts';
 import { pickServerLocale } from '../services/ai/localePrompt.ts';
+import { structuredLogger } from '../services/logger.ts';
 
 export class ApiProblemError extends Error {
   public readonly status: number;
@@ -87,6 +88,17 @@ export function rfc9457ErrorHandler(
   }
 
   if (err instanceof ApiProblemError) {
+    if (err.status >= 500) {
+      structuredLogger.error('http.api_problem_error', {
+        requestId,
+        userId: req.authUser?.id,
+        method: req.method,
+        path: req.originalUrl,
+        status: err.status,
+        errorCode: err.code,
+        message: err.title,
+      });
+    }
     const body: ProblemDetails = {
       type: err.type,
       title: err.title,
@@ -102,8 +114,18 @@ export function rfc9457ErrorHandler(
     return;
   }
 
-  // Never leak raw stack traces or internal server details to client
-  console.error(`[Kudula API Error] requestId=${requestId}`, err);
+  // Never leak raw stack traces, credentials, or internal server details to client or logs
+  structuredLogger.error('http.unhandled_error', {
+    requestId,
+    userId: req.authUser?.id,
+    method: req.method,
+    path: req.originalUrl,
+    status: 500,
+    errorCode: 'INTERNAL_ERROR',
+    meta: {
+      error: err instanceof Error ? { name: err.name, message: err.message } : { type: typeof err },
+    },
+  });
   const fallback: ProblemDetails = {
     type: 'https://kudula.ao/problems/internal_error',
     title: pickServerLocale(reqLocale, {

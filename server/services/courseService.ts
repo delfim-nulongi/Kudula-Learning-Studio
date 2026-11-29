@@ -98,6 +98,53 @@ function describeDifficulty(level: CourseDifficultyLevel, locale: AppLocale): st
 }
 
 /**
+ * Validates an optional workspaceId when supplied so a caller can never bind or
+ * query a course against another user's workspace (Anti-IDOR).
+ */
+function assertOwnedOptionalWorkspace(
+  userId: string,
+  workspaceId: string | null | undefined,
+  locale: AppLocale,
+): string | null {
+  const trimmed = typeof workspaceId === 'string' ? workspaceId.trim() : '';
+  if (!trimmed) return null;
+  const ws = foundationStore.workspaceRepo.findById(trimmed);
+  if (!ws) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'WORKSPACE_NOT_FOUND',
+      title: pickServerLocale(locale, {
+        pt: 'Workspace não encontrado',
+        en: 'Workspace not found',
+        fr: 'Espace de travail introuvable',
+      }),
+      detail: pickServerLocale(locale, {
+        pt: 'O workspace indicado não existe na sua conta.',
+        en: 'The specified workspace does not exist in your account.',
+        fr: 'L’espace de travail indiqué n’existe pas dans votre compte.',
+      }),
+    });
+  }
+  if (ws.ownerId !== userId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'WORKSPACE_FORBIDDEN',
+      title: pickServerLocale(locale, {
+        pt: 'Acesso negado ao workspace',
+        en: 'Workspace access denied',
+        fr: 'Accès à l’espace de travail refusé',
+      }),
+      detail: pickServerLocale(locale, {
+        pt: 'Não tem permissão para aceder ou associar recursos a um workspace de outro utilizador.',
+        en: 'You do not have permission to access or bind resources to another user’s workspace.',
+        fr: 'Vous n’avez pas l’autorisation d’accéder ou d’associer des ressources à l’espace d’un autre utilisateur.',
+      }),
+    });
+  }
+  return ws.id;
+}
+
+/**
  * Validates that every sourceDocumentId exists, belongs to the requesting user, and is ready.
  * Never allows cross-user document access (AC-12).
  */
@@ -480,6 +527,7 @@ export async function generateCourseCurriculum(
 ): Promise<GenerateCourseResponse> {
   const startedAt = Date.now();
   const locale = getEffectiveLocale(user, localeOverride);
+  const ownedWorkspaceId = assertOwnedOptionalWorkspace(user.id, input.workspaceId, locale);
   const documents = resolveOwnedReadyDocuments(user.id, input.sourceDocumentIds, locale);
   const { chunks, totalWords } = sampleCourseSourceChunks(documents, 16);
 
@@ -609,7 +657,7 @@ export async function generateCourseCurriculum(
   const courseRecord: CourseRecord = {
     id: draftCourseId,
     ownerId: user.id,
-    workspaceId: input.workspaceId ?? null,
+    workspaceId: ownedWorkspaceId,
     title: input.title?.trim() || parsed.title,
     description: input.description?.trim() || parsed.description,
     topic: input.topic?.trim() || parsed.topic,
@@ -706,7 +754,11 @@ function buildValidatedCourseHierarchy(
     });
   }
 
-  // Validate ownership & existence of all attached sources (AC-12, Etapa E)
+  // Validate optional workspace ownership + existence/ownership of all attached sources (AC-12, Etapa E)
+  const validatedWorkspaceId =
+    payload.workspaceId !== undefined
+      ? assertOwnedOptionalWorkspace(user.id, payload.workspaceId, locale)
+      : existingCourse?.workspaceId ?? null;
   const ownedDocs = resolveOwnedReadyDocuments(user.id, payload.sourceDocumentIds, locale);
   const ownedDocById = new Map(ownedDocs.map((d) => [d.id, d]));
 
@@ -800,7 +852,7 @@ function buildValidatedCourseHierarchy(
   const course: CourseRecord = {
     id: courseId,
     ownerId: user.id,
-    workspaceId: payload.workspaceId !== undefined ? payload.workspaceId : existingCourse?.workspaceId ?? null,
+    workspaceId: validatedWorkspaceId,
     title,
     description,
     topic: topic || title,
@@ -893,6 +945,9 @@ function buildValidatedCourseHierarchy(
 }
 
 export function listCoursesForUser(userId: string, workspaceId?: string | null): CourseSummary[] {
+  if (workspaceId && workspaceId.trim()) {
+    assertOwnedOptionalWorkspace(userId, workspaceId, 'pt-AO');
+  }
   return foundationStore.courseRepo.listByOwner(userId, workspaceId);
 }
 

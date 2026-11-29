@@ -360,7 +360,8 @@ export interface RecoveryRequestResponse {
   expiresAt: string;
   ttlSeconds: number;
   maxAttempts: number;
-  deliveryPreviewCode: string;
+  deliveryPreviewCode?: string;
+  deliveryMethod?: 'resend_email' | 'preview_fallback';
 }
 
 export interface RecoveryVerifyResponse {

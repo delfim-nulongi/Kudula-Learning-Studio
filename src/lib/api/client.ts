@@ -395,68 +395,152 @@ export async function streamTaskEvents(
   onEvent: (event: TaskSseEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const headers: Record<string, string> = {
-    Accept: 'text/event-stream',
-    'X-Request-ID': generateClientId('sse'),
-    'X-Kudula-Locale': currentApiLocale,
-    'Accept-Language': currentApiLocale,
-  };
-  if (inMemoryBearerToken) {
-    headers.Authorization = `Bearer ${inMemoryBearerToken}`;
-  }
+  let lastEventId = 0;
+  let reachedTerminal = false;
+  const maxReconnects = 3;
 
-  const response = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/events`, {
-    method: 'GET',
-    headers,
-    signal,
-  });
+  for (let attempt = 0; attempt <= maxReconnects; attempt++) {
+    if (signal?.aborted) return;
 
-  if (!response.ok || !response.body) {
-    throw new KudulaApiError({
-      type: 'https://kudula.ao/problems/sse_error',
-      title: locMsg({
-        pt: 'Falha ao abrir canal de eventos',
-        en: 'Failed to open event stream',
-        fr: 'Échec de l’ouverture du flux d’événements',
-      }),
-      status: response.status,
-      detail: locMsg({
-        pt: 'Não foi possível subscrever os eventos em tempo real desta tarefa.',
-        en: 'Could not subscribe to real-time events for this task.',
-        fr: 'Impossible de s’abonner aux événements en temps réel de cette tâche.',
-      }),
-      instance: `/api/v1/tasks/${taskId}/events`,
-      code: 'SSE_ERROR',
-      requestId: response.headers.get('X-Request-ID') ?? generateClientId('sse'),
-    });
-  }
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 350 * attempt));
+      if (signal?.aborted) return;
+    }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+      'X-Request-ID': generateClientId('sse'),
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+    if (lastEventId > 0) {
+      headers['Last-Event-ID'] = String(lastEventId);
+    }
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    let response: Response;
+    try {
+      response = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/events`, {
+        method: 'GET',
+        headers,
+        signal,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (attempt < maxReconnects) continue;
+      throw err;
+    }
 
-    const frames = buffer.split('\n\n');
-    buffer = frames.pop() ?? '';
+    if (!response.ok || !response.body) {
+      if (response.status >= 400 && response.status < 500) {
+        throw new KudulaApiError({
+          type: 'https://kudula.ao/problems/sse_error',
+          title: locMsg({
+            pt: 'Falha ao abrir canal de eventos',
+            en: 'Failed to open event stream',
+            fr: 'Échec de l’ouverture du flux d’événements',
+          }),
+          status: response.status,
+          detail: locMsg({
+            pt: 'Não foi possível subscrever os eventos em tempo real desta tarefa.',
+            en: 'Could not subscribe to real-time events for this task.',
+            fr: 'Impossible de s’abonner aux événements en temps réel de cette tâche.',
+          }),
+          instance: `/api/v1/tasks/${taskId}/events`,
+          code: 'SSE_ERROR',
+          requestId: response.headers.get('X-Request-ID') ?? generateClientId('sse'),
+        });
+      }
+      if (attempt < maxReconnects) continue;
+      throw new KudulaApiError({
+        type: 'https://kudula.ao/problems/sse_error',
+        title: locMsg({
+          pt: 'Falha ao abrir canal de eventos',
+          en: 'Failed to open event stream',
+          fr: 'Échec de l’ouverture du flux d’événements',
+        }),
+        status: response.status,
+        detail: locMsg({
+          pt: 'Não foi possível subscrever os eventos em tempo real desta tarefa.',
+          en: 'Could not subscribe to real-time events for this task.',
+          fr: 'Impossible de s’abonner aux événements en temps réel de cette tâche.',
+        }),
+        instance: `/api/v1/tasks/${taskId}/events`,
+        code: 'SSE_ERROR',
+        requestId: response.headers.get('X-Request-ID') ?? generateClientId('sse'),
+      });
+    }
 
-    for (const frame of frames) {
-      const dataLine = frame
-        .split('\n')
-        .find((line) => line.startsWith('data:'));
-      if (!dataLine) continue;
-      const jsonStr = dataLine.slice('data:'.length).trim();
-      if (!jsonStr) continue;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    const processTaskFrame = (frame: string) => {
+      let frameId: number | null = null;
+      const dataLines: string[] = [];
+      for (const line of frame.split('\n')) {
+        if (line.startsWith(':')) continue;
+        if (line.startsWith('id:')) {
+          const parsedId = Number.parseInt(line.slice('id:'.length).trim(), 10);
+          if (Number.isSafeInteger(parsedId) && parsedId > 0) {
+            frameId = parsedId;
+          }
+        } else if (line.startsWith('data:')) {
+          dataLines.push(line.slice('data:'.length).trim());
+        }
+      }
+      if (frameId !== null && frameId <= lastEventId) {
+        return; // Deduplicate already processed event
+      }
+      if (frameId !== null) {
+        lastEventId = frameId;
+      }
+      if (dataLines.length === 0) return;
+      const jsonStr = dataLines.join('\n');
+      if (!jsonStr) return;
       try {
         const parsed = JSON.parse(jsonStr) as TaskSseEvent;
+        if (
+          parsed.type === 'task.completed' ||
+          parsed.type === 'task.failed' ||
+          parsed.type === 'task.cancelled' ||
+          parsed.task?.state === 'completed' ||
+          parsed.task?.state === 'failed' ||
+          parsed.task?.state === 'cancelled'
+        ) {
+          reachedTerminal = true;
+        }
         onEvent(parsed);
       } catch {
         // Ignore malformed comment/heartbeat chunks
       }
+    };
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+        for (const frame of frames) {
+          if (frame.trim()) processTaskFrame(frame);
+        }
+      }
+      if (buffer.trim()) {
+        processTaskFrame(buffer);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (reachedTerminal) return;
+      if (attempt < maxReconnects) continue;
+      throw err;
     }
+
+    if (reachedTerminal) return;
   }
 }
 
@@ -470,75 +554,44 @@ async function postSseStream<TDone>(
   signal?: AbortSignal,
 ): Promise<TDone> {
   const requestId = generateClientId('sse');
-  const headers: Record<string, string> = {
-    Accept: 'text/event-stream',
-    'Content-Type': 'application/json',
-    'X-Request-ID': requestId,
-    'X-Kudula-Locale': currentApiLocale,
-    'Accept-Language': currentApiLocale,
-  };
-  if (inMemoryBearerToken) {
-    headers.Authorization = `Bearer ${inMemoryBearerToken}`;
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(`/api/v1${path}`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body ?? {}),
-      signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw err;
-    }
-    throw new KudulaApiError({
-      type: 'https://kudula.ao/problems/network_error',
-      title: locMsg({
-        pt: 'Falha de ligação ao servidor Kudula',
-        en: 'Connection to Kudula server failed',
-        fr: 'Échec de connexion au serveur Kudula',
-      }),
-      status: 0,
-      detail: locMsg({
-        pt: 'Não foi possível abrir o canal em tempo real com o servidor.',
-        en: 'Could not open a real-time channel with the server.',
-        fr: 'Impossible d’ouvrir le canal en temps réel avec le serveur.',
-      }),
-      instance: `/api/v1${path}`,
-      code: 'NETWORK_ERROR',
-      requestId,
-    });
-  }
-
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!response.ok || !response.body || !contentType.includes('text/event-stream')) {
-    throw await parseErrorResponse(response, path, requestId);
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
+  let streamId: string | null = null;
+  let lastEventId = 0;
   let finalResult: TDone | undefined;
   let streamError: { code?: string; title?: string; detail?: string } | null = null;
+  const maxReconnects = 3;
 
   const processFrame = (frame: string) => {
     let eventName = 'message';
+    let frameId: number | null = null;
     const dataLines: string[] = [];
     for (const line of frame.split('\n')) {
       if (line.startsWith(':')) continue;
-      if (line.startsWith('event:')) {
+      if (line.startsWith('id:')) {
+        const parsedId = Number.parseInt(line.slice('id:'.length).trim(), 10);
+        if (Number.isSafeInteger(parsedId) && parsedId > 0) {
+          frameId = parsedId;
+        }
+      } else if (line.startsWith('event:')) {
         eventName = line.slice('event:'.length).trim();
       } else if (line.startsWith('data:')) {
         dataLines.push(line.slice('data:'.length).trim());
       }
     }
+    if (frameId !== null && frameId <= lastEventId) {
+      return; // Strictly deduplicate replayed events
+    }
+    if (frameId !== null) {
+      lastEventId = frameId;
+    }
     if (dataLines.length === 0) return;
     const raw = dataLines.join('\n');
     try {
       const payload = JSON.parse(raw) as Record<string, unknown>;
-      if (eventName === 'status') {
+      if (eventName === 'stream_init') {
+        if (typeof payload.streamId === 'string' && payload.streamId) {
+          streamId = payload.streamId;
+        }
+      } else if (eventName === 'status') {
         handlers.onStatus?.(
           typeof payload.stage === 'string' ? payload.stage : '',
           typeof payload.detail === 'string' ? payload.detail : undefined,
@@ -575,19 +628,117 @@ async function postSseStream<TDone>(
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    const frames = buffer.split('\n\n');
-    buffer = frames.pop() ?? '';
-    for (const frame of frames) {
-      if (frame.trim()) processFrame(frame);
+  for (let attempt = 0; attempt <= maxReconnects; attempt++) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
     }
-  }
-  if (buffer.trim()) {
-    processFrame(buffer);
+
+    const isResume = attempt > 0 && Boolean(streamId);
+    if (attempt > 0) {
+      await new Promise((r) => setTimeout(r, 350 * attempt));
+    }
+
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+    };
+    if (!isResume) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+    if (isResume && lastEventId > 0) {
+      headers['Last-Event-ID'] = String(lastEventId);
+    }
+
+    const targetUrl = isResume
+      ? `/api/v1${path}/${encodeURIComponent(streamId!)}`
+      : `/api/v1${path}`;
+
+    let response: Response;
+    try {
+      response = await fetch(targetUrl, {
+        method: isResume ? 'GET' : 'POST',
+        headers,
+        body: isResume ? undefined : JSON.stringify(body ?? {}),
+        signal,
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      if (streamId && attempt < maxReconnects) continue;
+      throw new KudulaApiError({
+        type: 'https://kudula.ao/problems/network_error',
+        title: locMsg({
+          pt: 'Falha de ligação ao servidor Kudula',
+          en: 'Connection to Kudula server failed',
+          fr: 'Échec de connexion au serveur Kudula',
+        }),
+        status: 0,
+        detail: locMsg({
+          pt: 'Não foi possível abrir o canal em tempo real com o servidor.',
+          en: 'Could not open a real-time channel with the server.',
+          fr: 'Impossible d’ouvrir le canal en temps réel avec le serveur.',
+        }),
+        instance: targetUrl,
+        code: 'NETWORK_ERROR',
+        requestId,
+      });
+    }
+
+    const headerStreamId = response.headers.get('X-Stream-Id');
+    if (headerStreamId) {
+      streamId = headerStreamId;
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.ok || !response.body || !contentType.includes('text/event-stream')) {
+      if (response.status >= 400 && response.status < 500) {
+        throw await parseErrorResponse(response, path, requestId);
+      }
+      if (streamId && attempt < maxReconnects) continue;
+      throw await parseErrorResponse(response, path, requestId);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+        for (const frame of frames) {
+          if (frame.trim()) processFrame(frame);
+        }
+      }
+      if (buffer.trim()) {
+        processFrame(buffer);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      if (finalResult !== undefined || streamError !== null) {
+        break;
+      }
+      if (streamId && attempt < maxReconnects) {
+        continue;
+      }
+      throw err;
+    }
+
+    if (finalResult !== undefined || streamError !== null || !streamId) {
+      break;
+    }
   }
 
   if (streamError) {
@@ -701,6 +852,12 @@ export const kudulaApi = {
     request<AuthSession>('/auth/recovery/reset-password', {
       method: 'POST',
       body: input,
+      skipAuth: true,
+    }),
+
+  restoreSession: () =>
+    request<AuthSession>('/auth/session', {
+      method: 'GET',
       skipAuth: true,
     }),
 

@@ -5,6 +5,7 @@ import type {
   AIProviderDescriptor,
 } from '../../../../src/types/contracts.ts';
 import { ApiProblemError } from '../../../middleware/errorHandler.ts';
+import { structuredLogger } from '../../logger.ts';
 import type {
   AIGenerationRequest,
   AIGenerationResponse,
@@ -175,6 +176,8 @@ export class GeminiProviderAdapter implements AIProviderInterface {
 
   // Circuit breaker: temporarily deprioritize a model experiencing 503/429/timeout spikes
   private readonly degradedUntilMs = new Map<string, number>();
+  // Circuit breaker when upstream HTTP proxy buffers/stalls generateContentStream
+  private streamTransportDegradedUntilMs = 0;
 
   private getApiKey(): string | undefined {
     const raw = process.env.GEMINI_API_KEY?.trim();
@@ -402,19 +405,40 @@ export class GeminiProviderAdapter implements AIProviderInterface {
             break;
           }
 
-          console.warn(
-            `[Kudula Gemini] generateText model=${candidateModel} failed (no remaining fallback):`,
-            errSummary,
-          );
+          const mapped = mapGeminiErrorToProblem(err, candidateModel);
+          structuredLogger.error(mapped.code === 'AI_TIMEOUT' ? 'ai.timeout' : 'ai.request.failed', {
+            status: mapped.status,
+            latencyMs: Date.now() - started,
+            errorCode: mapped.code,
+            meta: {
+              provider: this.id,
+              model: candidateModel,
+              mode: 'generate_text',
+            },
+          });
           if (isTransientOrOverloadError(err)) {
             this.markDegraded(candidateModel);
           }
-          throw mapGeminiErrorToProblem(err, candidateModel);
+          throw mapped;
         }
       }
     }
 
     throw mapGeminiErrorToProblem(lastError, request.model);
+  }
+
+  private async emitProgressiveDeltas(
+    text: string,
+    onDelta: (chunkText: string) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (!text) return;
+    const chunks = text.match(/.{1,120}(?:\s+|$)/gs) ?? [text];
+    for (const chunk of chunks) {
+      if (signal?.aborted) break;
+      onDelta(chunk);
+      await sleep(15);
+    }
   }
 
   public async generateTextStream(
@@ -424,6 +448,20 @@ export class GeminiProviderAdapter implements AIProviderInterface {
     const started = Date.now();
     const candidates = this.getCandidateModels(request.model);
     let lastError: unknown;
+
+    // If upstream streaming transport recently stalled, use fast non-streaming Gemini call
+    // and stream semantic chunks to SSE subscribers so responses never hang for 30s+.
+    if (Date.now() < this.streamTransportDegradedUntilMs) {
+      const res = await this.generateText({
+        model: request.model,
+        prompt: request.prompt,
+        systemInstruction: request.systemInstruction,
+        maxOutputTokens: request.maxOutputTokens,
+        responseMimeType: request.responseMimeType,
+      });
+      await this.emitProgressiveDeltas(res.text, request.onDelta, request.signal);
+      return res;
+    }
 
     for (let idx = 0; idx < candidates.length; idx++) {
       if (request.signal?.aborted) {
@@ -436,7 +474,7 @@ export class GeminiProviderAdapter implements AIProviderInterface {
       }
 
       const candidateModel = candidates[idx];
-      const firstTokenTimeoutMs = candidateModel === PRIMARY_FAST_MODEL ? 20_000 : 18_000;
+      const firstTokenTimeoutMs = candidateModel === PRIMARY_FAST_MODEL ? 12_000 : 10_000;
       let fullText = '';
       let emittedAnyChunk = false;
 
@@ -536,7 +574,42 @@ export class GeminiProviderAdapter implements AIProviderInterface {
           continue;
         }
 
-        throw mapGeminiErrorToProblem(err, candidateModel);
+        // Final resilience net: if upstream SSE transport stalled/timed out before any token arrived,
+        // execute real generateContent() and progressively emit chunks into our SSE stream.
+        if (!emittedAnyChunk && isTransientOrOverloadError(err)) {
+          this.streamTransportDegradedUntilMs = Date.now() + 5 * 60_000;
+          structuredLogger.warn('ai.stream.transport_fallback', {
+            latencyMs: Date.now() - started,
+            errorCode: 'AI_STREAM_TIMEOUT_FALLBACK',
+            meta: {
+              provider: this.id,
+              model: candidateModel,
+              fallbackMode: 'generate_content_chunked',
+            },
+          });
+          const fallbackRes = await this.generateText({
+            model: request.model,
+            prompt: request.prompt,
+            systemInstruction: request.systemInstruction,
+            maxOutputTokens: request.maxOutputTokens,
+            responseMimeType: request.responseMimeType,
+          });
+          await this.emitProgressiveDeltas(fallbackRes.text, request.onDelta, request.signal);
+          return fallbackRes;
+        }
+
+        const mapped = mapGeminiErrorToProblem(err, candidateModel);
+        structuredLogger.error(mapped.code === 'AI_TIMEOUT' ? 'ai.stream.timeout' : 'ai.stream.failed', {
+          status: mapped.status,
+          latencyMs: Date.now() - started,
+          errorCode: mapped.code,
+          meta: {
+            provider: this.id,
+            model: candidateModel,
+            mode: 'generate_text_stream',
+          },
+        });
+        throw mapped;
       }
     }
 
@@ -753,6 +826,9 @@ export class GeminiProviderAdapter implements AIProviderInterface {
         client.models.embedContent({
           model,
           contents: cleaned,
+          config: {
+            outputDimensionality: 768,
+          },
         }),
       model,
     );

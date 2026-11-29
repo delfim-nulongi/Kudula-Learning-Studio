@@ -368,11 +368,8 @@ export async function completeChunkedUploadSession(input: {
 }
 
 export function abortChunkedUploadSession(uploadId: string, ownerId: string): { aborted: boolean } {
-  const session = activeSessions.get(uploadId);
-  if (session && session.ownerId === ownerId) {
-    activeSessions.delete(uploadId);
-    cleanupSessionDisk(uploadId);
-    return { aborted: true };
-  }
-  return { aborted: false };
+  const session = getOwnedSession(uploadId, ownerId);
+  activeSessions.delete(session.id);
+  cleanupSessionDisk(session.id);
+  return { aborted: true };
 }

@@ -408,7 +408,7 @@ export function buildKuduVoiceSessionContext(payload: VoiceTicketPayload): {
         })();
 
   const toolsContext: VoiceToolExecutionContext = {
-    searchLinkedDocuments: (query: string) => {
+    searchLinkedDocuments: async (query: string) => {
       if (linkedDocuments.length === 0) {
         return {
           found: false,
@@ -418,7 +418,7 @@ export function buildKuduVoiceSessionContext(payload: VoiceTicketPayload): {
         };
       }
 
-      const matches = retrieveRelevantChunks({
+      const matches = await retrieveRelevantChunks({
         query: query || activeDoc?.title || 'resumo',
         documents: linkedDocuments,
         activeDocumentId: activeDoc?.id ?? null,

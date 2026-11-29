@@ -1,19 +1,16 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
+import {
+  deleteStorageObject,
+  getStorageObject,
+  putStorageObject,
+} from './storageService.ts';
 
-const AVATARS_DIR = path.resolve(process.cwd(), '.kudula-data', 'avatars');
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
 
 const SAFE_AVATAR_FILENAME_RE = /^avatar_[a-zA-Z0-9_-]{4,80}\.(png|jpg|webp)$/;
 
-function ensureAvatarsDir(): void {
-  if (!fs.existsSync(AVATARS_DIR)) {
-    fs.mkdirSync(AVATARS_DIR, { recursive: true });
-  }
-}
-
-function resolveConfinedPath(filename: string): string {
+function validateAvatarFilename(filename: string): string {
   if (!SAFE_AVATAR_FILENAME_RE.test(filename)) {
     throw new ApiProblemError({
       status: 400,
@@ -22,16 +19,7 @@ function resolveConfinedPath(filename: string): string {
       detail: 'O identificador do avatar solicitado não é válido.',
     });
   }
-  const resolved = path.resolve(AVATARS_DIR, filename);
-  if (!resolved.startsWith(AVATARS_DIR + path.sep)) {
-    throw new ApiProblemError({
-      status: 400,
-      code: 'INVALID_AVATAR_PATH',
-      title: 'Caminho de ficheiro inválido',
-      detail: 'Caminho de avatar fora do directório permitido.',
-    });
-  }
-  return resolved;
+  return filename;
 }
 
 /**
@@ -62,11 +50,11 @@ function detectVerifiedImageFormat(buffer: Buffer): { ext: 'png' | 'jpg' | 'webp
   return null;
 }
 
-export function saveUserAvatarFile(
+export async function saveUserAvatarFile(
   userId: string,
   buffer: Buffer,
   previousAvatarUrl?: string | null,
-): { avatarUrl: string; filename: string; mimeType: string } {
+): Promise<{ avatarUrl: string; filename: string; mimeType: string }> {
   if (!buffer || buffer.length === 0) {
     throw new ApiProblemError({
       status: 400,
@@ -94,16 +82,19 @@ export function saveUserAvatarFile(
     });
   }
 
-  ensureAvatarsDir();
   const safeUserSlug = userId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'user';
-  const filename = `avatar_${safeUserSlug}_${Date.now()}.${verified.ext}`;
-  const targetPath = resolveConfinedPath(filename);
+  const filename = validateAvatarFilename(`avatar_${safeUserSlug}_${Date.now()}.${verified.ext}`);
 
-  fs.writeFileSync(targetPath, buffer);
+  await putStorageObject({
+    bucket: 'avatars',
+    objectKey: filename,
+    buffer,
+    contentType: verified.mime,
+  });
 
   // Clean up previous custom avatar file safely if present
   if (previousAvatarUrl) {
-    deleteUserAvatarFileByUrl(previousAvatarUrl);
+    await deleteUserAvatarFileByUrl(previousAvatarUrl);
   }
 
   return {
@@ -113,25 +104,33 @@ export function saveUserAvatarFile(
   };
 }
 
-export function deleteUserAvatarFileByUrl(avatarUrl: string | null | undefined): void {
+export async function deleteUserAvatarFileByUrl(
+  avatarUrl: string | null | undefined,
+): Promise<void> {
   if (!avatarUrl || !avatarUrl.startsWith('/api/v1/avatars/')) return;
   const filename = avatarUrl.slice('/api/v1/avatars/'.length).split('?')[0];
   if (!SAFE_AVATAR_FILENAME_RE.test(filename)) return;
   try {
-    const resolved = resolveConfinedPath(filename);
-    if (fs.existsSync(resolved)) {
-      fs.unlinkSync(resolved);
-    }
+    await deleteStorageObject({
+      bucket: 'avatars',
+      objectKey: filename,
+    });
   } catch {
     // Best-effort cleanup
   }
 }
 
-export function resolveUserAvatarFile(filename: string): { filePath: string; mimeType: string } | null {
-  const filePath = resolveConfinedPath(filename);
-  if (!fs.existsSync(filePath)) return null;
-  const ext = path.extname(filename).toLowerCase();
+export async function resolveUserAvatarFile(
+  filename: string,
+): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  const safeName = validateAvatarFilename(filename);
+  const buffer = await getStorageObject({
+    bucket: 'avatars',
+    objectKey: safeName,
+  });
+  if (!buffer) return null;
+  const ext = path.extname(safeName).toLowerCase();
   const mimeType =
     ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
-  return { filePath, mimeType };
+  return { buffer, mimeType };
 }
