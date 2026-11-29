@@ -11,6 +11,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { pickLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 import type {
   ComparisonMatrixRow,
   EpistemicStatus,
@@ -58,6 +60,9 @@ export function ComparisonMatrixTab({
   onOpenExport,
   onOpenAddSources,
 }: ComparisonMatrixTabProps) {
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
   const [draft, setDraft] = useState<StudioComparisonMatrix | null>(matrix ?? null);
   const [dirty, setDirty] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'tension' | 'convergence'>('all');
@@ -77,11 +82,18 @@ export function ComparisonMatrixTab({
         <div className="max-w-md rounded-2xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] p-6 text-center">
           <GitCompare className="mx-auto h-8 w-8 text-[var(--color-action-primary)]" />
           <h3 className="mt-3 text-base font-bold text-[var(--color-text-primary)]">
-            Vincule fontes para gerar a Matriz Comparativa
+            {L({
+              pt: 'Vincule fontes para gerar a Matriz Comparativa',
+              en: 'Link sources to generate the Comparison Matrix',
+              fr: 'Liez des sources pour générer la Matrice Comparative',
+            })}
           </h3>
           <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">
-            Compare argumentos, metodologias e conceitos entre 2 ou mais documentos (ou eixos de um
-            mesmo documento) com citações rastreáveis.
+            {L({
+              pt: 'Compare argumentos, metodologias e conceitos entre 2 ou mais documentos (ou eixos de um mesmo documento) com citações rastreáveis.',
+              en: 'Compare arguments, methodologies, and concepts across 2 or more documents (or axes within a single document) with traceable citations.',
+              fr: 'Comparez des arguments, méthodologies et concepts entre 2 documents ou plus (ou axes d’un même document) avec des citations traçables.',
+            })}
           </p>
           <Button
             size="sm"
@@ -89,7 +101,7 @@ export function ComparisonMatrixTab({
             leftIcon={<Plus className="h-3.5 w-3.5" />}
             onClick={onOpenAddSources}
           >
-            Adicionar Fontes
+            {L({ pt: 'Adicionar Fontes', en: 'Add Sources', fr: 'Ajouter des sources' })}
           </Button>
         </div>
       </div>
@@ -101,15 +113,31 @@ export function ComparisonMatrixTab({
       <div className="h-full overflow-y-auto p-5 sm:p-6">
         <div className="mx-auto max-w-2xl rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-action-primary)]/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-            SCR-73 · Matriz Comparativa Multidimensional
+            {L({
+              pt: 'SCR-73 · Matriz Comparativa Multidimensional',
+              en: 'SCR-73 · Multidimensional Comparison Matrix',
+              fr: 'SCR-73 · Matrice Comparative Multidimensionnelle',
+            })}
           </span>
           <h2 className="text-xl font-bold text-[var(--color-text-primary)]">
-            Comparar Documentos e Conceitos Lado a Lado
+            {L({
+              pt: 'Comparar Documentos e Conceitos Lado a Lado',
+              en: 'Compare Documents and Concepts Side by Side',
+              fr: 'Comparer des documents et concepts côte à côte',
+            })}
           </h2>
           <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
             {linkedDocuments.length >= 2
-              ? `Cruza os ${linkedDocuments.length} documentos ligados por dimensões epistémicas, destacando convergências, tensões e citações verificáveis.`
-              : `Com 1 documento ligado ("${linkedDocuments[0].title}"), a Kudula compara os principais conceitos e abordagens internas do documento lado a lado.`}
+              ? L({
+                  pt: `Cruza os ${linkedDocuments.length} documentos ligados por dimensões epistémicas, destacando convergências, tensões e citações verificáveis.`,
+                  en: `Cross-compares the ${linkedDocuments.length} linked documents across epistemic dimensions, highlighting convergences, tensions, and verifiable citations.`,
+                  fr: `Croise les ${linkedDocuments.length} documents liés selon des dimensions épistémiques, en mettant en évidence convergences, tensions et citations vérifiables.`,
+                })
+              : L({
+                  pt: `Com 1 documento ligado ("${linkedDocuments[0].title}"), a Kudula compara os principais conceitos e abordagens internas do documento lado a lado.`,
+                  en: `With 1 linked document ("${linkedDocuments[0].title}"), Kudula compares the document's core concepts and internal approaches side by side.`,
+                  fr: `Avec 1 document lié (« ${linkedDocuments[0].title} »), Kudula compare côte à côte les principaux concepts et approches internes du document.`,
+                })}
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <Button
@@ -118,7 +146,17 @@ export function ComparisonMatrixTab({
               leftIcon={<Sparkles className="h-4 w-4" />}
               onClick={() => onGenerate({ syncFromAnalysis: hasAnalysis })}
             >
-              {isGenerating ? 'A construir matriz comparativa...' : 'Gerar Matriz Comparativa'}
+              {isGenerating
+                ? L({
+                    pt: 'A construir matriz comparativa...',
+                    en: 'Building comparison matrix...',
+                    fr: 'Construction de la matrice comparative...',
+                  })
+                : L({
+                    pt: 'Gerar Matriz Comparativa',
+                    en: 'Generate Comparison Matrix',
+                    fr: 'Générer la matrice comparative',
+                  })}
             </Button>
             {linkedDocuments.length < 2 && (
               <Button
@@ -127,7 +165,11 @@ export function ComparisonMatrixTab({
                 leftIcon={<Plus className="h-3.5 w-3.5" />}
                 onClick={onOpenAddSources}
               >
-                Ligar 2.ª fonte para comparar documentos
+                {L({
+                  pt: 'Ligar 2.ª fonte para comparar documentos',
+                  en: 'Link a 2nd source to compare documents',
+                  fr: 'Lier une 2e source pour comparer des documents',
+                })}
               </Button>
             )}
           </div>
@@ -183,7 +225,11 @@ export function ComparisonMatrixTab({
     const cells: ComparisonMatrixRow['cells'] = {};
     for (const col of draft.columns) {
       cells[col.id] = {
-        text: 'Preencha ou edite a análise desta dimensão...',
+        text: L({
+          pt: 'Preencha ou edite a análise desta dimensão...',
+          en: 'Fill in or edit the analysis for this dimension...',
+          fr: 'Complétez ou modifiez l’analyse de cette dimension...',
+        }),
         epistemicStatus: 'unconfirmed',
         citationIds: [],
       };
@@ -192,7 +238,7 @@ export function ComparisonMatrixTab({
       id: `mrow_usr_${Date.now().toString(36)}`,
       index: draft.rows.length + 1,
       dimension: newDimension.trim(),
-      dimensionSubtitle: 'Critério manual',
+      dimensionSubtitle: L({ pt: 'Critério manual', en: 'Manual criterion', fr: 'Critère manuel' }),
       cells,
       alignment: 'neutral',
       validatedByUser: false,
@@ -233,7 +279,11 @@ export function ComparisonMatrixTab({
           status={draft.validationStatus}
           dirty={dirty}
           saving={isSaving}
-          artifactLabel={`Matriz Comparativa v${draft.version}`}
+          artifactLabel={L({
+            pt: `Matriz Comparativa v${draft.version}`,
+            en: `Comparison Matrix v${draft.version}`,
+            fr: `Matrice Comparative v${draft.version}`,
+          })}
           onSave={() => handleSave(false)}
           onMarkValidated={() => handleSave(true)}
         />
@@ -244,11 +294,18 @@ export function ComparisonMatrixTab({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-md bg-[var(--color-action-primary)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-                  MATRIZ COMPARATIVA · v{draft.version}
+                  {L({
+                    pt: `MATRIZ COMPARATIVA · v${draft.version}`,
+                    en: `COMPARISON MATRIX · v${draft.version}`,
+                    fr: `MATRICE COMPARATIVE · v${draft.version}`,
+                  })}
                 </span>
                 <span className="font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
-                  {convergenceCount} convergência(s) · {tensionCount} tensão(ões) ·{' '}
-                  {draft.columns.length} colunas
+                  {L({
+                    pt: `${convergenceCount} convergência(s) · ${tensionCount} tensão(ões) · ${draft.columns.length} colunas`,
+                    en: `${convergenceCount} convergence(s) · ${tensionCount} tension(s) · ${draft.columns.length} columns`,
+                    fr: `${convergenceCount} convergence(s) · ${tensionCount} tension(s) · ${draft.columns.length} colonnes`,
+                  })}
                 </span>
               </div>
               <h2 className="mt-2 text-lg font-bold text-[var(--color-text-primary)]">
@@ -265,7 +322,11 @@ export function ComparisonMatrixTab({
                   leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                   onClick={() => onGenerate({ syncFromAnalysis: true })}
                 >
-                  Sincronizar com Síntese
+                  {L({
+                    pt: 'Sincronizar com Síntese',
+                    en: 'Sync with Synthesis',
+                    fr: 'Synchroniser avec la synthèse',
+                  })}
                 </Button>
               )}
               <Button
@@ -274,7 +335,7 @@ export function ComparisonMatrixTab({
                 leftIcon={<Download className="h-3.5 w-3.5" />}
                 onClick={onOpenExport}
               >
-                Exportar
+                {L({ pt: 'Exportar', en: 'Export', fr: 'Exporter' })}
               </Button>
             </div>
           </div>
@@ -286,7 +347,11 @@ export function ComparisonMatrixTab({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Filtrar dimensões ou conceitos na matriz..."
+                placeholder={L({
+                  pt: 'Filtrar dimensões ou conceitos na matriz...',
+                  en: 'Filter dimensions or concepts in the matrix...',
+                  fr: 'Filtrer les dimensions ou concepts dans la matrice...',
+                })}
                 className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1.5 pl-8 pr-3 text-xs text-[var(--color-text-primary)]"
               />
             </div>
@@ -294,16 +359,37 @@ export function ComparisonMatrixTab({
             <div className="flex items-center gap-1.5">
               {(
                 [
-                  { id: 'all', label: `Todas (${draft.rows.length})` },
-                  { id: 'tension', label: `Só Tensões (${tensionCount})` },
-                  { id: 'convergence', label: `Só Convergências (${convergenceCount})` },
+                  {
+                    id: 'all',
+                    label: L({
+                      pt: `Todas (${draft.rows.length})`,
+                      en: `All (${draft.rows.length})`,
+                      fr: `Toutes (${draft.rows.length})`,
+                    }),
+                  },
+                  {
+                    id: 'tension',
+                    label: L({
+                      pt: `Só Tensões (${tensionCount})`,
+                      en: `Tensions Only (${tensionCount})`,
+                      fr: `Tensions uniquement (${tensionCount})`,
+                    }),
+                  },
+                  {
+                    id: 'convergence',
+                    label: L({
+                      pt: `Só Convergências (${convergenceCount})`,
+                      en: `Convergences Only (${convergenceCount})`,
+                      fr: `Convergences uniquement (${convergenceCount})`,
+                    }),
+                  },
                 ] as const
               ).map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setFilterMode(f.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold cursor-pointer ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold cursor-pointer whitespace-nowrap ${
                     filterMode === f.id
                       ? 'bg-[var(--color-bg-navy)] text-white'
                       : 'bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]'
@@ -324,7 +410,11 @@ export function ComparisonMatrixTab({
             <thead>
               <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]">
                 <th className="w-48 px-4 py-3 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  Dimensão Epistémica
+                  {L({
+                    pt: 'Dimensão Epistémica',
+                    en: 'Epistemic Dimension',
+                    fr: 'Dimension épistémique',
+                  })}
                 </th>
                 {draft.columns.map((col) => (
                   <th key={col.id} className="px-4 py-3 align-top">
@@ -335,7 +425,7 @@ export function ComparisonMatrixTab({
                   </th>
                 ))}
                 <th className="w-20 px-3 py-3 text-right font-mono text-[10px] uppercase text-[var(--color-text-muted)]">
-                  Acções
+                  {L({ pt: 'Acções', en: 'Actions', fr: 'Actions' })}
                 </th>
               </tr>
             </thead>
@@ -367,10 +457,10 @@ export function ComparisonMatrixTab({
                         }`}
                       >
                         {row.alignment === 'tension'
-                          ? 'Tensão'
+                          ? L({ pt: 'Tensão', en: 'Tension', fr: 'Tension' })
                           : row.alignment === 'convergence'
-                            ? 'Convergência'
-                            : 'Neutro'}
+                            ? L({ pt: 'Convergência', en: 'Convergence', fr: 'Convergence' })
+                            : L({ pt: 'Neutro', en: 'Neutral', fr: 'Neutre' })}
                       </span>
                     </td>
 
@@ -401,10 +491,31 @@ export function ComparisonMatrixTab({
                                 }
                                 className="rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-2 py-1 text-[10px] text-[var(--color-text-primary)]"
                               >
-                                <option value="direct_source">Fonte Directa</option>
-                                <option value="ai_interpretation">Interpretação IA</option>
-                                <option value="inference">Inferência</option>
-                                <option value="unconfirmed">Não Confirmado</option>
+                                <option value="direct_source">
+                                  {L({
+                                    pt: 'Fonte Directa',
+                                    ptPT: 'Fonte Direta',
+                                    en: 'Direct Source',
+                                    fr: 'Source directe',
+                                  })}
+                                </option>
+                                <option value="ai_interpretation">
+                                  {L({
+                                    pt: 'Interpretação IA',
+                                    en: 'AI Interpretation',
+                                    fr: 'Interprétation IA',
+                                  })}
+                                </option>
+                                <option value="inference">
+                                  {L({ pt: 'Inferência', en: 'Inference', fr: 'Inférence' })}
+                                </option>
+                                <option value="unconfirmed">
+                                  {L({
+                                    pt: 'Não Confirmado',
+                                    en: 'Unconfirmed',
+                                    fr: 'Non confirmé',
+                                  })}
+                                </option>
                               </select>
                             </div>
                           ) : (
@@ -431,7 +542,7 @@ export function ComparisonMatrixTab({
                         <button
                           type="button"
                           onClick={() => setEditingRowId(isEditing ? null : row.id)}
-                          title="Editar linha"
+                          title={L({ pt: 'Editar linha', en: 'Edit row', fr: 'Modifier la ligne' })}
                           className="rounded-md p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
@@ -448,7 +559,11 @@ export function ComparisonMatrixTab({
                             });
                             setDirty(true);
                           }}
-                          title="Validar linha"
+                          title={L({
+                            pt: 'Validar linha',
+                            en: 'Validate row',
+                            fr: 'Valider la ligne',
+                          })}
                           className={`rounded-md p-1.5 cursor-pointer ${
                             row.validatedByUser
                               ? 'text-emerald-600'
@@ -460,7 +575,11 @@ export function ComparisonMatrixTab({
                         <button
                           type="button"
                           onClick={() => deleteRow(row.id)}
-                          title="Remover linha"
+                          title={L({
+                            pt: 'Remover linha',
+                            en: 'Remove row',
+                            fr: 'Supprimer la ligne',
+                          })}
                           className="rounded-md p-1.5 text-[var(--color-text-muted)] hover:text-rose-600 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -483,11 +602,15 @@ export function ComparisonMatrixTab({
             type="text"
             value={newDimension}
             onChange={(e) => setNewDimension(e.target.value)}
-            placeholder="Adicionar critério ou dimensão personalizada à matriz..."
+            placeholder={L({
+              pt: 'Adicionar critério ou dimensão personalizada à matriz...',
+              en: 'Add a custom criterion or dimension to the matrix...',
+              fr: 'Ajouter un critère ou une dimension personnalisée à la matrice...',
+            })}
             className="flex-1 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
           />
           <Button size="sm" type="submit" variant="secondary" leftIcon={<Plus className="h-3.5 w-3.5" />}>
-            Adicionar Dimensão
+            {L({ pt: 'Adicionar Dimensão', en: 'Add Dimension', fr: 'Ajouter une dimension' })}
           </Button>
         </form>
       </div>

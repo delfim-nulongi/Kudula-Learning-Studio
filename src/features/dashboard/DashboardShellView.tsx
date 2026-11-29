@@ -18,11 +18,18 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { KuiDashboardCard } from '@/src/features/kui/KuiDashboardCard';
+import {
+  formatNumber,
+  formatRelativeTime as formatLocalizedRelativeTime,
+  pickLocale,
+  type AppLocale,
+} from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 
-function formatPtDate(): string {
+function formatHeroDate(locale: AppLocale): string {
   try {
-    const formatted = new Intl.DateTimeFormat('pt-PT', {
+    const formatted = new Intl.DateTimeFormat(locale, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -30,25 +37,19 @@ function formatPtDate(): string {
     }).format(new Date());
     return formatted.charAt(0).toUpperCase() + formatted.slice(1);
   } catch {
-    return 'Hoje';
+    return pickLocale(locale, { pt: 'Hoje', en: 'Today', fr: "Aujourd'hui" });
   }
 }
 
-function getGreeting(): string {
+function getGreeting(locale: AppLocale): string {
   const hour = new Date().getHours();
-  if (hour < 12) return 'Bom dia';
-  if (hour < 19) return 'Boa tarde';
-  return 'Boa noite';
-}
-
-function formatRelativeTime(iso: string): string {
-  const diffMin = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
-  if (diffMin < 1) return 'Agora mesmo';
-  if (diffMin < 60) return `Há ${diffMin} min`;
-  const diffHours = Math.round(diffMin / 60);
-  if (diffHours < 24) return `Há ${diffHours}h`;
-  const diffDays = Math.round(diffHours / 24);
-  return `Há ${diffDays}d`;
+  if (hour < 12) {
+    return pickLocale(locale, { pt: 'Bom dia', en: 'Good morning', fr: 'Bonjour' });
+  }
+  if (hour < 19) {
+    return pickLocale(locale, { pt: 'Boa tarde', en: 'Good afternoon', fr: 'Bon après-midi' });
+  }
+  return pickLocale(locale, { pt: 'Boa noite', en: 'Good evening', fr: 'Bonsoir' });
 }
 
 /**
@@ -69,6 +70,7 @@ function buildRadarPolygon(values: number[], cx: number, cy: number, maxR: numbe
 export function DashboardShellView() {
   const {
     user,
+    locale,
     activeWorkspace,
     documents,
     navigate,
@@ -78,10 +80,12 @@ export function DashboardShellView() {
     dismissOnboardingBanner,
   } = useApp();
 
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
   const onboardingPending =
     Boolean(user?.onboarding) && user!.onboarding.status !== 'completed';
   const showOnboardingResume = onboardingPending && !onboardingBannerDismissed;
-  const totalOnboardingSteps = user?.profileType === 'university' ? 3 : 4;
+  const totalOnboardingSteps = user?.profileType === 'university' ? 2 : 5;
   const currentOnboardingStep = Math.min(
     totalOnboardingSteps,
     Math.max(1, user?.onboarding?.currentStep ?? 1),
@@ -108,12 +112,54 @@ export function DashboardShellView() {
   const disciplineMetrics = useMemo(() => {
     if (documents.length === 0) {
       return [
-        { label: 'Acervo Digital (PDF / TXT)', value: 0 },
-        { label: 'Leitura Activa Iniciada', value: 0 },
-        { label: 'Consistência de Estudo', value: 15 },
-        { label: 'Organização por Disciplina', value: 0 },
-        { label: 'Indexação de Conteúdos', value: 0 },
-        { label: 'Prontidão de Revisão', value: 10 },
+        {
+          label: pickLocale(locale, {
+            pt: 'Acervo Digital (PDF / TXT)',
+            en: 'Digital Library (PDF / TXT)',
+            fr: 'Fonds numérique (PDF / TXT)',
+          }),
+          value: 0,
+        },
+        {
+          label: pickLocale(locale, {
+            pt: 'Leitura Activa Iniciada',
+            en: 'Active Reading Started',
+            fr: 'Lecture active initiée',
+          }),
+          value: 0,
+        },
+        {
+          label: pickLocale(locale, {
+            pt: 'Consistência de Estudo',
+            en: 'Study Consistency',
+            fr: "Régularité d'étude",
+          }),
+          value: 15,
+        },
+        {
+          label: pickLocale(locale, {
+            pt: 'Organização por Disciplina',
+            en: 'Subject Organization',
+            fr: 'Organisation par matière',
+          }),
+          value: 0,
+        },
+        {
+          label: pickLocale(locale, {
+            pt: 'Indexação de Conteúdos',
+            en: 'Content Indexing',
+            fr: 'Indexation des contenus',
+          }),
+          value: 0,
+        },
+        {
+          label: pickLocale(locale, {
+            pt: 'Prontidão de Revisão',
+            en: 'Review Readiness',
+            fr: 'Préparation aux révisions',
+          }),
+          value: 10,
+        },
       ];
     }
 
@@ -134,16 +180,24 @@ export function DashboardShellView() {
 
     if (items.length < 4) {
       items.push({
-        label: 'Taxa de Ingestão Sem Erros',
+        label: pickLocale(locale, {
+          pt: 'Taxa de Ingestão Sem Erros',
+          en: 'Error-Free Ingestion Rate',
+          fr: "Taux d'ingestion sans erreur",
+        }),
         value: Math.round((readyDocs.length / documents.length) * 100),
       });
       items.push({
-        label: 'Progresso Médio de Leitura',
+        label: pickLocale(locale, {
+          pt: 'Progresso Médio de Leitura',
+          en: 'Average Reading Progress',
+          fr: 'Progression moyenne de lecture',
+        }),
         value: avgReadingProgress,
       });
     }
     return items.slice(0, 6);
-  }, [documents, readyDocs.length, avgReadingProgress]);
+  }, [documents, readyDocs.length, avgReadingProgress, locale]);
 
   const radarValues = useMemo(() => {
     const base = disciplineMetrics.map((m) => m.value);
@@ -161,7 +215,11 @@ export function DashboardShellView() {
 
   // Weekly consistency strip (real current weekday highlighted)
   const todayIdx = (new Date().getDay() + 6) % 7; // 0 = Mon .. 6 = Sun
-  const weekDays = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'];
+  const weekDays = L({
+    pt: ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'],
+    en: ['M', 'T', 'W', 'T', 'F', 'S', 'S'],
+    fr: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+  });
 
   const scrollCarousel = (dir: 'left' | 'right') => {
     if (!carouselRef.current) return;
@@ -170,6 +228,40 @@ export function DashboardShellView() {
       behavior: 'smooth',
     });
   };
+
+  const profileLabel =
+    user?.profileType === 'general_education'
+      ? L({ pt: 'Ensino Geral', en: 'General Education', fr: 'Enseignement général' })
+      : user?.profileType === 'autodidact'
+        ? L({ pt: 'Autodidata', en: 'Self-Learner', fr: 'Autodidacte' })
+        : user?.profileType === 'professional'
+          ? L({ pt: 'Profissional', en: 'Professional', fr: 'Professionnel' })
+          : L({ pt: 'Universitário', en: 'University', fr: 'Universitaire' });
+
+  const onboardingProfileLine =
+    user?.profileType === 'general_education'
+      ? L({
+          pt: `Ensino Geral · Passo ${currentOnboardingStep} de 5`,
+          en: `General Education · Step ${currentOnboardingStep} of 5`,
+          fr: `Enseignement général · Étape ${currentOnboardingStep} sur 5`,
+        })
+      : user?.profileType === 'autodidact'
+        ? L({
+            pt: `Autodidata · Passo ${currentOnboardingStep} de 5`,
+            en: `Self-Learner · Step ${currentOnboardingStep} of 5`,
+            fr: `Autodidacte · Étape ${currentOnboardingStep} sur 5`,
+          })
+        : user?.profileType === 'professional'
+          ? L({
+              pt: `Profissional / Executivo · Passo ${currentOnboardingStep} de 5`,
+              en: `Professional / Executive · Step ${currentOnboardingStep} of 5`,
+              fr: `Professionnel / Cadre · Étape ${currentOnboardingStep} sur 5`,
+            })
+          : L({
+              pt: `Universitário · Passo ${currentOnboardingStep} de 2`,
+              en: `University · Step ${currentOnboardingStep} of 2`,
+              fr: `Universitaire · Étape ${currentOnboardingStep} sur 2`,
+            });
 
   return (
     <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6 lg:px-8 space-y-6">
@@ -182,20 +274,26 @@ export function DashboardShellView() {
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[var(--color-action-primary)]">
-                Calibração inicial pendente ·{' '}
-                {user?.profileType === 'general_education'
-                  ? `Ensino Geral · Passo ${currentOnboardingStep} de 4`
-                  : user?.profileType === 'autodidact'
-                    ? `Autodidata · Passo ${currentOnboardingStep} de 4`
-                    : user?.profileType === 'professional'
-                      ? `Profissional / Executivo · Passo ${currentOnboardingStep} de 4`
-                      : 'Universitário · 3 Pilares'}
+                {L({
+                  pt: 'Calibração inicial pendente',
+                  en: 'Initial calibration pending',
+                  fr: 'Calibration initiale en attente',
+                })}{' '}
+                · {onboardingProfileLine}
               </p>
               <p className="mt-0.5 text-sm font-bold text-[var(--color-text-primary)]">
-                Retoma a configuração do teu espaço de aprendizagem
+                {L({
+                  pt: 'Retoma a configuração do teu espaço de aprendizagem',
+                  en: 'Resume setting up your learning workspace',
+                  fr: "Reprenez la configuration de votre espace d'apprentissage",
+                })}
               </p>
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                O teu progresso parcial foi guardado. Podes concluir agora ou ajustar mais tarde nas Configurações.
+                {L({
+                  pt: 'O teu progresso parcial foi guardado. Podes concluir agora ou ajustar mais tarde nas Configurações.',
+                  en: 'Your partial progress was saved. You can finish now or adjust later in Settings.',
+                  fr: 'Votre progression partielle a été enregistrée. Vous pouvez terminer maintenant ou ajuster plus tard dans les Paramètres.',
+                })}
               </p>
             </div>
           </div>
@@ -206,13 +304,23 @@ export function DashboardShellView() {
               onClick={() => openOnboarding()}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span>Retomar Calibração</span>
+              <span>
+                {L({
+                  pt: 'Retomar Calibração',
+                  en: 'Resume Calibration',
+                  fr: 'Reprendre la calibration',
+                })}
+              </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={dismissOnboardingBanner}
-              aria-label="Dispensar aviso de calibração"
+              aria-label={L({
+                pt: 'Dispensar aviso de calibração',
+                en: 'Dismiss calibration notice',
+                fr: "Ignorer l'avis de calibration",
+              })}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
             >
               <X className="h-4 w-4" />
@@ -229,24 +337,42 @@ export function DashboardShellView() {
             <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--color-action-primary)]">
               <span className="h-2 w-2 rounded-full bg-[var(--color-accent-cyan-soft)]" />
               <span>
-                ESPAÇO DE TRABALHO ACTIVO · {activeWorkspace?.name ?? 'Workspace Principal'}
+                {L({
+                  pt: 'ESPAÇO DE TRABALHO ACTIVO',
+                  en: 'ACTIVE WORKSPACE',
+                  fr: 'ESPACE DE TRAVAIL ACTIF',
+                })}{' '}
+                ·{' '}
+                {activeWorkspace?.name ??
+                  L({
+                    pt: 'Workspace Principal',
+                    en: 'Main Workspace',
+                    fr: 'Espace principal',
+                  })}
               </span>
             </div>
 
             <h1 className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text-primary)]">
-              {getGreeting()}, {user?.name ?? 'Estudante'}
+              {getGreeting(locale)},{' '}
+              {user?.name ?? L({ pt: 'Estudante', en: 'Learner', fr: 'Apprenant' })}
             </h1>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-              {formatPtDate()} ·{' '}
+              {formatHeroDate(locale)} ·{' '}
               <strong className="font-semibold text-[var(--color-text-primary)]">
                 {user?.institution ?? 'Kudula Core 1.0'}
               </strong>
               {user?.courseOrFocus ? ` (${user.courseOrFocus})` : ''}
-              {user?.safetyProfile?.minorSafeMode ? ' · Modo Seguro Activo' : ''}
+              {user?.safetyProfile?.minorSafeMode
+                ? L({
+                    pt: ' · Modo Seguro Activo',
+                    en: ' · Safe Mode Active',
+                    fr: ' · Mode sécurisé actif',
+                  })
+                : ''}
             </p>
           </div>
 
-          {/* 3 Compact Metric Pills */}
+          {/* 3 Compact Metric Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="flex items-center gap-3 rounded-xl bg-[var(--color-bg-subtle)] px-3.5 py-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-bg-container)] text-[var(--color-action-primary)]">
@@ -254,10 +380,17 @@ export function DashboardShellView() {
               </div>
               <div className="min-w-0">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                  Fontes na Biblioteca
+                  {L({
+                    pt: 'Fontes na Biblioteca',
+                    en: 'Library Sources',
+                    fr: 'Sources en bibliothèque',
+                  })}
                 </p>
                 <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
-                  {documents.length} {documents.length === 1 ? 'documento' : 'documentos'}
+                  {formatNumber(documents.length, locale)}{' '}
+                  {documents.length === 1
+                    ? L({ pt: 'documento', en: 'document', fr: 'document' })
+                    : L({ pt: 'documentos', en: 'documents', fr: 'documents' })}
                 </p>
               </div>
             </div>
@@ -268,10 +401,18 @@ export function DashboardShellView() {
               </div>
               <div className="min-w-0">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                  Leitura Média
+                  {L({
+                    pt: 'Leitura Média',
+                    en: 'Average Reading',
+                    fr: 'Lecture moyenne',
+                  })}
                 </p>
                 <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
-                  {avgReadingProgress}% concluído
+                  {L({
+                    pt: `${avgReadingProgress}% concluído`,
+                    en: `${avgReadingProgress}% completed`,
+                    fr: `${avgReadingProgress}% terminé`,
+                  })}
                 </p>
               </div>
             </div>
@@ -282,10 +423,15 @@ export function DashboardShellView() {
               </div>
               <div className="min-w-0">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                  Texto Indexado
+                  {L({
+                    pt: 'Texto Indexado',
+                    en: 'Indexed Text',
+                    fr: 'Texte indexé',
+                  })}
                 </p>
                 <p className="text-sm font-bold text-[var(--color-text-primary)] tabular-nums">
-                  {totalWords.toLocaleString('pt-PT')} palavras
+                  {formatNumber(totalWords, locale)}{' '}
+                  {L({ pt: 'palavras', en: 'words', fr: 'mots' })}
                 </p>
               </div>
             </div>
@@ -298,31 +444,61 @@ export function DashboardShellView() {
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#39B8FD]">
                 <Sparkles className="h-3 w-3" />
-                TUTOR KUDU · COPILOTO
+                {L({
+                  pt: 'TUTOR KUDU · COPILOTO',
+                  en: 'TUTOR KUDU · COPILOT',
+                  fr: 'TUTEUR KUDU · COPILOTE',
+                })}
               </span>
               <span className="font-mono text-[10px] text-slate-400">CORE F1</span>
             </div>
 
             <h2 className="mt-4 text-base font-bold text-white">
               {failedDocs.length > 0
-                ? 'Documento aguarda reprocessamento'
+                ? L({
+                    pt: 'Documento aguarda reprocessamento',
+                    en: 'Document awaiting reprocessing',
+                    fr: 'Document en attente de retraitement',
+                  })
                 : latestDoc
-                  ? 'Retomar leitura da biblioteca'
-                  : 'Comece a construir a sua biblioteca'}
+                  ? L({
+                      pt: 'Retomar leitura da biblioteca',
+                      en: 'Resume library reading',
+                      fr: 'Reprendre la lecture',
+                    })
+                  : L({
+                      pt: 'Comece a construir a sua biblioteca',
+                      en: 'Start building your library',
+                      fr: 'Commencez à bâtir votre bibliothèque',
+                    })}
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-slate-300">
               {failedDocs.length > 0
-                ? `"${failedDocs[0].title}" encontrou uma falha na Etapa 02. Pode reprocessar o ficheiro agora mesmo ou consultar o detalhe do erro.`
+                ? L({
+                    pt: `"${failedDocs[0].title}" encontrou uma falha na Etapa 02. Pode reprocessar o ficheiro agora mesmo ou consultar o detalhe do erro.`,
+                    en: `"${failedDocs[0].title}" encountered an issue at Step 02. You can reprocess the file right now or inspect the error details.`,
+                    fr: `« ${failedDocs[0].title} » a rencontré une erreur à l'Étape 02. Vous pouvez retraiter le fichier maintenant ou consulter le détail.`,
+                  })
                 : latestDoc
-                  ? `"${latestDoc.title}" está pronto com ${latestDoc.wordCount.toLocaleString('pt-PT')} palavras extraídas (${latestDoc.readingProgress}% lido). Retome de onde parou.`
-                  : 'Importe o seu primeiro ficheiro PDF ou apontamento TXT. A Kudula extrai o texto, guarda na sua conta e permite recuperar em qualquer sessão.'}
+                  ? L({
+                      pt: `"${latestDoc.title}" está pronto com ${formatNumber(latestDoc.wordCount, locale)} palavras extraídas (${latestDoc.readingProgress}% lido). Retome de onde parou.`,
+                      en: `"${latestDoc.title}" is ready with ${formatNumber(latestDoc.wordCount, locale)} extracted words (${latestDoc.readingProgress}% read). Pick up where you left off.`,
+                      fr: `« ${latestDoc.title} » est prêt avec ${formatNumber(latestDoc.wordCount, locale)} mots extraits (${latestDoc.readingProgress}% lu). Reprenez là où vous vous êtes arrêté.`,
+                    })
+                  : L({
+                      pt: 'Importe o seu primeiro ficheiro PDF ou apontamento TXT. A Kudula extrai o texto, guarda na sua conta e permite recuperar em qualquer sessão.',
+                      en: 'Import your first PDF file or TXT notes. Kudula extracts the text, saves it to your account, and keeps it accessible across sessions.',
+                      fr: 'Importez votre premier fichier PDF ou vos notes TXT. Kudula extrait le texte, le sauvegarde sur votre compte et le rend accessible à chaque session.',
+                    })}
             </p>
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
             <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-400">
               <Clock className="h-3.5 w-3.5" />
-              {latestDoc ? formatRelativeTime(latestDoc.updatedAt) : 'Pronto a importar'}
+              {latestDoc
+                ? formatLocalizedRelativeTime(latestDoc.updatedAt, locale)
+                : L({ pt: 'Pronto a importar', en: 'Ready to import', fr: 'Prêt à importer' })}
             </span>
             <button
               type="button"
@@ -335,20 +511,23 @@ export function DashboardShellView() {
                   navigate('import');
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#006591] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0079ad] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#006591] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0079ad] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>
                 {failedDocs.length > 0
-                  ? 'Inspecionar Erro'
+                  ? L({ pt: 'Inspecionar Erro', en: 'Inspect Error', fr: "Inspecter l'erreur" })
                   : latestDoc
-                    ? 'Abrir Leitor'
-                    : 'Importar PDF/TXT'}
+                    ? L({ pt: 'Abrir Leitor', en: 'Open Reader', fr: 'Ouvrir le lecteur' })
+                    : L({ pt: 'Importar PDF/TXT', en: 'Import PDF/TXT', fr: 'Importer PDF/TXT' })}
               </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       </section>
+
+      {/* KUDULA USER INTELLIGENCE (KUI) — Insights & Quick Exploratory Assessments */}
+      <KuiDashboardCard />
 
       {/* ROW 2: Study Mastery Matrix (8-col) + Library Summary & Consistency (4-col) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -357,14 +536,25 @@ export function DashboardShellView() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                MATRIZ DE CONHECIMENTO · COBERTURA DA BIBLIOTECA
+                {L({
+                  pt: 'MATRIZ DE CONHECIMENTO · COBERTURA DA BIBLIOTECA',
+                  en: 'KNOWLEDGE MATRIX · LIBRARY COVERAGE',
+                  fr: 'MATRICE DE CONNAISSANCES · COUVERTURE BIBLIOTHÈQUE',
+                })}
               </p>
               <h2 className="mt-1 text-lg font-bold text-[var(--color-text-primary)]">
-                Heptágono Cognitivo &amp; Progresso por Disciplina
+                {L({
+                  pt: 'Heptágono Cognitivo & Progresso por Disciplina',
+                  en: 'Cognitive Heptagon & Subject Progress',
+                  fr: 'Heptagone cognitif & progression par discipline',
+                })}
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-bg-subtle)] px-3 py-1.5 font-mono text-[11px] font-semibold text-[var(--color-action-primary)]">
-              {readyDocs.length} {readyDocs.length === 1 ? 'fonte pronta' : 'fontes prontas'}
+              {formatNumber(readyDocs.length, locale)}{' '}
+              {readyDocs.length === 1
+                ? L({ pt: 'fonte pronta', en: 'source ready', fr: 'source prête' })
+                : L({ pt: 'fontes prontas', en: 'sources ready', fr: 'sources prêtes' })}
             </span>
           </div>
 
@@ -406,7 +596,11 @@ export function DashboardShellView() {
                 })}
               </svg>
               <span className="mt-1 font-mono text-[10px] text-[var(--color-text-muted)]">
-                Projecção Multidimensional da Biblioteca
+                {L({
+                  pt: 'Projecção Multidimensional da Biblioteca',
+                  en: 'Multidimensional Library Projection',
+                  fr: 'Projection multidimensionnelle de la bibliothèque',
+                })}
               </span>
             </div>
 
@@ -441,29 +635,41 @@ export function DashboardShellView() {
             <div>
               <div className="flex items-center justify-between">
                 <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  SMART LIBRARY · ESTADO DO ACERVO
+                  {L({
+                    pt: 'SMART LIBRARY · ESTADO DO ACERVO',
+                    en: 'SMART LIBRARY · COLLECTION STATUS',
+                    fr: 'SMART LIBRARY · ÉTAT DU FONDS',
+                  })}
                 </p>
                 <BookOpen className="h-4 w-4 text-[var(--color-action-primary)]" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-3xl font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
-                  {documents.length}
+                  {formatNumber(documents.length, locale)}
                 </span>
                 <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                  fontes guardadas
+                  {L({ pt: 'fontes guardadas', en: 'saved sources', fr: 'sources enregistrées' })}
                 </span>
               </div>
               <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                {pdfCount} PDF · {txtCount} Texto (TXT) · {failedDocs.length} com erro
+                {L({
+                  pt: `${pdfCount} PDF · ${txtCount} Texto (TXT) · ${failedDocs.length} com erro`,
+                  en: `${pdfCount} PDF · ${txtCount} Text (TXT) · ${failedDocs.length} failed`,
+                  fr: `${pdfCount} PDF · ${txtCount} Texte (TXT) · ${failedDocs.length} en erreur`,
+                })}
               </p>
             </div>
 
             <div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs">
               <span className="font-medium text-[var(--color-text-secondary)]">
-                Persistência de Sessão
+                {L({
+                  pt: 'Persistência de Sessão',
+                  en: 'Session Persistence',
+                  fr: 'Persistance de session',
+                })}
               </span>
               <span className="font-mono text-[11px] font-semibold text-[var(--color-status-success)]">
-                Activa · Privada
+                {L({ pt: 'Activa · Privada', en: 'Active · Private', fr: 'Active · Privée' })}
               </span>
             </div>
           </div>
@@ -472,17 +678,22 @@ export function DashboardShellView() {
           <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 shadow-xs">
             <div className="flex items-center justify-between mb-3.5">
               <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                CONSISTÊNCIA SEMANAL
+                {L({
+                  pt: 'CONSISTÊNCIA SEMANAL',
+                  en: 'WEEKLY CONSISTENCY',
+                  fr: 'RÉGULARITÉ HEBDOMADAIRE',
+                })}
               </p>
               <span className="font-mono text-[11px] font-semibold text-[var(--color-action-primary)]">
-                Sessão Activa
+                {L({ pt: 'Sessão Activa', en: 'Active Session', fr: 'Session active' })}
               </span>
             </div>
 
             <div className="grid grid-cols-7 gap-1.5">
               {weekDays.map((day, idx) => {
                 const isToday = idx === todayIdx;
-                const isPastActive = idx < todayIdx && documents.length > 0 && idx >= Math.max(0, todayIdx - 2);
+                const isPastActive =
+                  idx < todayIdx && documents.length > 0 && idx >= Math.max(0, todayIdx - 2);
                 return (
                   <div key={`${day}-${idx}`} className="flex flex-col items-center gap-1.5">
                     <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
@@ -506,15 +717,9 @@ export function DashboardShellView() {
 
             <div className="mt-3.5 flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
               <span>
-                Perfil:{' '}
+                {L({ pt: 'Perfil:', en: 'Profile:', fr: 'Profil :' })}{' '}
                 <strong className="font-semibold text-[var(--color-text-primary)]">
-                  {user?.profileType === 'general_education'
-                    ? 'Ensino Geral'
-                    : user?.profileType === 'autodidact'
-                      ? 'Autodidata'
-                      : user?.profileType === 'professional'
-                        ? 'Profissional'
-                        : 'Universitário'}
+                  {profileLabel}
                 </strong>
               </span>
               <Flame className="h-4 w-4 text-[var(--color-action-primary)]" />
@@ -529,11 +734,19 @@ export function DashboardShellView() {
           <div className="flex items-center gap-2">
             <Compass className="h-4 w-4 text-[var(--color-action-primary)]" />
             <h2 className="text-base font-bold text-[var(--color-text-primary)]">
-              Matriz Tripartite de Ações Prioritárias
+              {L({
+                pt: 'Matriz Tripartite de Acções Prioritárias',
+                en: 'Tripartite Priority Action Matrix',
+                fr: "Matrice tripartite d'actions prioritaires",
+              })}
             </h2>
           </div>
           <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-            Priorização baseada no estado real dos teus documentos
+            {L({
+              pt: 'Priorização baseada no estado real dos teus documentos',
+              en: 'Prioritized based on the real status of your documents',
+              fr: "Priorisation basée sur l'état réel de vos documents",
+            })}
           </span>
         </div>
 
@@ -542,10 +755,21 @@ export function DashboardShellView() {
           <div className="rounded-2xl border border-[var(--color-border-default)] border-t-[3px] border-t-[var(--color-status-error)] bg-[var(--color-bg-surface)] p-4 shadow-xs flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-status-error)]">
-                • AÇÕES IMEDIATAS
+                •{' '}
+                {L({
+                  pt: 'ACÇÕES IMEDIATAS',
+                  en: 'IMMEDIATE ACTIONS',
+                  fr: 'ACTIONS IMMÉDIATES',
+                })}
               </span>
               <span className="rounded bg-[var(--color-status-error-bg)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-status-error)]">
-                {failedDocs.length > 0 ? `${failedDocs.length} alerta` : 'Em dia'}
+                {failedDocs.length > 0
+                  ? L({
+                      pt: `${failedDocs.length} alerta`,
+                      en: `${failedDocs.length} alert`,
+                      fr: `${failedDocs.length} alerte`,
+                    })
+                  : L({ pt: 'Em dia', en: 'Up to date', fr: 'À jour' })}
               </span>
             </div>
 
@@ -560,7 +784,12 @@ export function DashboardShellView() {
                     <span className="truncate">{doc.title}</span>
                   </div>
                   <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2">
-                    {doc.errorMessage || 'Erro na extracção de texto. Reprocesse para recuperar.'}
+                    {doc.errorMessage ||
+                      L({
+                        pt: 'Erro na extracção de texto. Reprocesse para recuperar.',
+                        en: 'Text extraction error. Reprocess to recover.',
+                        fr: "Erreur d'extraction du texte. Retraitez pour récupérer.",
+                      })}
                   </p>
                   <div className="flex justify-end">
                     <button
@@ -569,7 +798,7 @@ export function DashboardShellView() {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-action-dark)] px-3 py-1.5 text-xs font-semibold text-[var(--color-action-dark-text)] hover:opacity-90 cursor-pointer"
                     >
                       <RefreshCw className="h-3 w-3" />
-                      <span>Reprocessar</span>
+                      <span>{L({ pt: 'Reprocessar', en: 'Reprocess', fr: 'Retraiter' })}</span>
                     </button>
                   </div>
                 </div>
@@ -579,13 +808,29 @@ export function DashboardShellView() {
                 <div>
                   <p className="text-sm font-semibold text-[var(--color-text-primary)]">
                     {documents.length === 0
-                      ? 'Importar o primeiro PDF ou TXT'
-                      : 'Nenhuma falha de processamento'}
+                      ? L({
+                          pt: 'Importar o primeiro PDF ou TXT',
+                          en: 'Import your first PDF or TXT',
+                          fr: 'Importer votre premier PDF ou TXT',
+                        })
+                      : L({
+                          pt: 'Nenhuma falha de processamento',
+                          en: 'No processing failures',
+                          fr: 'Aucune erreur de traitement',
+                        })}
                   </p>
                   <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
                     {documents.length === 0
-                      ? 'Carregue um manual, artigo ou apontamento para activar a sua biblioteca pessoal.'
-                      : 'Todos os documentos importados foram extraídos e guardados sem erros.'}
+                      ? L({
+                          pt: 'Carregue um manual, artigo ou apontamento para activar a sua biblioteca pessoal.',
+                          en: 'Upload a textbook, article, or notes to activate your personal library.',
+                          fr: 'Téléversez un manuel, article ou des notes pour activer votre bibliothèque personnelle.',
+                        })
+                      : L({
+                          pt: 'Todos os documentos importados foram extraídos e guardados sem erros.',
+                          en: 'All imported documents were extracted and saved without errors.',
+                          fr: 'Tous les documents importés ont été extraits et enregistrés sans erreur.',
+                        })}
                   </p>
                 </div>
                 <div className="flex justify-end">
@@ -595,7 +840,9 @@ export function DashboardShellView() {
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-action-dark)] px-3 py-1.5 text-xs font-semibold text-[var(--color-action-dark-text)] hover:opacity-90 cursor-pointer"
                   >
                     <Upload className="h-3.5 w-3.5" />
-                    <span>Importar Fonte</span>
+                    <span>
+                      {L({ pt: 'Importar Fonte', en: 'Import Source', fr: 'Importer une source' })}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -606,10 +853,15 @@ export function DashboardShellView() {
           <div className="rounded-2xl border border-[var(--color-border-default)] border-t-[3px] border-t-[var(--color-action-primary)] bg-[var(--color-bg-surface)] p-4 shadow-xs flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-                • AÇÕES NECESSÁRIAS
+                •{' '}
+                {L({
+                  pt: 'ACÇÕES NECESSÁRIAS',
+                  en: 'ESSENTIAL ACTIONS',
+                  fr: 'ACTIONS ESSENTIELLES',
+                })}
               </span>
               <span className="rounded bg-[var(--color-bg-container)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-action-primary)]">
-                Hoje
+                {L({ pt: 'Hoje', en: 'Today', fr: "Aujourd'hui" })}
               </span>
             </div>
 
@@ -624,7 +876,11 @@ export function DashboardShellView() {
                       {doc.discipline}
                     </span>
                     <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                      {doc.readingProgress}% lido
+                      {L({
+                        pt: `${doc.readingProgress}% lido`,
+                        en: `${doc.readingProgress}% read`,
+                        fr: `${doc.readingProgress}% lu`,
+                      })}
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-[var(--color-text-primary)] truncate">
@@ -639,7 +895,11 @@ export function DashboardShellView() {
                       onClick={() => openDocumentReader(doc.id)}
                       className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
                     >
-                      Continuar Leitura
+                      {L({
+                        pt: 'Continuar Leitura',
+                        en: 'Continue Reading',
+                        fr: 'Continuer la lecture',
+                      })}
                     </button>
                   </div>
                 </div>
@@ -648,10 +908,18 @@ export function DashboardShellView() {
               <div className="rounded-xl bg-[var(--color-bg-subtle)] p-4 space-y-2.5 flex-1 flex flex-col justify-between">
                 <div>
                   <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-                    Organizar a Smart Library
+                    {L({
+                      pt: 'Organizar a Smart Library',
+                      en: 'Organize Smart Library',
+                      fr: 'Organiser la Smart Library',
+                    })}
                   </p>
                   <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                    Pesquise por texto integral, filtre por disciplina ou acompanhe o progresso de leitura dos seus documentos.
+                    {L({
+                      pt: 'Pesquise por texto integral, filtre por disciplina ou acompanhe o progresso de leitura dos seus documentos.',
+                      en: 'Run full-text search, filter by subject, or track reading progress across your documents.',
+                      fr: 'Recherchez en texte intégral, filtrez par discipline ou suivez la progression de lecture de vos documents.',
+                    })}
                   </p>
                 </div>
                 <div className="flex justify-end">
@@ -660,7 +928,11 @@ export function DashboardShellView() {
                     onClick={() => navigate('library')}
                     className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
                   >
-                    Abrir Biblioteca
+                    {L({
+                      pt: 'Abrir Biblioteca',
+                      en: 'Open Library',
+                      fr: 'Ouvrir la bibliothèque',
+                    })}
                   </button>
                 </div>
               </div>
@@ -671,23 +943,40 @@ export function DashboardShellView() {
           <div className="rounded-2xl border border-[var(--color-border-default)] border-t-[3px] border-t-[var(--color-accent-cyan-soft)] bg-[var(--color-bg-surface)] p-4 shadow-xs flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                • PERFIL &amp; CONFIGURAÇÃO
+                •{' '}
+                {L({
+                  pt: 'PERFIL & CONFIGURAÇÃO',
+                  en: 'PROFILE & SETTINGS',
+                  fr: 'PROFIL & PARAMÈTRES',
+                })}
               </span>
               <span className="rounded bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
-                Opcional
+                {L({ pt: 'Opcional', en: 'Optional', fr: 'Optionnel' })}
               </span>
             </div>
 
             <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5 space-y-2 flex-1 flex flex-col justify-between">
               <div>
                 <p className="font-mono text-[10px] text-[var(--color-action-primary)]">
-                  Configurações da Plataforma (SCR-94)
+                  {L({
+                    pt: 'Configurações da Plataforma (SCR-94)',
+                    en: 'Platform Settings (SCR-94)',
+                    fr: 'Paramètres de la plateforme (SCR-94)',
+                  })}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-[var(--color-text-primary)]">
-                  Personalizar ambiente, perfil e idioma
+                  {L({
+                    pt: 'Personalizar ambiente, perfil e idioma',
+                    en: 'Customize workspace, profile, and language',
+                    fr: "Personnaliser l'espace, le profil et la langue",
+                  })}
                 </p>
                 <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                  Ajuste o modo Canónico Claro / Obsidian Navy, a sua instituição ou exporte os dados da conta em JSON.
+                  {L({
+                    pt: 'Ajuste o modo Canónico Claro / Obsidian Navy, a sua instituição ou exporte os dados da conta em JSON.',
+                    en: 'Switch between Canonical Light / Obsidian Navy themes, update your institution, or export your account data as JSON.',
+                    fr: 'Basculez entre le thème Clair Canonique et Obsidian Navy, mettez à jour votre institution ou exportez vos données en JSON.',
+                  })}
                 </p>
               </div>
               <div className="flex justify-end">
@@ -696,7 +985,11 @@ export function DashboardShellView() {
                   onClick={() => navigate('settings')}
                   className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
                 >
-                  Abrir Configurações
+                  {L({
+                    pt: 'Abrir Configurações',
+                    en: 'Open Settings',
+                    fr: 'Ouvrir les paramètres',
+                  })}
                 </button>
               </div>
             </div>
@@ -709,10 +1002,18 @@ export function DashboardShellView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              ESPAÇOS DE AÇÃO DIRECTA
+              {L({
+                pt: 'ESPAÇOS DE ACÇÃO DIRECTA',
+                en: 'DIRECT ACTION WORKSPACES',
+                fr: "ESPACES D'ACTION DIRECTE",
+              })}
             </p>
             <h2 className="text-base font-bold text-[var(--color-text-primary)]">
-              Núcleos de Aprendizagem Instrumental
+              {L({
+                pt: 'Núcleos de Aprendizagem Instrumental',
+                en: 'Instrumental Learning Hubs',
+                fr: "Pôles d'apprentissage instrumental",
+              })}
             </h2>
           </div>
         </div>
@@ -720,36 +1021,84 @@ export function DashboardShellView() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
-              title: 'Biblioteca Pessoal',
-              desc: 'Consulta todos os teus PDFs e apontamentos TXT com pesquisa, filtros e progresso guardado.',
-              cta: 'Abrir Biblioteca',
+              title: L({
+                pt: 'Biblioteca Pessoal',
+                en: 'Personal Library',
+                fr: 'Bibliothèque personnelle',
+              }),
+              desc: L({
+                pt: 'Consulta todos os teus PDFs e apontamentos TXT com pesquisa, filtros e progresso guardado.',
+                en: 'Browse all your PDFs and TXT notes with full-text search, filters, and saved progress.',
+                fr: 'Consultez tous vos PDF et notes TXT avec recherche, filtres et progression sauvegardée.',
+              }),
+              cta: L({
+                pt: 'Abrir Biblioteca',
+                en: 'Open Library',
+                fr: 'Ouvrir la bibliothèque',
+              }),
               route: 'library' as const,
               icon: <BookOpen className="h-4 w-4" />,
             },
             {
-              title: 'Importação PDF & TXT',
-              desc: 'Carrega documentos académicos ou cola apontamentos com pipeline transparente de 6 etapas.',
-              cta: 'Importar Fonte',
+              title: L({
+                pt: 'Importação PDF & TXT',
+                en: 'PDF & TXT Import',
+                fr: 'Importation PDF & TXT',
+              }),
+              desc: L({
+                pt: 'Carrega documentos académicos ou cola apontamentos com pipeline transparente de 6 etapas.',
+                en: 'Upload academic documents or paste notes through a transparent 6-stage ingestion pipeline.',
+                fr: 'Téléversez des documents académiques ou collez vos notes via un pipeline transparent en 6 étapes.',
+              }),
+              cta: L({
+                pt: 'Importar Fonte',
+                en: 'Import Source',
+                fr: 'Importer une source',
+              }),
               route: 'import' as const,
               icon: <Upload className="h-4 w-4" />,
             },
             {
-              title: 'Estúdio de Aprendizagem',
-              desc: 'Área preparada para leitura concentrada, síntese e verificação de fontes do workspace.',
-              cta: 'Abrir Estúdio',
+              title: L({
+                pt: 'Estúdio de Aprendizagem',
+                en: 'Learning Studio',
+                fr: "Studio d'apprentissage",
+              }),
+              desc: L({
+                pt: 'Área preparada para leitura concentrada, síntese e verificação de fontes do workspace.',
+                en: 'Dedicated workspace for focused reading, synthesis, and source verification.',
+                fr: 'Espace conçu pour la lecture concentrée, la synthèse et la vérification des sources.',
+              }),
+              cta: L({
+                pt: 'Abrir Estúdio',
+                en: 'Open Studio',
+                fr: 'Ouvrir le Studio',
+              }),
               route: 'studio' as const,
               icon: <Layers className="h-4 w-4" />,
             },
             {
-              title: 'Configurações & Perfil',
-              desc: 'Gere o teu perfil académico, alterna Light/Dark e exporta os teus dados com soberania.',
-              cta: 'Gerir Conta',
+              title: L({
+                pt: 'Configurações & Perfil',
+                en: 'Settings & Profile',
+                fr: 'Paramètres & Profil',
+              }),
+              desc: L({
+                pt: 'Gere o teu perfil académico, alterna Light/Dark e exporta os teus dados com soberania.',
+                en: 'Manage your academic profile, toggle Light/Dark mode, and export your data with full sovereignty.',
+                fr: 'Gérez votre profil académique, basculez Clair/Sombre et exportez vos données en toute souveraineté.',
+              }),
+              cta: L({
+                pt: 'Gerir Conta',
+                en: 'Manage Account',
+                fr: 'Gérer le compte',
+              }),
               route: 'settings' as const,
               icon: <Settings className="h-4 w-4" />,
             },
           ].map((item) => (
             <button
-              key={item.title}
+              key={item.route}
               type="button"
               onClick={() => navigate(item.route)}
               className="group rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 text-left shadow-xs hover:border-[var(--color-action-primary)]/50 hover:shadow-sm transition-all flex flex-col justify-between gap-4 cursor-pointer"
@@ -779,20 +1128,35 @@ export function DashboardShellView() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              ACERVO COGNITIVO ACTIVO
+              {L({
+                pt: 'ACERVO COGNITIVO ACTIVO',
+                en: 'ACTIVE COGNITIVE COLLECTION',
+                fr: 'FONDS COGNITIF ACTIF',
+              })}
             </p>
             <h2 className="text-base font-bold text-[var(--color-text-primary)]">
-              Os Teus Materiais em Estudo Ativo
+              {L({
+                pt: 'Os Teus Materiais em Estudo Activo',
+                en: 'Your Active Study Materials',
+                fr: "Vos supports d'étude actifs",
+              })}
             </h2>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline font-mono text-[11px] text-[var(--color-text-muted)]">
-              {documents.length} {documents.length === 1 ? 'documento' : 'documentos'}
+              {formatNumber(documents.length, locale)}{' '}
+              {documents.length === 1
+                ? L({ pt: 'documento', en: 'document', fr: 'document' })
+                : L({ pt: 'documentos', en: 'documents', fr: 'documents' })}
             </span>
             <button
               type="button"
-              aria-label="Deslocar para a esquerda"
+              aria-label={L({
+                pt: 'Deslocar para a esquerda',
+                en: 'Scroll left',
+                fr: 'Défiler vers la gauche',
+              })}
               onClick={() => scrollCarousel('left')}
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
             >
@@ -800,7 +1164,11 @@ export function DashboardShellView() {
             </button>
             <button
               type="button"
-              aria-label="Deslocar para a direita"
+              aria-label={L({
+                pt: 'Deslocar para a direita',
+                en: 'Scroll right',
+                fr: 'Défiler vers la droite',
+              })}
               onClick={() => scrollCarousel('right')}
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
             >
@@ -809,10 +1177,7 @@ export function DashboardShellView() {
           </div>
         </div>
 
-        <div
-          ref={carouselRef}
-          className="flex gap-4 overflow-x-auto pb-2 snap-x"
-        >
+        <div ref={carouselRef} className="flex gap-4 overflow-x-auto pb-2 snap-x">
           {documents.map((doc) => (
             <div
               key={doc.id}
@@ -827,11 +1192,15 @@ export function DashboardShellView() {
                   </span>
                   {doc.status === 'failed' ? (
                     <span className="rounded bg-[var(--color-status-error-bg)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-status-error)]">
-                      Erro
+                      {L({ pt: 'Erro', en: 'Error', fr: 'Erreur' })}
                     </span>
                   ) : (
                     <span className="rounded bg-[var(--color-bg-surface)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-action-primary)] tabular-nums">
-                      {doc.readingProgress}% Concluído
+                      {L({
+                        pt: `${doc.readingProgress}% Concluído`,
+                        en: `${doc.readingProgress}% Completed`,
+                        fr: `${doc.readingProgress}% Terminé`,
+                      })}
                     </span>
                   )}
                 </div>
@@ -843,7 +1212,9 @@ export function DashboardShellView() {
                         ? 'bg-[var(--color-status-error)]'
                         : 'bg-[var(--color-action-primary)]'
                     }`}
-                    style={{ width: `${doc.status === 'failed' ? 28 : Math.max(8, doc.readingProgress)}%` }}
+                    style={{
+                      width: `${doc.status === 'failed' ? 28 : Math.max(8, doc.readingProgress)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -852,7 +1223,8 @@ export function DashboardShellView() {
               <div className="p-4 flex flex-col justify-between flex-1 gap-3">
                 <div>
                   <p className="font-mono text-[10px] text-[var(--color-text-muted)] truncate">
-                    {doc.discipline} · {doc.wordCount.toLocaleString('pt-PT')} palavras
+                    {doc.discipline} · {formatNumber(doc.wordCount, locale)}{' '}
+                    {L({ pt: 'palavras', en: 'words', fr: 'mots' })}
                   </p>
                   <h3 className="mt-1 text-sm font-bold text-[var(--color-text-primary)] line-clamp-1">
                     {doc.title}
@@ -860,14 +1232,16 @@ export function DashboardShellView() {
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                    {formatRelativeTime(doc.updatedAt)}
+                    {formatLocalizedRelativeTime(doc.updatedAt, locale)}
                   </span>
                   <button
                     type="button"
                     onClick={() => openDocumentReader(doc.id)}
                     className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
                   >
-                    {doc.status === 'failed' ? 'Resolver' : 'Continuar'}
+                    {doc.status === 'failed'
+                      ? L({ pt: 'Resolver', en: 'Resolve', fr: 'Résoudre' })
+                      : L({ pt: 'Continuar', en: 'Continue', fr: 'Continuer' })}
                   </button>
                 </div>
               </div>
@@ -884,10 +1258,18 @@ export function DashboardShellView() {
               <Plus className="h-5 w-5" />
             </div>
             <p className="mt-3 text-sm font-bold text-[var(--color-text-primary)]">
-              Importar PDF ou TXT
+              {L({
+                pt: 'Importar PDF ou TXT',
+                en: 'Import PDF or TXT',
+                fr: 'Importer un PDF ou TXT',
+              })}
             </p>
             <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-              Adiciona materiais à tua biblioteca pessoal
+              {L({
+                pt: 'Adiciona materiais à tua biblioteca pessoal',
+                en: 'Add study materials to your personal library',
+                fr: 'Ajoutez des supports à votre bibliothèque personnelle',
+              })}
             </p>
           </button>
         </div>

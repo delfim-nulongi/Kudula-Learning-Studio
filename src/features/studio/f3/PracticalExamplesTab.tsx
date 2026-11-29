@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkCheck,
@@ -14,6 +14,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { pickLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 import type {
   LibraryDocument,
   PracticalCaseDifficulty,
@@ -45,20 +47,6 @@ interface PracticalExamplesTabProps {
   onOpenAddSources: () => void;
 }
 
-const DOMAIN_LABELS: Record<'all' | PracticalCaseDomain, string> = {
-  all: 'Todos os Casos',
-  presencial: 'Ensino Presencial',
-  hibrido: 'Híbrido / Digital',
-  tecnico: 'Técnico / Profissional',
-};
-
-const DIFFICULTY_LABELS: Record<'all' | PracticalCaseDifficulty, string> = {
-  all: 'Todos os Níveis',
-  basico: 'Básico',
-  intermedio: 'Intermédio',
-  avancado: 'Avançado',
-};
-
 /**
  * SCR-32 — Examples — Casos Práticos & Analogias Didácticas
  * Contextualized real-world applications (including Angola/CPLP scenarios),
@@ -77,6 +65,29 @@ export function PracticalExamplesTab({
   onOpenExport,
   onOpenAddSources,
 }: PracticalExamplesTabProps) {
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  const domainLabels = useMemo<Record<'all' | PracticalCaseDomain, string>>(
+    () => ({
+      all: L({ pt: 'Todos os Casos', en: 'All Cases', fr: 'Tous les cas' }),
+      presencial: L({ pt: 'Ensino Presencial', en: 'In-Person Learning', fr: 'Enseignement présentiel' }),
+      hibrido: L({ pt: 'Híbrido / Digital', en: 'Hybrid / Digital', fr: 'Hybride / Numérique' }),
+      tecnico: L({ pt: 'Técnico / Profissional', en: 'Technical / Professional', fr: 'Technique / Professionnel' }),
+    }),
+    [locale],
+  );
+
+  const difficultyLabels = useMemo<Record<'all' | PracticalCaseDifficulty, string>>(
+    () => ({
+      all: L({ pt: 'Todos os Níveis', en: 'All Levels', fr: 'Tous les niveaux' }),
+      basico: L({ pt: 'Básico', en: 'Basic', fr: 'Basique' }),
+      intermedio: L({ pt: 'Intermédio', en: 'Intermediate', fr: 'Intermédiaire' }),
+      avancado: L({ pt: 'Avançado', en: 'Advanced', fr: 'Avancé' }),
+    }),
+    [locale],
+  );
+
   const [draft, setDraft] = useState<StudioPracticalExamples | null>(examples ?? null);
   const [dirty, setDirty] = useState(false);
   const [domainFilter, setDomainFilter] = useState<'all' | PracticalCaseDomain>('all');
@@ -96,11 +107,18 @@ export function PracticalExamplesTab({
         <div className="max-w-md rounded-2xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] p-6 text-center">
           <Briefcase className="mx-auto h-8 w-8 text-[var(--color-action-primary)]" />
           <h3 className="mt-3 text-base font-bold text-[var(--color-text-primary)]">
-            Vincule fontes para gerar Casos Práticos
+            {L({
+              pt: 'Vincule fontes para gerar Casos Práticos',
+              en: 'Link sources to generate Practical Cases',
+              fr: 'Liez des sources pour générer des Cas Pratiques',
+            })}
           </h3>
           <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">
-            Os casos de estudo e analogias didácticas são construídos a partir dos conceitos dos
-            seus documentos na Smart Library.
+            {L({
+              pt: 'Os casos de estudo e analogias didácticas são construídos a partir dos conceitos dos seus documentos na Smart Library.',
+              en: 'Case studies and didactic analogies are built directly from the concepts in your Smart Library documents.',
+              fr: 'Les études de cas et analogies didactiques sont construites à partir des concepts de vos documents dans la Smart Library.',
+            })}
           </p>
           <Button
             size="sm"
@@ -108,7 +126,7 @@ export function PracticalExamplesTab({
             leftIcon={<Plus className="h-3.5 w-3.5" />}
             onClick={onOpenAddSources}
           >
-            Adicionar Fontes
+            {L({ pt: 'Adicionar Fontes', en: 'Add Sources', fr: 'Ajouter des sources' })}
           </Button>
         </div>
       </div>
@@ -120,37 +138,65 @@ export function PracticalExamplesTab({
       <div className="h-full overflow-y-auto p-5 sm:p-6">
         <div className="mx-auto max-w-3xl rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-action-primary)]/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-            SCR-32 · Módulo de Aplicação Empírica
+            {L({
+              pt: 'SCR-32 · Módulo de Aplicação Empírica',
+              en: 'SCR-32 · Empirical Application Module',
+              fr: 'SCR-32 · Module d’Application Empirique',
+            })}
           </span>
           <h2 className="text-xl font-bold text-[var(--color-text-primary)]">
-            Casos Práticos, Cenários Reais & Analogias Pedagógicas
+            {L({
+              pt: 'Casos Práticos, Cenários Reais & Analogias Pedagógicas',
+              en: 'Practical Cases, Real Scenarios & Pedagogical Analogies',
+              fr: 'Cas Pratiques, Scénarios Réels & Analogies Pédagogiques',
+            })}
           </h2>
           <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            Transforme a teoria das <strong>{linkedDocuments.length} fonte(s)</strong> em casos
-            concretos (incluindo contextos angolanos e lusófonos), etapas práticas de aplicação e
-            analogias didácticas memoráveis.
+            {L({
+              pt: (
+                <>
+                  Transforme a teoria das <strong>{linkedDocuments.length} fonte(s)</strong> em casos
+                  concretos (incluindo contextos angolanos e lusófonos), etapas práticas de aplicação e
+                  analogias didácticas memoráveis.
+                </>
+              ),
+              en: (
+                <>
+                  Turn theory from your <strong>{linkedDocuments.length} source(s)</strong> into concrete
+                  real-world cases, actionable application steps, and memorable didactic analogies.
+                </>
+              ),
+              fr: (
+                <>
+                  Transformez la théorie de vos <strong>{linkedDocuments.length} source(s)</strong> en
+                  cas concrets, étapes d’application pratiques et analogies didactiques mémorables.
+                </>
+              ),
+            })}
           </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
-                Domínio prioritário
+                {L({ pt: 'Domínio prioritário', en: 'Priority domain', fr: 'Domaine prioritaire' })}
               </label>
               <select
                 value={domainFilter}
                 onChange={(e) => setDomainFilter(e.target.value as 'all' | PracticalCaseDomain)}
                 className="mt-1 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
               >
-                {Object.entries(DOMAIN_LABELS).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
+                {(Object.entries(domainLabels) as Array<['all' | PracticalCaseDomain, string]>).map(
+                  ([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
-                Nível de dificuldade
+                {L({ pt: 'Nível de dificuldade', en: 'Difficulty level', fr: 'Niveau de difficulté' })}
               </label>
               <select
                 value={difficultyFilter}
@@ -159,7 +205,11 @@ export function PracticalExamplesTab({
                 }
                 className="mt-1 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
               >
-                {Object.entries(DIFFICULTY_LABELS).map(([k, v]) => (
+                {(
+                  Object.entries(difficultyLabels) as Array<
+                    ['all' | PracticalCaseDifficulty, string]
+                  >
+                ).map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}
                   </option>
@@ -170,13 +220,21 @@ export function PracticalExamplesTab({
 
           <div>
             <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
-              Contexto ou tema específico (opcional)
+              {L({
+                pt: 'Contexto ou tema específico (opcional)',
+                en: 'Specific context or topic (optional)',
+                fr: 'Contexte ou thème spécifique (facultatif)',
+              })}
             </label>
             <input
               type="text"
               value={focusPrompt}
               onChange={(e) => setFocusPrompt(e.target.value)}
-              placeholder="Ex.: Turma universitária em Luanda, gestão de PME ou laboratório de física..."
+              placeholder={L({
+                pt: 'Ex.: Turma universitária em Luanda, gestão de PME ou laboratório de física...',
+                en: 'e.g. University class in Luanda, SME management, or physics lab...',
+                fr: 'Ex. : Classe universitaire à Luanda, gestion de PME ou laboratoire de physique...',
+              })}
               className="mt-1 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 py-2 text-xs text-[var(--color-text-primary)]"
             />
           </div>
@@ -193,7 +251,17 @@ export function PracticalExamplesTab({
               })
             }
           >
-            {isGenerating ? 'A construir casos práticos...' : 'Gerar Casos Práticos com IA'}
+            {isGenerating
+              ? L({
+                  pt: 'A construir casos práticos...',
+                  en: 'Building practical cases...',
+                  fr: 'Construction des cas pratiques...',
+                })
+              : L({
+                  pt: 'Gerar Casos Práticos com IA',
+                  en: 'Generate Practical Cases with AI',
+                  fr: 'Générer des cas pratiques avec l’IA',
+                })}
           </Button>
         </div>
       </div>
@@ -234,7 +302,11 @@ export function PracticalExamplesTab({
           status={draft.validationStatus}
           dirty={dirty}
           saving={isSaving}
-          artifactLabel="Casos Práticos e Analogias"
+          artifactLabel={L({
+            pt: 'Casos Práticos e Analogias',
+            en: 'Practical Cases & Analogies',
+            fr: 'Cas Pratiques et Analogies',
+          })}
           onSave={() => handleSave(false)}
           onMarkValidated={() => handleSave(true)}
         />
@@ -244,14 +316,26 @@ export function PracticalExamplesTab({
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
               <span className="rounded-md bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-                MÓDULO DE APLICAÇÃO EMPÍRICA
+                {L({
+                  pt: 'MÓDULO DE APLICAÇÃO EMPÍRICA',
+                  en: 'EMPIRICAL APPLICATION MODULE',
+                  fr: 'MODULE D’APPLICATION EMPIRIQUE',
+                })}
               </span>
               <h2 className="mt-2 text-xl font-bold text-[var(--color-text-primary)]">
-                Casos Práticos, Cenários Reais & Analogias Pedagógicas
+                {L({
+                  pt: 'Casos Práticos, Cenários Reais & Analogias Pedagógicas',
+                  en: 'Practical Cases, Real Scenarios & Pedagogical Analogies',
+                  fr: 'Cas Pratiques, Scénarios Réels & Analogies Pédagogiques',
+                })}
               </h2>
               <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                Exemplos contextualizados adaptados ao seu perfil pedagógico e ancorados nas fontes
-                activas da Smart Library.
+                {L({
+                  pt: 'Exemplos contextualizados adaptados ao seu perfil pedagógico e ancorados nas fontes activas da Smart Library.',
+                  ptPT: 'Exemplos contextualizados adaptados ao seu perfil pedagógico e ancorados nas fontes ativas da Smart Library.',
+                  en: 'Contextualized examples tailored to your learning profile and grounded in active Smart Library sources.',
+                  fr: 'Exemples contextualisés adaptés à votre profil pédagogique et ancrés dans les sources actives de la Smart Library.',
+                })}
               </p>
             </div>
 
@@ -269,7 +353,7 @@ export function PracticalExamplesTab({
                   })
                 }
               >
-                Gerar Novos Casos
+                {L({ pt: 'Gerar Novos Casos', en: 'Generate New Cases', fr: 'Générer de nouveaux cas' })}
               </Button>
               <Button
                 size="sm"
@@ -277,7 +361,7 @@ export function PracticalExamplesTab({
                 leftIcon={<Download className="h-3.5 w-3.5" />}
                 onClick={onOpenExport}
               >
-                Exportar
+                {L({ pt: 'Exportar', en: 'Export', fr: 'Exporter' })}
               </Button>
             </div>
           </div>
@@ -285,37 +369,39 @@ export function PracticalExamplesTab({
           {/* Domain & Difficulty Filters */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(Object.keys(DOMAIN_LABELS) as Array<'all' | PracticalCaseDomain>).map((dom) => (
+              {(Object.keys(domainLabels) as Array<'all' | PracticalCaseDomain>).map((dom) => (
                 <button
                   key={dom}
                   type="button"
                   onClick={() => setDomainFilter(dom)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     domainFilter === dom
                       ? 'bg-[var(--color-bg-navy)] text-white'
                       : 'bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                   }`}
                 >
-                  {DOMAIN_LABELS[dom]}
+                  {domainLabels[dom]}
                 </button>
               ))}
             </div>
 
             <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-[var(--color-text-muted)]">Nível:</span>
-              {(Object.keys(DIFFICULTY_LABELS) as Array<'all' | PracticalCaseDifficulty>).map(
+              <span className="text-[var(--color-text-muted)]">
+                {L({ pt: 'Nível:', en: 'Level:', fr: 'Niveau :' })}
+              </span>
+              {(Object.keys(difficultyLabels) as Array<'all' | PracticalCaseDifficulty>).map(
                 (diff) => (
                   <button
                     key={diff}
                     type="button"
                     onClick={() => setDifficultyFilter(diff)}
-                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       difficultyFilter === diff
                         ? 'bg-[var(--color-action-primary)]/15 text-[var(--color-action-primary)]'
                         : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]'
                     }`}
                   >
-                    {DIFFICULTY_LABELS[diff]}
+                    {difficultyLabels[diff]}
                   </button>
                 ),
               )}
@@ -328,8 +414,12 @@ export function PracticalExamplesTab({
         {/* Case Study Cards */}
         {visibleCases.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] p-6 text-center text-xs text-[var(--color-text-secondary)]">
-            Nenhum caso corresponde aos filtros actuais. Limpe os filtros ou gere novos casos para
-            este domínio.
+            {L({
+              pt: 'Nenhum caso corresponde aos filtros actuais. Limpe os filtros ou gere novos casos para este domínio.',
+              ptPT: 'Nenhum caso corresponde aos filtros atuais. Limpe os filtros ou gere novos casos para este domínio.',
+              en: 'No cases match the current filters. Clear the filters or generate new cases for this domain.',
+              fr: 'Aucun cas ne correspond aux filtres actuels. Effacez les filtres ou générez de nouveaux cas pour ce domaine.',
+            })}
           </div>
         ) : (
           <div className="space-y-4">
@@ -344,14 +434,18 @@ export function PracticalExamplesTab({
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-md bg-[var(--color-action-primary)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-white">
-                          ESTUDO DE CASO · {String(c.index).padStart(2, '0')}
+                          {L({
+                            pt: `ESTUDO DE CASO · ${String(c.index).padStart(2, '0')}`,
+                            en: `CASE STUDY · ${String(c.index).padStart(2, '0')}`,
+                            fr: `ÉTUDE DE CAS · ${String(c.index).padStart(2, '0')}`,
+                          })}
                         </span>
                         <span className="inline-flex items-center gap-1 text-xs text-[var(--color-text-muted)]">
                           <MapPin className="h-3 w-3" />
                           <span>{c.locationContext}</span>
                         </span>
                         <span className="rounded-md bg-[var(--color-bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-text-secondary)]">
-                          {DIFFICULTY_LABELS[c.difficulty]}
+                          {difficultyLabels[c.difficulty]}
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-[var(--color-text-primary)]">
@@ -364,7 +458,11 @@ export function PracticalExamplesTab({
                       <button
                         type="button"
                         onClick={() => setEditingCaseId(isEditing ? null : c.id)}
-                        title="Editar caso prático"
+                        title={L({
+                          pt: 'Editar caso prático',
+                          en: 'Edit practical case',
+                          fr: 'Modifier le cas pratique',
+                        })}
                         className="rounded-md p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
@@ -377,7 +475,11 @@ export function PracticalExamplesTab({
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>
                         <label className="text-[11px] font-semibold text-[var(--color-text-primary)]">
-                          O Desafio no Terreno
+                          {L({
+                            pt: 'O Desafio no Terreno',
+                            en: 'Real-World Challenge',
+                            fr: 'Le défi sur le terrain',
+                          })}
                         </label>
                         <textarea
                           rows={4}
@@ -388,7 +490,11 @@ export function PracticalExamplesTab({
                       </div>
                       <div>
                         <label className="text-[11px] font-semibold text-[var(--color-text-primary)]">
-                          Aplicação da Teoria
+                          {L({
+                            pt: 'Aplicação da Teoria',
+                            en: 'Theory Application',
+                            fr: 'Application de la théorie',
+                          })}
                         </label>
                         <textarea
                           rows={4}
@@ -403,7 +509,13 @@ export function PracticalExamplesTab({
                       <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-4">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-text-primary)]">
                           <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
-                          <span>O Desafio no Terreno</span>
+                          <span>
+                            {L({
+                              pt: 'O Desafio no Terreno',
+                              en: 'Real-World Challenge',
+                              fr: 'Le défi sur le terrain',
+                            })}
+                          </span>
                         </div>
                         <p className="mt-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">
                           {c.challenge}
@@ -413,7 +525,13 @@ export function PracticalExamplesTab({
                       <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-4">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--color-text-primary)]">
                           <Compass className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
-                          <span>Aplicação da Teoria</span>
+                          <span>
+                            {L({
+                              pt: 'Aplicação da Teoria',
+                              en: 'Theory Application',
+                              fr: 'Application de la théorie',
+                            })}
+                          </span>
                         </div>
                         <p className="mt-2 text-xs leading-relaxed text-[var(--color-text-secondary)]">
                           {c.theoryApplication}
@@ -426,7 +544,11 @@ export function PracticalExamplesTab({
                   {c.steps.length > 0 && (
                     <div className="rounded-xl bg-[var(--color-bg-navy)] p-4 text-white space-y-3">
                       <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-sky-300">
-                        Sequência Operacional de Aplicação
+                        {L({
+                          pt: 'Sequência Operacional de Aplicação',
+                          en: 'Operational Application Sequence',
+                          fr: 'Séquence opérationnelle d’application',
+                        })}
                       </p>
                       <div className="grid gap-3 md:grid-cols-3">
                         {c.steps.map((st) => (
@@ -435,7 +557,11 @@ export function PracticalExamplesTab({
                             className="rounded-lg bg-white/8 p-3 border border-white/10"
                           >
                             <p className="font-mono text-[10px] font-bold text-sky-300">
-                              ETAPA 0{st.stepNumber}
+                              {L({
+                                pt: `ETAPA 0${st.stepNumber}`,
+                                en: `STEP 0${st.stepNumber}`,
+                                fr: `ÉTAPE 0${st.stepNumber}`,
+                              })}
                             </p>
                             <p className="mt-1 text-xs font-bold text-white">{st.title}</p>
                             <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
@@ -459,7 +585,11 @@ export function PracticalExamplesTab({
                   {/* Critical Reflection Diary Box */}
                   <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 space-y-2">
                     <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                      Pergunta de Reflexão Crítica
+                      {L({
+                        pt: 'Pergunta de Reflexão Crítica',
+                        en: 'Critical Reflection Question',
+                        fr: 'Question de réflexion critique',
+                      })}
                     </p>
                     <p className="text-xs italic text-[var(--color-text-secondary)]">
                       «{c.provocativeQuestion}»
@@ -469,7 +599,11 @@ export function PracticalExamplesTab({
                         type="text"
                         value={c.reflectionNote}
                         onChange={(e) => updateCase(c.id, { reflectionNote: e.target.value })}
-                        placeholder="Regista a tua reflexão crítica ou hipótese de aplicação..."
+                        placeholder={L({
+                          pt: 'Regista a tua reflexão crítica ou hipótese de aplicação...',
+                          en: 'Record your critical reflection or application hypothesis...',
+                          fr: 'Notez votre réflexion critique ou hypothèse d’application...',
+                        })}
                         className="flex-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs text-[var(--color-text-primary)]"
                       />
                       <Button
@@ -485,7 +619,11 @@ export function PracticalExamplesTab({
                         }
                         onClick={() => handleSave(false)}
                       >
-                        Fixar no Diário
+                        {L({
+                          pt: 'Fixar no Diário',
+                          en: 'Save to Journal',
+                          fr: 'Enregistrer au journal',
+                        })}
                       </Button>
                     </div>
                   </div>
@@ -501,7 +639,12 @@ export function PracticalExamplesTab({
             <div className="flex items-center gap-2">
               <Lightbulb className="h-4 w-4 text-[var(--color-action-primary)]" />
               <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-                Analogias Didácticas Formuladas pelo Tutor Kudu
+                {L({
+                  pt: 'Analogias Didácticas Formuladas pelo Tutor Kudu',
+                  ptPT: 'Analogias Didáticas Formuladas pelo Tutor Kudu',
+                  en: 'Didactic Analogies Crafted by Tutor Kudu',
+                  fr: 'Analogies didactiques formulées par Tutor Kudu',
+                })}
               </h3>
             </div>
             <div className="grid gap-4 md:grid-cols-2">

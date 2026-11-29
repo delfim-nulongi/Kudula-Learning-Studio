@@ -4,6 +4,7 @@ import type {
   RecoveryRequestResponse,
   RecoveryVerifyResponse,
 } from '@/src/types/contracts';
+import { KudulaLandingPage } from '@/src/features/landing/KudulaLandingPage';
 import { AuthSplitLoginScreen } from './screens/AuthSplitLoginScreen';
 import { OtpVerificationScreen } from './screens/OtpVerificationScreen';
 import { PasswordRecoveryRequestScreen } from './screens/PasswordRecoveryRequestScreen';
@@ -11,8 +12,8 @@ import { RegisterAccountScreen } from './screens/RegisterAccountScreen';
 import { ResetPasswordScreen } from './screens/ResetPasswordScreen';
 
 /**
- * Orchestrates Kudula F1 Auth & Account Recovery Screens:
- * SCR-02 (Login) <-> SCR-03/SCR-110 (Register) <-> SCR-04 (Recovery) -> SCR-05/SCR-152 (OTP) -> SCR-06 (Reset Password)
+ * Orchestrates Kudula Public Landing Page + F1 Auth & Account Recovery Screens:
+ * Landing Page <-> SCR-02 (Login) <-> SCR-03/SCR-110 (Register) <-> SCR-04 (Recovery) -> SCR-05/SCR-152 (OTP) -> SCR-06 (Reset Password)
  */
 export function AuthFlowRouter() {
   const { authScreen, setAuthScreen } = useApp();
@@ -26,6 +27,21 @@ export function AuthFlowRouter() {
     setVerifiedChallenge(null);
     setAuthScreen('login');
   };
+
+  if (authScreen === 'landing') {
+    return (
+      <KudulaLandingPage
+        onGoLogin={() => {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          setAuthScreen('login');
+        }}
+        onGoRegister={() => {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          setAuthScreen('register');
+        }}
+      />
+    );
+  }
 
   if (authScreen === 'register') {
     return <RegisterAccountScreen onGoLogin={() => setAuthScreen('login')} />;

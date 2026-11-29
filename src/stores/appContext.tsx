@@ -3,13 +3,22 @@ import {
   kudulaApi,
   KudulaApiError,
   setApiAuthToken,
+  setApiLocale,
   streamTaskEvents,
 } from '@/src/lib/api/client';
+import {
+  normalizeAppLocale,
+  translate,
+  type TranslationKey,
+  type TranslationParams,
+} from '@/src/lib/i18n';
 import type {
   AccountProfileType,
+  AppLocale,
   AsyncTask,
   AuthScreenId,
   AuthSession,
+  KuiOverviewResponse,
   LibraryDocument,
   OnboardingUpdatePayload,
   ResolvedTheme,
@@ -32,11 +41,21 @@ export interface ToastItem {
   description?: string;
 }
 
+export interface PracticeLaunchContext {
+  courseId?: string;
+  moduleId?: string;
+  lessonId?: string;
+  documentId?: string;
+}
+
 interface AppContextValue {
-  // Theme state
+  // Theme & Locale state
   themeMode: ThemeMode;
   resolvedTheme: ResolvedTheme;
   setThemeMode: (mode: ThemeMode) => void;
+  locale: AppLocale;
+  setLocale: (next: AppLocale) => Promise<void>;
+  t: (key: TranslationKey, params?: TranslationParams) => string;
 
   // Splash & Auth Flow state (SCR-01..SCR-06)
   showSplash: boolean;
@@ -92,6 +111,8 @@ interface AppContextValue {
     safetyProfile?: Partial<SafetyProfile>;
   }) => Promise<UserProfile>;
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<UserProfile>;
+  uploadAvatar: (file: File) => Promise<UserProfile>;
+  removeAvatar: () => Promise<UserProfile>;
   updateOnboarding: (patch: OnboardingUpdatePayload) => Promise<UserProfile>;
   openOnboarding: (step?: number) => void;
   onboardingBannerDismissed: boolean;
@@ -111,10 +132,20 @@ interface AppContextValue {
   openDocumentReader: (docId: string) => void;
   closeDocumentReader: () => void;
 
-  // Learning Studio cross-route bridge (F2)
+  // Learning Studio cross-route bridge (F2 & F3 & S10 Active Learning)
   studioTargetDocId: string | null;
-  openDocumentInStudio: (docId: string) => void;
+  studioOpenTutorSignal: number;
+  pendingVisualBoardOpen: boolean;
+  openDocumentInStudio: (
+    docId: string,
+    options?: { tab?: StudioTabId; openTutor?: boolean },
+  ) => void;
+  openVisualBoardInStudio: () => void;
+  consumePendingVisualBoard: () => void;
   clearStudioTargetDoc: () => void;
+  practiceContext: PracticeLaunchContext | null;
+  openPracticeTab: (tab: 'flashcards' | 'quiz', ctx?: PracticeLaunchContext) => void;
+  clearPracticeContext: () => void;
   studioStatusSummary: {
     linkedCount: number;
     citationCount: number;
@@ -135,6 +166,15 @@ interface AppContextValue {
   cancelActiveTask: () => Promise<void>;
   clearActiveTask: () => void;
 
+  // Kudula User Intelligence (KUI — Phases 0, 1 & 2)
+  kuiOverview: KuiOverviewResponse | null;
+  kuiLoading: boolean;
+  setKuiOverview: (overview: KuiOverviewResponse | null) => void;
+  refreshKuiProfile: () => Promise<KuiOverviewResponse | null>;
+  settingsTargetSection: string | null;
+  openSettingsAtSection: (section: string) => void;
+  clearSettingsTargetSection: () => void;
+
   // Toasts
   toasts: ToastItem[];
   pushToast: (toast: Omit<ToastItem, 'id'>) => void;
@@ -144,8 +184,21 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 const THEME_PREF_KEY = 'kudula.ui.theme';
+const LOCALE_PREF_KEY = 'kudula.ui.locale';
 const RAIL_PREF_KEY = 'kudula.ui.railExpanded';
 const DOCK_PREF_KEY = 'kudula.ui.tutorDock';
+
+function normalizeStoredLocale(raw: string | null | undefined): AppLocale {
+  return normalizeAppLocale(raw);
+}
+
+function readStoredLocale(): AppLocale {
+  try {
+    return normalizeStoredLocale(window.localStorage.getItem(LOCALE_PREF_KEY));
+  } catch {
+    return 'pt-AO';
+  }
+}
 
 function readStoredTheme(): ThemeMode {
   try {
@@ -186,9 +239,10 @@ function getSystemTheme(): ResolvedTheme {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   // --- UI Preferences State ---
   const [themeMode, setThemeModeState] = useState<ThemeMode>(readStoredTheme);
+  const [locale, setLocaleState] = useState<AppLocale>(readStoredLocale);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
   const [showSplash, setShowSplash] = useState(true);
-  const [authScreen, setAuthScreen] = useState<AuthScreenId>('login');
+  const [authScreen, setAuthScreen] = useState<AuthScreenId>('landing');
   const [activeRoute, setActiveRoute] = useState<RouteId>('home');
   const [previousRoute, setPreviousRoute] = useState<RouteId>('home');
   const [railExpanded, setRailExpandedState] = useState<boolean>(readStoredRail);
@@ -211,6 +265,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [activeReaderDocId, setActiveReaderDocId] = useState<string | null>(null);
   const [studioTargetDocId, setStudioTargetDocId] = useState<string | null>(null);
+  const [studioOpenTutorSignal, setStudioOpenTutorSignal] = useState(0);
+  const [pendingVisualBoardOpen, setPendingVisualBoardOpen] = useState(false);
+  const [practiceContext, setPracticeContext] = useState<PracticeLaunchContext | null>(null);
   const [studioStatusSummary, setStudioStatusSummary] = useState<{
     linkedCount: number;
     citationCount: number;
@@ -227,6 +284,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // --- Active SSE Task ---
   const [activeTask, setActiveTask] = useState<AsyncTask | null>(null);
   const sseAbortRef = useRef<AbortController | null>(null);
+
+  // --- Kudula User Intelligence (KUI) ---
+  const [kuiOverview, setKuiOverview] = useState<KuiOverviewResponse | null>(null);
+  const [kuiLoading, setKuiLoading] = useState(false);
+  const [settingsTargetSection, setSettingsTargetSection] = useState<string | null>(null);
 
   // --- Toasts ---
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -248,6 +310,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       root.classList.remove('dark');
     }
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    setApiLocale(locale);
+    document.documentElement.lang = locale;
+    if (locale === 'en-US') {
+      document.title = 'Kudula — Cognitive Learning & Knowledge Workspace';
+    } else if (locale === 'fr-FR') {
+      document.title = 'Kudula — Espace Cognitif d’Apprentissage et de Savoir';
+    } else {
+      document.title = 'Kudula — Plataforma Cognitiva de Aprendizagem';
+    }
+  }, [locale]);
+
+  const t = useCallback(
+    (key: TranslationKey, params?: TranslationParams) => translate(locale, key, params),
+    [locale],
+  );
 
   const pushToast = useCallback((toast: Omit<ToastItem, 'id'>) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -276,6 +355,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .catch(() => {
             // Non-blocking preference sync
           });
+      }
+    },
+    [sessionId],
+  );
+
+  const setLocale = useCallback(
+    async (next: AppLocale) => {
+      const normalized = normalizeStoredLocale(next);
+      setApiLocale(normalized);
+      setLocaleState(normalized);
+      try {
+        window.localStorage.setItem(LOCALE_PREF_KEY, normalized);
+      } catch {
+        // Ignore
+      }
+      if (sessionId) {
+        try {
+          const res = await kudulaApi.updatePreferences({ locale: normalized });
+          setUser(res.data);
+        } catch {
+          // Local UI locale remains applied even if network sync fails
+        }
       }
     },
     [sessionId],
@@ -371,11 +472,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const openDocumentInStudio = useCallback(
-    (docId: string) => {
+    (docId: string, options?: { tab?: StudioTabId; openTutor?: boolean }) => {
+      const targetTab = options?.tab ?? 'reading';
+      const shouldOpenTutor = options?.openTutor ?? targetTab === 'reading';
       setActiveReaderDocId(null);
       setStudioTargetDocId(docId);
-      setStudioTab('reading');
-      setTutorDockState('expanded');
+      setStudioTab(targetTab);
+      if (shouldOpenTutor) {
+        setTutorDockState('expanded');
+        setStudioOpenTutorSignal((n) => n + 1);
+      }
       setActiveRoute('studio');
       setMobileNavOpen(false);
     },
@@ -384,6 +490,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearStudioTargetDoc = useCallback(() => {
     setStudioTargetDocId(null);
+  }, []);
+
+  const openVisualBoardInStudio = useCallback(() => {
+    setActiveReaderDocId(null);
+    setTutorDockState('expanded');
+    setPendingVisualBoardOpen(true);
+    setActiveRoute('studio');
+    setMobileNavOpen(false);
+  }, [setTutorDockState]);
+
+  const consumePendingVisualBoard = useCallback(() => {
+    setPendingVisualBoardOpen(false);
+  }, []);
+
+  const openPracticeTab = useCallback(
+    (tab: 'flashcards' | 'quiz', ctx?: PracticeLaunchContext) => {
+      if (ctx) setPracticeContext(ctx);
+      setStudioTab(tab);
+      setActiveRoute('studio');
+      setMobileNavOpen(false);
+    },
+    [],
+  );
+
+  const clearPracticeContext = useCallback(() => {
+    setPracticeContext(null);
+  }, []);
+
+  const refreshKuiProfile = useCallback(async (): Promise<KuiOverviewResponse | null> => {
+    setKuiLoading(true);
+    try {
+      const res = await kudulaApi.getKuiProfile();
+      setKuiOverview(res.data);
+      return res.data;
+    } catch {
+      return null;
+    } finally {
+      setKuiLoading(false);
+    }
+  }, []);
+
+  const openSettingsAtSection = useCallback((section: string) => {
+    setSettingsTargetSection(section);
+    setActiveRoute('settings');
+    setMobileNavOpen(false);
+  }, []);
+
+  const clearSettingsTargetSection = useCallback(() => {
+    setSettingsTargetSection(null);
   }, []);
 
   const adoptAuthSession = useCallback(
@@ -395,7 +550,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (session.user.preferences?.theme) {
         setThemeModeState(session.user.preferences.theme);
       }
-      await Promise.all([loadWorkspaces(), refreshDocuments()]);
+
+      const localChosenLocale = readStoredLocale();
+      const serverLocale = session.user.preferences?.locale
+        ? normalizeStoredLocale(session.user.preferences.locale)
+        : null;
+
+      if (options?.fromRegistration && localChosenLocale !== serverLocale) {
+        // Preserve the language the user explicitly chose before creating their account
+        setApiLocale(localChosenLocale);
+        setLocaleState(localChosenLocale);
+        kudulaApi
+          .updatePreferences({ locale: localChosenLocale })
+          .then((res) => setUser(res.data))
+          .catch(() => {
+            // Non-blocking sync
+          });
+      } else if (serverLocale) {
+        // Restore the account's persisted language across logins/reloads
+        setApiLocale(serverLocale);
+        setLocaleState(serverLocale);
+        try {
+          window.localStorage.setItem(LOCALE_PREF_KEY, serverLocale);
+        } catch {
+          // Ignore
+        }
+      }
+
+      await Promise.all([loadWorkspaces(), refreshDocuments(), refreshKuiProfile()]);
 
       const onboardingStatus = session.user.onboarding?.status;
       const shouldStartOnboarding =
@@ -405,7 +587,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       setActiveRoute(shouldStartOnboarding ? 'onboarding' : 'home');
     },
-    [loadWorkspaces, refreshDocuments],
+    [loadWorkspaces, refreshDocuments, refreshKuiProfile],
   );
 
   const signInFoundation = useCallback(
@@ -433,7 +615,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const message =
         err instanceof KudulaApiError
           ? err.problem.detail
-          : 'Não foi possível inicializar a fundação da Kudula.';
+          : translate(readStoredLocale(), 'errors.bootFailed');
       setBootError(message);
       setIsBooting(false);
       return false;
@@ -441,6 +623,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    setApiLocale(readStoredLocale());
     bootstrapSystem();
     return () => {
       sseAbortRef.current?.abort();
@@ -464,13 +647,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDocuments([]);
     setActiveReaderDocId(null);
     setActiveTask(null);
+    setKuiOverview(null);
+    setSettingsTargetSection(null);
     setAuthScreen('login');
     pushToast({
       tone: 'info',
-      title: 'Sessão terminada',
-      description: 'O token de sessão em memória foi revogado com segurança.',
+      title: translate(locale, 'notifications.sessionEnded'),
+      description: translate(locale, 'notifications.sessionEndedDesc'),
     });
-  }, [pushToast]);
+  }, [locale, pushToast]);
 
   const switchRole = useCallback(
     async (role: UserRole) => {
@@ -478,11 +663,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(res.data);
       pushToast({
         tone: 'success',
-        title: 'Perfil de contexto actualizado',
-        description: `Papel activo alterado para ${role}.`,
+        title: translate(locale, 'notifications.roleUpdated'),
+        description: translate(locale, 'notifications.roleUpdatedDesc', { role }),
       });
     },
-    [pushToast],
+    [locale, pushToast],
   );
 
   const updateProfile = useCallback(
@@ -502,6 +687,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updatePreferences = useCallback(async (patch: Partial<UserPreferences>) => {
+    if (patch.locale) {
+      const nextLoc = normalizeStoredLocale(patch.locale);
+      setLocaleState(nextLoc);
+      try {
+        window.localStorage.setItem(LOCALE_PREF_KEY, nextLoc);
+      } catch {
+        // Ignore
+      }
+    }
     const res = await kudulaApi.updatePreferences(patch);
     setUser(res.data);
     if (patch.theme) {
@@ -512,6 +706,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Ignore
       }
     }
+    if (res.data.preferences?.locale) {
+      setLocaleState(normalizeStoredLocale(res.data.preferences.locale));
+    }
+    return res.data;
+  }, []);
+
+  const uploadAvatar = useCallback(async (file: File) => {
+    const res = await kudulaApi.uploadAvatar(file);
+    setUser(res.data);
+    return res.data;
+  }, []);
+
+  const removeAvatar = useCallback(async () => {
+    const res = await kudulaApi.removeAvatar();
+    setUser(res.data);
     return res.data;
   }, []);
 
@@ -551,12 +760,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveWorkspaceId(res.data.id);
       pushToast({
         tone: 'success',
-        title: 'Workspace criado',
-        description: `"${res.data.name}" está agora seleccionado como espaço activo.`,
+        title: translate(locale, 'notifications.workspaceCreated'),
+        description: translate(locale, 'notifications.workspaceCreatedDesc', { name: res.data.name }),
       });
       return res.data;
     },
-    [pushToast],
+    [locale, pushToast],
   );
 
   const activeWorkspace = useMemo(
@@ -569,8 +778,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!activeWorkspace) {
         pushToast({
           tone: 'warning',
-          title: 'Workspace necessário',
-          description: 'Inicie sessão para executar tarefas assíncronas no servidor.',
+          title: translate(locale, 'notifications.workspaceRequired'),
+          description: translate(locale, 'notifications.workspaceRequiredDesc'),
         });
         return;
       }
@@ -594,14 +803,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (event.type === 'task.completed') {
             pushToast({
               tone: 'success',
-              title: 'Tarefa concluída via SSE',
+              title: translate(locale, 'notifications.taskCompleted'),
               description: event.task.resultSummary,
             });
           } else if (event.type === 'task.cancelled') {
             pushToast({
               tone: 'info',
-              title: 'Tarefa cancelada',
-              description: 'O fluxo assíncrono foi interrompido de forma controlada.',
+              title: translate(locale, 'notifications.taskCancelled'),
+              description: translate(locale, 'notifications.taskCancelledDesc'),
             });
           }
         },
@@ -610,12 +819,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if ((err as Error)?.name === 'AbortError') return;
         pushToast({
           tone: 'error',
-          title: 'Ligação SSE interrompida',
-          description: err instanceof KudulaApiError ? err.problem.detail : 'Erro de streaming.',
+          title: translate(locale, 'notifications.sseInterrupted'),
+          description:
+            err instanceof KudulaApiError ? err.problem.detail : translate(locale, 'errors.network'),
         });
       });
     },
-    [activeWorkspace, pushToast],
+    [activeWorkspace, locale, pushToast],
   );
 
   const approveActiveTask = useCallback(async () => {
@@ -640,6 +850,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       themeMode,
       resolvedTheme,
       setThemeMode,
+      locale,
+      setLocale,
+      t,
       showSplash,
       dismissSplash: () => setShowSplash(false),
       replaySplash: () => setShowSplash(true),
@@ -674,6 +887,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       switchRole,
       updateProfile,
       updatePreferences,
+      uploadAvatar,
+      removeAvatar,
       updateOnboarding,
       openOnboarding,
       onboardingBannerDismissed,
@@ -691,8 +906,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openDocumentReader,
       closeDocumentReader,
       studioTargetDocId,
+      studioOpenTutorSignal,
+      pendingVisualBoardOpen,
       openDocumentInStudio,
+      openVisualBoardInStudio,
+      consumePendingVisualBoard,
       clearStudioTargetDoc,
+      practiceContext,
+      openPracticeTab,
+      clearPracticeContext,
       studioStatusSummary,
       setStudioStatusSummary,
       activeTask,
@@ -700,6 +922,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       approveActiveTask,
       cancelActiveTask,
       clearActiveTask,
+      kuiOverview,
+      kuiLoading,
+      setKuiOverview,
+      refreshKuiProfile,
+      settingsTargetSection,
+      openSettingsAtSection,
+      clearSettingsTargetSection,
       toasts,
       pushToast,
       dismissToast,
@@ -708,6 +937,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       themeMode,
       resolvedTheme,
       setThemeMode,
+      locale,
+      setLocale,
+      t,
       showSplash,
       authScreen,
       activeRoute,
@@ -735,6 +967,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       switchRole,
       updateProfile,
       updatePreferences,
+      uploadAvatar,
+      removeAvatar,
       updateOnboarding,
       openOnboarding,
       onboardingBannerDismissed,
@@ -751,14 +985,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openDocumentReader,
       closeDocumentReader,
       studioTargetDocId,
+      studioOpenTutorSignal,
+      pendingVisualBoardOpen,
       openDocumentInStudio,
+      openVisualBoardInStudio,
+      consumePendingVisualBoard,
       clearStudioTargetDoc,
+      practiceContext,
+      openPracticeTab,
+      clearPracticeContext,
       studioStatusSummary,
       activeTask,
       startFoundationTask,
       approveActiveTask,
       cancelActiveTask,
       clearActiveTask,
+      kuiOverview,
+      kuiLoading,
+      refreshKuiProfile,
+      settingsTargetSection,
+      openSettingsAtSection,
+      clearSettingsTargetSection,
       toasts,
       pushToast,
       dismissToast,

@@ -10,6 +10,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { pickLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 import type {
   LibraryDocument,
   StudioCitation,
@@ -31,21 +33,6 @@ interface SemanticGraphTabProps {
 
 const CLUSTER_COLORS = ['#006591', '#D97706', '#059669', '#7C3AED', '#E11D48'];
 
-const ALIGNMENT_META = {
-  synergy: {
-    label: 'Sinergia Estrutural',
-    cls: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800',
-  },
-  tension: {
-    label: 'Tensão Dialéctica',
-    cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
-  },
-  divergence: {
-    label: 'Divergência Crítica',
-    cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
-  },
-};
-
 /**
  * SCR-114 — Grafo de Proximidade Semântica
  * Interactive 2D semantic cluster visualization computed from real Gemini embeddings
@@ -63,6 +50,40 @@ export function SemanticGraphTab({
   onOpenCitation,
   onOpenAddSources,
 }: SemanticGraphTabProps) {
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  const alignmentMeta = useMemo(
+    () => ({
+      synergy: {
+        label: L({
+          pt: 'Sinergia Estrutural',
+          en: 'Structural Synergy',
+          fr: 'Synergie structurelle',
+        }),
+        cls: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800',
+      },
+      tension: {
+        label: L({
+          pt: 'Tensão Dialéctica',
+          ptPT: 'Tensão Dialética',
+          en: 'Dialectical Tension',
+          fr: 'Tension dialectique',
+        }),
+        cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+      },
+      divergence: {
+        label: L({
+          pt: 'Divergência Crítica',
+          en: 'Critical Divergence',
+          fr: 'Divergence critique',
+        }),
+        cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800',
+      },
+    }),
+    [locale],
+  );
+
   const [draft, setDraft] = useState<StudioSemanticGraph | null>(semanticGraph ?? null);
   const [dirty, setDirty] = useState(false);
   const [threshold, setThreshold] = useState(0.45);
@@ -115,11 +136,19 @@ export function SemanticGraphTab({
         <div className="max-w-md rounded-2xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] p-6 text-center">
           <Compass className="mx-auto h-8 w-8 text-[var(--color-action-primary)]" />
           <h3 className="mt-3 text-base font-bold text-[var(--color-text-primary)]">
-            Vincule fontes para calcular Proximidade Semântica
+            {L({
+              pt: 'Vincule fontes para calcular Proximidade Semântica',
+              en: 'Link sources to compute Semantic Proximity',
+              fr: 'Liez des sources pour calculer la proximité sémantique',
+            })}
           </h3>
           <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">
-            A projecção vectorial analisa os trechos dos seus documentos ligados e calcula a
-            similaridade de cosseno real entre conceitos.
+            {L({
+              pt: 'A projecção vectorial analisa os trechos dos seus documentos ligados e calcula a similaridade de cosseno real entre conceitos.',
+              ptPT: 'A projeção vetorial analisa os trechos dos seus documentos ligados e calcula a similaridade de cosseno real entre conceitos.',
+              en: 'Vector projection analyzes excerpts from your linked documents and calculates real cosine similarity between concepts.',
+              fr: 'La projection vectorielle analyse les extraits de vos documents liés et calcule la similarité cosinus réelle entre les concepts.',
+            })}
           </p>
           <Button
             size="sm"
@@ -127,7 +156,7 @@ export function SemanticGraphTab({
             leftIcon={<Plus className="h-3.5 w-3.5" />}
             onClick={onOpenAddSources}
           >
-            Adicionar Fontes
+            {L({ pt: 'Adicionar Fontes', en: 'Add Sources', fr: 'Ajouter des sources' })}
           </Button>
         </div>
       </div>
@@ -139,16 +168,47 @@ export function SemanticGraphTab({
       <div className="h-full overflow-y-auto p-5 sm:p-6">
         <div className="mx-auto max-w-2xl rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
           <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-action-primary)]/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-            SCR-114 · Espaço Vectorial & Proximidade Semântica
+            {L({
+              pt: 'SCR-114 · Espaço Vectorial & Proximidade Semântica',
+              ptPT: 'SCR-114 · Espaço Vetorial & Proximidade Semântica',
+              en: 'SCR-114 · Vector Space & Semantic Proximity',
+              fr: 'SCR-114 · Espace vectoriel & Proximité sémantique',
+            })}
           </span>
           <h2 className="text-xl font-bold text-[var(--color-text-primary)]">
-            Grafo de Proximidade Semântica (Cosseno)
+            {L({
+              pt: 'Grafo de Proximidade Semântica (Cosseno)',
+              en: 'Semantic Proximity Graph (Cosine)',
+              fr: 'Graphe de proximité sémantique (Cosinus)',
+            })}
           </h2>
           <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            Calcula embeddings reais via <strong>gemini-embedding-2</strong> (com fallback lexical
-            automático caso indisponível) sobre os trechos das{' '}
-            <strong>{linkedDocuments.length} fonte(s)</strong>, projectando agrupamentos temáticos e
-            divergências com distância de cosseno real.
+            {L({
+              pt: (
+                <>
+                  Calcula embeddings reais via <strong>gemini-embedding-2</strong> (com fallback
+                  lexical automático caso indisponível) sobre os trechos das{' '}
+                  <strong>{linkedDocuments.length} fonte(s)</strong>, projectando agrupamentos
+                  temáticos e divergências com distância de cosseno real.
+                </>
+              ),
+              en: (
+                <>
+                  Computes real embeddings via <strong>gemini-embedding-2</strong> (with automatic
+                  lexical fallback if unavailable) across excerpts from your{' '}
+                  <strong>{linkedDocuments.length} source(s)</strong>, projecting thematic clusters
+                  and divergences using real cosine distance.
+                </>
+              ),
+              fr: (
+                <>
+                  Calcule de véritables embeddings via <strong>gemini-embedding-2</strong> (avec
+                  repli lexical automatique en cas d’indisponibilité) sur les extraits de vos{' '}
+                  <strong>{linkedDocuments.length} source(s)</strong>, en projetant les groupes
+                  thématiques et divergences par distance cosinus réelle.
+                </>
+              ),
+            })}
           </p>
           <Button
             variant="primary"
@@ -156,7 +216,17 @@ export function SemanticGraphTab({
             leftIcon={<Sparkles className="h-4 w-4" />}
             onClick={onGenerate}
           >
-            {isGenerating ? 'A calcular embeddings e cosseno...' : 'Calcular Grafo Semântico'}
+            {isGenerating
+              ? L({
+                  pt: 'A calcular embeddings e cosseno...',
+                  en: 'Computing embeddings and cosine similarity...',
+                  fr: 'Calcul des embeddings et de la similarité cosinus...',
+                })
+              : L({
+                  pt: 'Calcular Grafo Semântico',
+                  en: 'Compute Semantic Graph',
+                  fr: 'Calculer le graphe sémantique',
+                })}
           </Button>
         </div>
       </div>
@@ -205,7 +275,11 @@ export function SemanticGraphTab({
           status={draft.validationStatus}
           dirty={dirty}
           saving={isSaving}
-          artifactLabel="Grafo de Proximidade Semântica"
+          artifactLabel={L({
+            pt: 'Grafo de Proximidade Semântica',
+            en: 'Semantic Proximity Graph',
+            fr: 'Graphe de proximité sémantique',
+          })}
           onSave={() => handleSave(false)}
           onMarkValidated={() => handleSave(true)}
         />
@@ -216,14 +290,31 @@ export function SemanticGraphTab({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-md bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-                  ESPAÇO VECTORIAL 2D
+                  {L({
+                    pt: 'ESPAÇO VECTORIAL 2D',
+                    ptPT: 'ESPAÇO VETORIAL 2D',
+                    en: '2D VECTOR SPACE',
+                    fr: 'ESPACE VECTORIEL 2D',
+                  })}
                 </span>
                 <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                  Motor: {draft.engine === 'gemini-embedding-2' ? 'Gemini Embedding 2' : 'Fallback Lexical TF-IDF'} ({draft.dimensions} dims)
+                  {L({ pt: 'Motor:', en: 'Engine:', fr: 'Moteur :' })}{' '}
+                  {draft.engine === 'gemini-embedding-2'
+                    ? 'Gemini Embedding 2'
+                    : L({
+                        pt: 'Fallback Lexical TF-IDF',
+                        en: 'TF-IDF Lexical Fallback',
+                        fr: 'Repli lexical TF-IDF',
+                      })}{' '}
+                  ({draft.dimensions} dims)
                 </span>
               </div>
               <h2 className="mt-1.5 text-lg font-bold text-[var(--color-text-primary)]">
-                Grafo de Proximidade Semântica (Similaridade de Cosseno)
+                {L({
+                  pt: 'Grafo de Proximidade Semântica (Similaridade de Cosseno)',
+                  en: 'Semantic Proximity Graph (Cosine Similarity)',
+                  fr: 'Graphe de proximité sémantique (Similarité cosinus)',
+                })}
               </h2>
             </div>
 
@@ -234,7 +325,11 @@ export function SemanticGraphTab({
               leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
               onClick={onGenerate}
             >
-              Recalcular Embeddings
+              {L({
+                pt: 'Recalcular Embeddings',
+                en: 'Recalculate Embeddings',
+                fr: 'Recalculer les embeddings',
+              })}
             </Button>
           </div>
 
@@ -245,7 +340,11 @@ export function SemanticGraphTab({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Procurar conceito, secção ou passagem..."
+                placeholder={L({
+                  pt: 'Procurar conceito, secção ou passagem...',
+                  en: 'Search concept, section, or passage...',
+                  fr: 'Rechercher un concept, une section ou un passage...',
+                })}
                 className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] py-1.5 pl-8 pr-3 text-xs text-[var(--color-text-primary)]"
               />
             </div>
@@ -256,7 +355,11 @@ export function SemanticGraphTab({
                 htmlFor="cosine-threshold-slider"
                 className="font-mono text-[11px] font-semibold text-[var(--color-text-primary)] whitespace-nowrap"
               >
-                Limiar Cos Sim: {threshold.toFixed(2)}
+                {L({
+                  pt: `Limiar Cos Sim: ${threshold.toFixed(2)}`,
+                  en: `Cosine Threshold: ${threshold.toFixed(2)}`,
+                  fr: `Seuil cosinus : ${threshold.toFixed(2)}`,
+                })}
               </label>
               <input
                 id="cosine-threshold-slider"
@@ -271,7 +374,11 @@ export function SemanticGraphTab({
             </div>
 
             <span className="font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
-              {filteredNodes.length} nós · {visibleEdges.length} arestas ≥ {threshold.toFixed(2)}
+              {L({
+                pt: `${filteredNodes.length} nós · ${visibleEdges.length} arestas ≥ ${threshold.toFixed(2)}`,
+                en: `${filteredNodes.length} nodes · ${visibleEdges.length} edges ≥ ${threshold.toFixed(2)}`,
+                fr: `${filteredNodes.length} nœuds · ${visibleEdges.length} arêtes ≥ ${threshold.toFixed(2)}`,
+              })}
             </span>
           </div>
 
@@ -299,7 +406,12 @@ export function SemanticGraphTab({
               viewBox="0 0 600 380"
               className="h-[340px] w-full rounded-xl bg-[var(--color-bg-canvas)] border border-[var(--color-border-default)]"
               role="img"
-              aria-label="Projecção 2D de proximidade semântica"
+              aria-label={L({
+                pt: 'Projecção 2D de proximidade semântica',
+                ptPT: 'Projeção 2D de proximidade semântica',
+                en: '2D semantic proximity projection',
+                fr: 'Projection 2D de proximité sémantique',
+              })}
             >
               {/* Subtle Coordinate Grid */}
               {[1, 2, 3, 4].map((g) => (
@@ -415,7 +527,12 @@ export function SemanticGraphTab({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
-                    ● NÓ ACTIVO · PÁG. {selectedNode.pageNumber}
+                    {L({
+                      pt: `● NÓ ACTIVO · PÁG. ${selectedNode.pageNumber}`,
+                      ptPT: `● NÓ ATIVO · PÁG. ${selectedNode.pageNumber}`,
+                      en: `● ACTIVE NODE · P. ${selectedNode.pageNumber}`,
+                      fr: `● NŒUD ACTIF · P. ${selectedNode.pageNumber}`,
+                    })}
                   </span>
                   <EpistemicBadge status={selectedNode.epistemicStatus} compact />
                 </div>
@@ -428,7 +545,11 @@ export function SemanticGraphTab({
 
                 <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-3">
                   <p className="font-mono text-[10px] font-semibold uppercase text-[var(--color-text-muted)]">
-                    Passagem literal recuperada
+                    {L({
+                      pt: 'Passagem literal recuperada',
+                      en: 'Retrieved verbatim passage',
+                      fr: 'Passage littéral extrait',
+                    })}
                   </p>
                   <p className="mt-1.5 text-xs italic leading-relaxed text-[var(--color-text-primary)]">
                     «{selectedNode.excerpt}»
@@ -437,7 +558,11 @@ export function SemanticGraphTab({
 
                 <div>
                   <label className="block text-[11px] font-semibold text-[var(--color-text-primary)]">
-                    Nota analítica do utilizador
+                    {L({
+                      pt: 'Nota analítica do utilizador',
+                      en: 'User analytical note',
+                      fr: 'Note analytique de l’utilisateur',
+                    })}
                   </label>
                   <textarea
                     rows={2}
@@ -452,7 +577,11 @@ export function SemanticGraphTab({
                       });
                       setDirty(true);
                     }}
-                    placeholder="Anote a interpretação ou relação deste trecho..."
+                    placeholder={L({
+                      pt: 'Anote a interpretação ou relação deste trecho...',
+                      en: 'Note your interpretation or relationship for this excerpt...',
+                      fr: 'Notez votre interprétation ou la relation de cet extrait...',
+                    })}
                     className="mt-1 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] p-2 text-xs text-[var(--color-text-primary)]"
                   />
                 </div>
@@ -465,7 +594,12 @@ export function SemanticGraphTab({
                 leftIcon={<BookOpen className="h-3.5 w-3.5" />}
                 onClick={() => openNodeSource(selectedNode.id)}
               >
-                Abrir passagem na Leitura Activa
+                {L({
+                  pt: 'Abrir passagem na Leitura Activa',
+                  ptPT: 'Abrir passagem na Leitura Ativa',
+                  en: 'Open passage in Active Reading',
+                  fr: 'Ouvrir le passage en Lecture active',
+                })}
               </Button>
             </aside>
           )}
@@ -475,29 +609,53 @@ export function SemanticGraphTab({
         <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-default)] px-4 py-3">
             <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Matriz de Divergência Epistémica e Proximidade Cruzada
+              {L({
+                pt: 'Matriz de Divergência Epistémica e Proximidade Cruzada',
+                en: 'Epistemic Divergence & Cross-Source Proximity Matrix',
+                fr: 'Matrice de divergence épistémique et proximité croisée',
+              })}
             </h3>
             <span className="font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
-              {visibleEdges.length} ligação(ões) acima do limiar {threshold.toFixed(2)}
+              {L({
+                pt: `${visibleEdges.length} ligação(ões) acima do limiar ${threshold.toFixed(2)}`,
+                en: `${visibleEdges.length} link(s) above threshold ${threshold.toFixed(2)}`,
+                fr: `${visibleEdges.length} lien(s) au-dessus du seuil ${threshold.toFixed(2)}`,
+              })}
             </span>
           </div>
 
           {visibleEdges.length === 0 ? (
             <p className="p-5 text-center text-xs text-[var(--color-text-secondary)]">
-              Nenhuma ligação atinge o limiar actual ({threshold.toFixed(2)}). Reduza o selector de
-              Limiar Cos Sim acima para explorar mais pares.
+              {L({
+                pt: `Nenhuma ligação atinge o limiar actual (${threshold.toFixed(2)}). Reduza o selector de Limiar Cos Sim acima para explorar mais pares.`,
+                ptPT: `Nenhuma ligação atinge o limiar atual (${threshold.toFixed(2)}). Reduza o seletor de Limiar Cos Sim acima para explorar mais pares.`,
+                en: `No links meet the current threshold (${threshold.toFixed(2)}). Lower the Cosine Threshold slider above to explore more pairs.`,
+                fr: `Aucun lien n’atteint le seuil actuel (${threshold.toFixed(2)}). Abaissez le curseur de seuil cosinus ci-dessus pour explorer plus de paires.`,
+              })}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
-                    <th className="px-4 py-2.5">Vector Origem</th>
-                    <th className="px-4 py-2.5">Vector Alvo</th>
-                    <th className="px-4 py-2.5 text-right">Cosseno</th>
-                    <th className="px-4 py-2.5">Alinhamento</th>
-                    <th className="px-4 py-2.5">Síntese</th>
-                    <th className="px-4 py-2.5 text-right">Validar</th>
+                    <th className="px-4 py-2.5">
+                      {L({ pt: 'Vector Origem', ptPT: 'Vetor Origem', en: 'Source Vector', fr: 'Vecteur source' })}
+                    </th>
+                    <th className="px-4 py-2.5">
+                      {L({ pt: 'Vector Alvo', ptPT: 'Vetor Alvo', en: 'Target Vector', fr: 'Vecteur cible' })}
+                    </th>
+                    <th className="px-4 py-2.5 text-right">
+                      {L({ pt: 'Cosseno', en: 'Cosine', fr: 'Cosinus' })}
+                    </th>
+                    <th className="px-4 py-2.5">
+                      {L({ pt: 'Alinhamento', en: 'Alignment', fr: 'Alignement' })}
+                    </th>
+                    <th className="px-4 py-2.5">
+                      {L({ pt: 'Síntese', en: 'Synthesis', fr: 'Synthèse' })}
+                    </th>
+                    <th className="px-4 py-2.5 text-right">
+                      {L({ pt: 'Validar', en: 'Validate', fr: 'Valider' })}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--color-border-default)]">
@@ -505,7 +663,7 @@ export function SemanticGraphTab({
                     const src = draft.nodes.find((n) => n.id === edge.sourceId);
                     const tgt = draft.nodes.find((n) => n.id === edge.targetId);
                     if (!src || !tgt) return null;
-                    const aMeta = ALIGNMENT_META[edge.alignment];
+                    const aMeta = alignmentMeta[edge.alignment];
                     return (
                       <tr key={edge.id} className="align-top hover:bg-[var(--color-bg-subtle)]/40">
                         <td className="px-4 py-3 font-semibold text-[var(--color-text-primary)]">
@@ -567,7 +725,11 @@ export function SemanticGraphTab({
                             }`}
                           >
                             <Check className="h-3 w-3" />
-                            <span>{edge.validatedByUser ? 'Validado' : 'Validar'}</span>
+                            <span>
+                              {edge.validatedByUser
+                                ? L({ pt: 'Validado', en: 'Validated', fr: 'Validé' })
+                                : L({ pt: 'Validar', en: 'Validate', fr: 'Valider' })}
+                            </span>
                           </button>
                         </td>
                       </tr>

@@ -1,6 +1,8 @@
 import React from 'react';
-import { Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { BrandLogo } from '@/src/components/ui/BrandLogo';
+import { LanguageConfirmPicker } from '@/src/components/ui/LanguageConfirmPicker';
+import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 
 interface AuthSplitShellProps {
@@ -31,7 +33,8 @@ export function AuthSplitShell({
   rightFooterLeft,
   screenCode,
 }: AuthSplitShellProps) {
-  const { resolvedTheme, setThemeMode } = useApp();
+  const { locale, resolvedTheme, setThemeMode, setAuthScreen } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
   const leftColClass = ratio === 'equal' ? 'lg:col-span-6' : 'lg:col-span-5';
   const rightColClass = ratio === 'equal' ? 'lg:col-span-6' : 'lg:col-span-7';
@@ -73,7 +76,13 @@ export function AuthSplitShell({
           {leftFooter ?? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-[11px] text-[#94A3B8]">
               <span>Nulongi · Kudula Platform</span>
-              <span className="font-mono text-[#BAE6FD]/80">Proteção de Dados · Lei n.º 22/11</span>
+              <span className="font-mono text-[#BAE6FD]/80">
+                {L({
+                  pt: 'Proteção de Dados · Lei n.º 22/11',
+                  en: 'Data Protection · Law No. 22/11',
+                  fr: 'Protection des Données · Loi n° 22/11',
+                })}
+              </span>
             </div>
           )}
         </div>
@@ -87,25 +96,48 @@ export function AuthSplitShell({
         <div className="mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {rightTopLeft ?? (
-              <span className="inline-flex items-center gap-2 font-mono text-xs font-medium text-[var(--color-text-secondary)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--color-action-primary)]" />
-                <span>Portal de Acesso Kudula</span>
-              </span>
+              <button
+                type="button"
+                onClick={() => setAuthScreen('landing')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-action-primary)] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {L({
+                    pt: 'Voltar à página inicial',
+                    en: 'Back to homepage',
+                    fr: "Retour à l'accueil",
+                  })}
+                </span>
+              </button>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             {rightTopBadge}
+            <LanguageConfirmPicker size="sm" align="right" />
             <button
               type="button"
               onClick={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              aria-label="Alternar tema Claro/Escuro"
+              aria-label={L({
+                pt: 'Alternar tema Claro/Escuro',
+                en: 'Toggle Light/Dark theme',
+                fr: 'Basculer le thème Clair/Sombre',
+              })}
               title={
                 resolvedTheme === 'dark'
-                  ? 'Mudar para Epistemic Daylight'
-                  : 'Mudar para Midnight Focus'
+                  ? L({
+                      pt: 'Mudar para Epistemic Daylight',
+                      en: 'Switch to Epistemic Daylight',
+                      fr: 'Passer à Epistemic Daylight',
+                    })
+                  : L({
+                      pt: 'Mudar para Midnight Focus',
+                      en: 'Switch to Midnight Focus',
+                      fr: 'Passer à Midnight Focus',
+                    })
               }
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] cursor-pointer whitespace-nowrap"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] cursor-pointer whitespace-nowrap shrink-0"
             >
               {resolvedTheme === 'dark' ? (
                 <>
@@ -131,7 +163,13 @@ export function AuthSplitShell({
             {rightFooterLeft ?? (
               <>
                 <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-accent-cyan)]" />
-                <span>Conformidade APD Angola (Lei n.º 22/11)</span>
+                <span>
+                  {L({
+                    pt: 'Conformidade APD Angola (Lei n.º 22/11)',
+                    en: 'APD Angola Compliance (Law No. 22/11)',
+                    fr: 'Conformité APD Angola (Loi n° 22/11)',
+                  })}
+                </span>
               </>
             )}
           </div>

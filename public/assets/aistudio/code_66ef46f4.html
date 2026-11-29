@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;family=JetBrains+Mono:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"inverse-surface":"#213145","surface-container-lowest":"#ffffff","on-tertiary":"#ffffff","secondary-fixed-dim":"#89ceff","on-tertiary-container":"#7073ff","on-primary-fixed-variant":"#3f465c","error-container":"#ffdad6","outline-variant":"#c6c6cd","inverse-on-surface":"#eaf1ff","tertiary":"#000000","on-error":"#ffffff","surface-container-low":"#eff4ff","tertiary-fixed-dim":"#c0c1ff","on-tertiary-fixed-variant":"#2f2ebe","on-tertiary-fixed":"#07006c","surface-container":"#e5eeff","secondary-fixed":"#c9e6ff","primary-fixed":"#dae2fd","tertiary-fixed":"#e1e0ff","surface-tint":"#565e74","inverse-primary":"#bec6e0","background":"#f8f9ff","on-primary-container":"#7c839b","on-error-container":"#93000a","tertiary-container":"#07006c","on-secondary-fixed-variant":"#004c6e","surface-container-high":"#dce9ff","primary-container":"#131b2e","on-background":"#0b1c30","on-primary":"#ffffff","surface-bright":"#f8f9ff","surface-container-highest":"#d3e4fe","on-secondary-container":"#004666","on-secondary-fixed":"#001e2f","primary":"#000000","surface-variant":"#d3e4fe","error":"#ba1a1a","primary-fixed-dim":"#bec6e0","on-surface":"#0b1c30","secondary":"#006591","on-secondary":"#ffffff","on-surface-variant":"#45464d","outline":"#76777d","on-primary-fixed":"#131b2e","surface-dim":"#cbdbf5","surface":"#f8f9ff","secondary-container":"#39b8fd"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"space-xl":"1.5rem","space-lg":"1rem","space-md":"0.75rem","gutter":"1rem","space-xs":"0.25rem","space-sm":"0.5rem","margin":"1rem"},"fontFamily":{"label-md":["JetBrains Mono"],"label-lg":["JetBrains Mono"],"headline-md":["Inter"],"display-lg":["Inter"],"body-md":["Inter"],"headline-sm":["Inter"],"body-sm":["Inter"],"headline-lg-mobile":["Inter"],"headline-lg":["Inter"],"label-sm":["JetBrains Mono"],"body-lg":["Inter"]},"fontSize":{"label-md":["0.75rem",{"lineHeight":"1rem","letterSpacing":"0em","fontWeight":"500"}],"label-lg":["0.875rem",{"lineHeight":"1.25rem","letterSpacing":"-0.01em","fontWeight":"500"}],"headline-md":["1.25rem",{"lineHeight":"1.75rem","letterSpacing":"-0.015em","fontWeight":"600"}],"display-lg":["2.25rem",{"lineHeight":"2.75rem","letterSpacing":"-0.025em","fontWeight":"700"}],"body-md":["0.875rem",{"lineHeight":"1.375rem","fontWeight":"400"}],"headline-sm":["1rem",{"lineHeight":"1.5rem","letterSpacing":"-0.01em","fontWeight":"600"}],"body-sm":["0.75rem",{"lineHeight":"1.125rem","fontWeight":"400"}],"headline-lg-mobile":["1.5rem",{"lineHeight":"2rem","letterSpacing":"-0.015em","fontWeight":"600"}],"headline-lg":["1.75rem",{"lineHeight":"2.25rem","letterSpacing":"-0.02em","fontWeight":"600"}],"label-sm":["0.6875rem",{"lineHeight":"0.875rem","letterSpacing":"0.02em","fontWeight":"500"}],"body-lg":["1rem",{"lineHeight":"1.625rem","fontWeight":"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface"><header class="fixed top-0 left-0 right-0 h-14 bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-50 flex items-center justify-between px-space-md"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-sm"><span class="font-headline-sm text-headline-sm text-on-surface tracking-tight font-semibold">Kudula Learning Studio</span></div><div class="h-4 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs px-space-sm py-1 bg-surface-container-low rounded cursor-pointer hover:bg-surface-container transition-colors"><span class="material-symbols-outlined text-secondary text-sm">folder_open</span><span class="font-label-sm text-label-sm text-on-surface font-medium">Teorias da Aprendizagem &amp; IA v2.1</span><span class="material-symbols-outlined text-on-surface-variant text-sm">expand_more</span></div><div class="flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container-lowest"><span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-secondary"></span></span><span class="font-label-sm text-label-sm text-on-surface-variant">Cloud Synced</span></div></div><div class="flex items-center gap-space-md"><nav class="flex items-center gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface font-medium"><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="learning-studio" href="#">Studio</a><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="knowledge-graph" href="#">Knowledge Graph</a><a class="px-space-sm py-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface font-body-sm text-body-sm transition-colors" data-path="provenance-archive" href="#">Citations &amp; RAG</a></nav><div class="h-4 w-px bg-outline-variant/40"></div><div class="flex items-center gap-space-xs"><button class="flex items-center gap-1 px-space-sm py-1 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors" type="button"><span class="material-symbols-outlined text-sm">file_download</span>Export</button><button class="flex items-center gap-1 px-space-sm py-1 rounded bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors" type="button"><span class="material-symbols-outlined text-sm">share</span>Share</button><button class="p-1 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-base">settings</span></button></div><div class="flex items-center gap-space-xs pl-space-xs"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrCiW0aaJjJ9lzYS-Al1yONo8N3EZ9C800q7rbTaiF2mD4XNtfnHO3M8wmsXHWVUEo9NXj-J_gsdh6p5yLiW2NoTVFuO4BKtUOrJfg39S1Rv9t1gUQ0pX1Naoc4y1rE0Nsr1l3g9ZVk_Ulbnmp4RmaeHIVTR8at8WWX-BmBoGgRPLa1yek4LENxXg66rzxVIynj13v3soSyDj_cAilnS29c8FariKpIytYu2ErRJQ6cx"/><div class="hidden lg:flex flex-col"><span class="font-label-sm text-label-sm text-on-surface font-semibold leading-none">Manuel</span><span class="font-label-sm text-label-sm text-on-surface-variant leading-tight">Lead Researcher</span></div></div></div></header><aside class="fixed left-0 top-14 bottom-0 w-14 bg-surface-container-lowest shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex flex-col items-center py-space-md justify-between"><nav class="flex flex-col items-center gap-space-sm w-full px-space-xs" data-active-classes="bg-primary-container text-on-primary-container rounded-lg"><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="learning-studio" href="#" title="Learning Studio"><span class="material-symbols-outlined text-lg">dashboard</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="knowledge-graph" href="#" title="Knowledge Graph"><span class="material-symbols-outlined text-lg">hub</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="provenance-archive" href="#" title="Citations &amp; Sources"><span class="material-symbols-outlined text-lg">menu_book</span></a><a class="w-10 h-10 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" data-path="workspace-settings" href="#" title="Studio Configuration"><span class="material-symbols-outlined text-lg">tune</span></a></nav><div class="flex flex-col items-center gap-space-xs text-on-surface-variant"><button class="w-10 h-10 flex items-center justify-center rounded hover:bg-surface-container hover:text-on-surface transition-colors" title="Copilot Query Terminal" type="button"><span class="material-symbols-outlined text-lg">terminal</span></button><button class="w-10 h-10 flex items-center justify-center rounded hover:bg-surface-container hover:text-on-surface transition-colors" title="Help &amp; Provenance Documentation" type="button"><span class="material-symbols-outlined text-lg">help_outline</span></button></div></aside><div class="pl-14"><main class="w-full pt-14 bg-surface min-h-screen"><div class="flex flex-col w-full">
+<div class="flex flex-row w-full h-[calc(100vh-3.5rem)] overflow-hidden">
+<!-- ZONE 1: Navigation Sidebar (Index, Active Syllabus, Corpus) -->
+<aside class="hidden xl:flex flex-col w-72 bg-surface-container-lowest shrink-0 shadow-sm overflow-y-auto">
+<div class="p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Corpus Activo</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface font-label-sm text-label-sm">3 Docs</span>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-space-xs p-space-xs rounded bg-surface-container-low text-on-surface">
+<span class="material-symbols-outlined text-secondary text-sm">picture_as_pdf</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-sm text-body-sm font-medium truncate">Vygotsky_MindInSociety_1978.pdf</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Chunk #14-89 • 98.4% rank</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs p-space-xs rounded hover:bg-surface-container-low text-on-surface transition-colors">
+<span class="material-symbols-outlined text-secondary text-sm">picture_as_pdf</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-sm text-body-sm font-medium truncate">Piaget_EquilibrationOfCognitiveStructures.pdf</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Chunk #03-44 • 96.1% rank</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs p-space-xs rounded hover:bg-surface-container-low text-on-surface transition-colors">
+<span class="material-symbols-outlined text-secondary text-sm">article</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-sm text-body-sm font-medium truncate">CognitiveScaffolding_LLM_MetaAnalysis_2024.md</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">RAG Verified Chunks</span>
+</div>
+</div>
+</div>
+</div>
+<div class="px-space-md py-space-sm flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Taxonomia &amp; Focos</span>
+<div class="flex flex-wrap gap-1">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Bloom: Analisar</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">Bloom: Avaliar</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-secondary font-label-sm text-label-sm">SM-2 Algorithm</span>
+</div>
+</div>
+<div class="mt-auto p-space-md bg-surface-container-low m-space-sm rounded-xl flex flex-col gap-space-xs shadow-sm">
+<div class="flex items-center gap-space-xs text-secondary">
+<span class="material-symbols-outlined text-base">psychology</span>
+<span class="font-label-sm text-label-sm font-semibold">Motor de Retenção Ativa</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+          Deck configurado com intervalos ótimos (1d, 3d, 6d, 12d) baseados na curva de esquecimento de Ebbinghaus.
+        </p>
+</div>
+</aside>
+<!-- ZONE 2: Central Multi-Tab Canvas (Workspace) -->
+<main class="flex-1 flex flex-col bg-surface min-w-0 overflow-y-auto">
+<!-- Workspace Tabs Bar -->
+<div class="flex items-center justify-between bg-surface-container-low px-space-md h-10 shadow-sm shrink-0">
+<div class="flex items-center h-full gap-1">
+<div class="flex items-center gap-space-xs px-space-md h-full bg-surface-container text-on-surface-variant font-body-sm text-body-sm cursor-pointer hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm">science</span>
+<span>Analysis (Síntese)</span>
+</div>
+<div class="flex items-center gap-space-xs px-space-md h-full bg-surface-container-lowest text-on-surface font-body-sm text-body-sm font-medium shadow-sm relative">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span>
+<span class="material-symbols-outlined text-secondary text-sm">style</span>
+<span>Smart Flashcards (Revisão Ativa)</span>
+<span class="px-1.5 py-0.2 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm ml-1">12</span>
+<div class="absolute bottom-0 left-0 right-0 h-0.5 bg-secondary-container"></div>
+</div>
+<div class="flex items-center gap-space-xs px-space-md h-full bg-surface-container text-on-surface-variant font-body-sm text-body-sm cursor-pointer hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-sm">account_tree</span>
+<span>Grafo Conceitual</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="font-label-sm text-label-sm">Sessão: Epistemologia &amp; IA</span>
+<button class="p-1 hover:bg-surface-container rounded transition-colors" title="Modo Foco Total">
+<span class="material-symbols-outlined text-base">fullscreen</span>
+</button>
+</div>
+</div>
+<!-- Main Flashcards Hub Header -->
+<div class="p-space-lg flex flex-col gap-space-md bg-surface-container-lowest shadow-sm">
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
+<div class="flex flex-col gap-1">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest text-secondary font-label-sm text-label-sm font-semibold uppercase tracking-wider">
+                Recuperação Espaçada Activa
+              </span>
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary">
+<span class="material-symbols-outlined text-sm">verified</span> RAG 100% Grounded
+              </span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface font-semibold tracking-tight">
+              Deck de Flashcards Cognitivos: Epistemologia &amp; Mediação Tecnológica
+            </h1>
+<p class="font-label-md text-label-md text-on-surface-variant flex flex-wrap items-center gap-2">
+<span>12 Flashcards Gerados</span>
+<span>•</span>
+<span>Baseados em 3 Documentos</span>
+<span>•</span>
+<span>Algoritmo SM-2 Ativo</span>
+<span>•</span>
+<span class="text-secondary font-medium">Próxima Revisão: Hoje</span>
+</p>
+</div>
+<!-- Actions Toolbar -->
+<div class="flex flex-wrap items-center gap-space-xs shrink-0">
+<button class="flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors shadow-sm">
+<span class="material-symbols-outlined text-base text-secondary">filter_list</span>
+<span>Filtro: Desafio (4)</span>
+</button>
+<button class="flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors shadow-sm">
+<span class="material-symbols-outlined text-base">ios_share</span>
+<span>Exportar (.apkg / CSV)</span>
+</button>
+<button class="flex items-center gap-1.5 px-space-md py-1.5 rounded-lg bg-primary-container text-on-primary hover:opacity-95 font-body-sm text-body-sm transition-opacity shadow-md">
+<span class="material-symbols-outlined text-base text-secondary-container">add_circle</span>
+<span>Adicionar ao Smart Revision</span>
+</button>
+</div>
+</div>
+<!-- Filter & View Pill Tabs -->
+<div class="flex items-center justify-between pt-space-xs">
+<div class="flex items-center gap-1 bg-surface-container-low p-1 rounded-lg">
+<button class="px-space-md py-1 rounded bg-surface-container-lowest text-on-surface font-label-md text-label-md font-medium shadow-sm">
+              Todos (12)
+            </button>
+<button class="px-space-md py-1 rounded hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors">
+              Fácil (3)
+            </button>
+<button class="px-space-md py-1 rounded hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors">
+              Médio (5)
+            </button>
+<button class="px-space-md py-1 rounded hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors">
+              Desafio (4)
+            </button>
+</div>
+<div class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="font-label-sm text-label-sm">Progresso do Deck: 1/12</span>
+<div class="w-32 h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full w-[8%]"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Flashcards Dynamic Presentation Canvas -->
+<div class="p-space-lg flex flex-col gap-space-lg">
+<!-- CARD 1: Hero Flip Card (Active Learning Inspection) -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-md flex flex-col gap-space-md relative overflow-hidden">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold">
+                CARD #01
+              </span>
+<span class="px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">
+                Nível: Desafio • Bloom: Avaliar
+              </span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container text-on-surface font-label-sm text-label-sm hover:bg-surface-container-high transition-colors" id="flip-btn">
+<span class="material-symbols-outlined text-sm">flip</span> Virar Cartão
+              </button>
+<button class="p-1 text-on-surface-variant hover:text-on-surface transition-colors" title="Fixar no topo">
+<span class="material-symbols-outlined text-base">push_pin</span>
+</button>
+</div>
+</div>
+<!-- Flip Card Dual Surface Panel -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg bg-surface-container-low p-space-lg rounded-xl">
+<!-- Front Face -->
+<div class="flex flex-col justify-between gap-space-md bg-surface-container-lowest p-space-lg rounded-lg shadow-sm">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-1.5 text-secondary">
+<span class="material-symbols-outlined text-base">quiz</span>
+<span class="font-label-sm text-label-sm uppercase font-semibold">Frente (Provocação Epistémica)</span>
+</div>
+<p class="font-headline-sm text-headline-sm text-on-surface font-semibold leading-relaxed">
+                  Qual a divergência canónica entre a ZDP de Vygotsky e o conceito de Equilibração Majorante de Piaget na introdução de tutores IA?
+                </p>
+</div>
+<div class="flex items-center gap-space-xs text-on-surface-variant pt-space-xs">
+<span class="material-symbols-outlined text-sm">lightbulb</span>
+<span class="font-body-sm text-body-sm">Pense no papel da perturbação não assistida versus mediação do MKO.</span>
+</div>
+</div>
+<!-- Back Face (Answer & Rigorous Synthesized Grounding) -->
+<div class="flex flex-col justify-between gap-space-md bg-surface-container-lowest p-space-lg rounded-lg shadow-sm">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-1.5 text-on-surface">
+<span class="material-symbols-outlined text-base text-secondary">verified_user</span>
+<span class="font-label-sm text-label-sm uppercase font-semibold text-secondary">Verso (Síntese Canónica Grounded)</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface leading-relaxed">
+                  Piaget exige a <strong class="font-semibold text-on-surface">perturbação endógena não assistida</strong> para reorganização dos esquemas (auto-regulação). Vygotsky postula que a aprendizagem ocorre primeiro no plano interpsicológico com o <strong class="font-semibold text-on-surface">Outro Mais Capaz</strong> (mediação externa). O perigo da IA é eliminar a desequilibração necessária ao fornecer respostas prontas.
+                </p>
+</div>
+<!-- Citations & Provenance Indicator -->
+<div class="flex flex-wrap items-center gap-space-xs pt-space-xs">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-label-sm text-label-sm">
+                  [Doc 1, p. 34]
+                </span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface font-label-sm text-label-sm">
+                  [Doc 2, p. 88]
+                </span>
+<span class="px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm font-semibold">
+                  Cosine: 0.96
+                </span>
+</div>
+</div>
+</div>
+<!-- Bottom Grading SM-2 Bar -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-space-md pt-space-xs">
+<span class="font-label-md text-label-md text-on-surface-variant font-medium">
+              Avalie sua retenção conceptual:
+            </span>
+<div class="grid grid-cols-2 sm:flex sm:flex-row items-center gap-space-xs w-full sm:w-auto">
+<button class="flex flex-col items-center justify-center px-space-md py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+<span class="font-label-md text-label-md font-semibold">Errei</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rever em 1d</span>
+</button>
+<button class="flex flex-col items-center justify-center px-space-md py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+<span class="font-label-md text-label-md font-semibold">Difícil</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rever em 3d</span>
+</button>
+<button class="flex flex-col items-center justify-center px-space-md py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-colors">
+<span class="font-label-md text-label-md font-semibold">Bom</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Rever em 6d</span>
+</button>
+<button class="flex flex-col items-center justify-center px-space-md py-1.5 rounded-lg bg-secondary text-on-secondary hover:opacity-95 shadow-sm transition-opacity">
+<span class="font-label-md text-label-md font-semibold">Fácil</span>
+<span class="font-label-sm text-label-sm text-on-secondary/80">Rever em 12d</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Grid of Subordinate Generated Cards (Cards 2, 3, 4) -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">
+              Próximos Cartões no Buffer do Deck (3 de 11 restantes)
+            </span>
+<button class="text-secondary font-body-sm text-body-sm hover:underline flex items-center gap-1 font-medium">
+              Ver todos em modo mosaico <span class="material-symbols-outlined text-sm">arrow_forward</span>
+</button>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+<!-- Card 2 -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between gap-space-md group cursor-pointer">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container font-medium text-on-surface-variant">
+                    CARD #02
+                  </span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Médio</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface group-hover:text-secondary transition-colors font-semibold">
+                  Definição de Andaimado Desvanecente (Fading Scaffolding) em sistemas com LLMs
+                </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-3">
+                  Como o prompt dinâmico deve retroceder na entrega de pistas lógicas à medida que o rácio de acertos heurísticos do discente aumenta.
+                </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant">[Doc 3, p. 112]</span>
+<span class="material-symbols-outlined text-on-surface-variant text-base group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between gap-space-md group cursor-pointer">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container font-medium text-on-surface-variant">
+                    CARD #03
+                  </span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Fácil</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface group-hover:text-secondary transition-colors font-semibold">
+                  A dupla função do Signo em Vygotsky vs Interface Digital de Chat
+                </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-3">
+                  Análise da mediação semiótica: o token textual de um chatbot actua como signo regulador do pensamento ou como muleta passiva?
+                </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant">[Doc 1, p. 52]</span>
+<span class="material-symbols-outlined text-on-surface-variant text-base group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between gap-space-md group cursor-pointer">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-surface-container font-medium text-on-surface-variant">
+                    CARD #04
+                  </span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Desafio</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface group-hover:text-secondary transition-colors font-semibold">
+                  Tensão Epistémica: Autonomia Reflexiva vs Automatização Cognitiva
+                </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-3">
+                  A externalização da síntese textual compromete a consolidação de circuitos mnemónicos de longo prazo segundo a teoria da carga cognitiva.
+                </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant">[Doc 2 &amp; 3]</span>
+<span class="material-symbols-outlined text-on-surface-variant text-base group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- ZONE 3: Tutor Kudu Intelligence Panel (Right Copilot) -->
+<aside class="hidden lg:flex flex-col w-96 bg-surface-container-lowest shrink-0 shadow-sm overflow-y-auto">
+<!-- Tutor Kudu Header -->
+<div class="p-space-md bg-surface-container-low flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<div class="w-7 h-7 rounded-lg bg-primary-container text-on-primary flex items-center justify-center font-bold text-xs">
+            K
+          </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm leading-tight text-on-surface">Tutor Kudu</span>
+<span class="font-label-sm text-label-sm text-secondary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Copiloto RAG de Estudo
+            </span>
+</div>
+</div>
+<button class="p-1 rounded hover:bg-surface-container text-on-surface-variant transition-colors">
+<span class="material-symbols-outlined text-base">dock_to_right</span>
+</button>
+</div>
+<!-- Agent Dialogue & Synthesis Generation Report -->
+<div class="p-space-md flex flex-col gap-space-md flex-1">
+<!-- Execution Step Completed Badge -->
+<div class="p-space-sm rounded-lg bg-surface-container flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-sm">check_circle</span>
+<div class="flex flex-col min-w-0">
+<span class="font-label-sm text-label-sm text-on-surface font-medium">Extração Heurística Concluída</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Tempo de inferência: 840ms • 12 Chunks</span>
+</div>
+</div>
+<!-- Assistant Message Bubble -->
+<div class="bg-surface-container-low p-space-md rounded-xl shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm font-semibold text-secondary">Relatório de Síntese</span>
+<span class="font-label-sm text-label-sm">Agora</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface leading-relaxed">
+            Gerei <strong>12 flashcards</strong> divididos pelos 3 eixos epistemológicos. Cada cartão possui citação canónica vinculada e foi calibrado para o nível Bloom: <strong>Analisar/Avaliar</strong>.
+          </p>
+<div class="mt-space-xs p-space-xs bg-surface-container-lowest rounded flex flex-col gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<div class="flex justify-between">
+<span>Piaget vs Vygotsky:</span>
+<span class="font-semibold text-on-surface">5 cards</span>
+</div>
+<div class="flex justify-between">
+<span>Scaffolding Dinâmico:</span>
+<span class="font-semibold text-on-surface">4 cards</span>
+</div>
+<div class="flex justify-between">
+<span>Carga Cognitiva &amp; IA:</span>
+<span class="font-semibold text-on-surface">3 cards</span>
+</div>
+</div>
+</div>
+<!-- Quick Interaction Actions -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">
+            Ações Rápidas
+          </span>
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors text-left group">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-base">play_lesson</span>
+<span>Iniciar Sessão de Revisão Ativa</span>
+</div>
+<span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
+</button>
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors text-left group">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-base">download</span>
+<span>Exportar Deck para Anki (.apkg)</span>
+</div>
+<span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
+</button>
+<button class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-body-sm text-body-sm transition-colors text-left group">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-base">add_box</span>
+<span>Gerar mais 5 de Aplicação Prática</span>
+</div>
+<span class="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">arrow_forward</span>
+</button>
+</div>
+<!-- RAG Grounding Verification Box -->
+<div class="p-space-sm rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-1.5 mt-auto">
+<div class="flex items-center gap-1.5 text-secondary">
+<span class="material-symbols-outlined text-sm">gavel</span>
+<span class="font-label-sm text-label-sm font-semibold">Integridade Académica</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Nenhuma resposta gerada sem chunk verificado no corpus local do utilizador.
+          </p>
+</div>
+</div>
+<!-- Kudu Dynamic Prompt Bar -->
+<div class="p-space-md bg-surface-container-low">
+<div class="relative flex items-center">
+<input class="w-full bg-surface-container-lowest text-on-surface font-body-sm text-body-sm py-2 pl-3 pr-10 rounded-lg shadow-sm focus:outline-none placeholder:text-on-surface-variant" placeholder="Perguntar ao Kudu sobre este deck..." type="text"/>
+<button class="absolute right-1.5 p-1 rounded-md bg-primary-container text-on-primary hover:opacity-90 transition-opacity">
+<span class="material-symbols-outlined text-base">arrow_upward</span>
+</button>
+</div>
+</div>
+</aside>
+</div>
+<!-- ZONE 4: Global Status & Provenance Strip (Bottom Bar) -->
+<footer class="h-10 bg-surface-container-lowest px-space-md flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm shadow-[0_-1px_4px_rgba(0,0,0,0.02)] shrink-0 z-30">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span class="text-on-surface font-medium">Pipeline RAG: Operacional</span>
+</div>
+<span class="hidden sm:inline">Context Windows: 128k / 3,420 tokens</span>
+<span class="hidden md:inline">Grounding: 100% (Sem alucinação detectada)</span>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="hidden sm:inline">Algoritmo SM-2: Ativo</span>
+<span class="text-secondary font-medium">Auto-Sync Nuvem: 14:32:08</span>
+</div>
+</footer>
+</div>
+<script>
+  // Simple micro-interaction for Flip Card demonstration
+  const flipBtn = document.getElementById('flip-btn');
+  if (flipBtn) {
+    flipBtn.addEventListener('click', () => {
+      flipBtn.classList.toggle('bg-secondary');
+      flipBtn.classList.toggle('text-on-secondary');
+    });
+  }
+</script></main></div></body></html>

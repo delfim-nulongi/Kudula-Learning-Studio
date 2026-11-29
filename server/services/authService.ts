@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type {
   AccountProfileType,
   AgeBand,
+  AppLocale,
   AuthSession,
   RecoveryChannel,
   RecoveryRequestResponse,
@@ -10,6 +11,7 @@ import type {
   UserProfile,
   UserRole,
 } from '../../src/types/contracts.ts';
+import { normalizeAppLocale } from './ai/localePrompt.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import {
   buildSafetyProfile,
@@ -85,8 +87,10 @@ export function createFoundationSession(input?: {
   email?: string;
   role?: UserRole;
   institution?: string;
+  locale?: AppLocale;
 }): AuthSession {
   const email = (input?.email?.trim() || 'equipa@nulongi.ao').toLowerCase();
+  const preferredLocale = input?.locale ? normalizeAppLocale(input.locale) : undefined;
   let user = foundationStore.userRepo.findByEmail(email);
 
   if (!user) {
@@ -98,7 +102,10 @@ export function createFoundationSession(input?: {
       role: input?.role ?? 'student',
       profileType: 'university',
       institution: input?.institution?.trim() || 'Kudula Web Foundation',
-      preferences: { ...DEFAULT_USER_PREFERENCES },
+      preferences: {
+        ...DEFAULT_USER_PREFERENCES,
+        ...(preferredLocale ? { locale: preferredLocale } : {}),
+      },
       safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
       onboarding: createDefaultOnboardingState('university', { status: 'completed' }),
       createdAt: now,
@@ -109,12 +116,17 @@ export function createFoundationSession(input?: {
       description: 'Espaço pessoal criado automaticamente na sessão.',
       defaultStudioTab: 'documents',
     });
-  } else if (input?.name || input?.role || input?.institution) {
+  } else if (input?.name || input?.role || input?.institution || preferredLocale) {
     user = foundationStore.userRepo.upsert({
       ...user,
-      name: input.name?.trim() || user.name,
-      role: input.role ?? user.role,
-      institution: input.institution?.trim() || user.institution,
+      name: input?.name?.trim() || user.name,
+      role: input?.role ?? user.role,
+      institution: input?.institution?.trim() || user.institution,
+      preferences: {
+        ...DEFAULT_USER_PREFERENCES,
+        ...user.preferences,
+        ...(preferredLocale ? { locale: preferredLocale } : {}),
+      },
     });
   }
 
@@ -138,6 +150,7 @@ export function registerAccount(input: {
   gradeLevel?: string;
   ageBand?: AgeBand;
   guardianContactEmail?: string;
+  locale?: AppLocale;
 }): AuthSession {
   const normalizedEmail = input.email.trim().toLowerCase();
   const existing = foundationStore.userRepo.findByEmail(normalizedEmail);
@@ -192,7 +205,11 @@ export function registerAccount(input: {
       input.profileType === 'general_education'
         ? `${resolvedGrade} · ${resolvedTrack}`
         : existing?.courseOrFocus,
-    preferences: existing?.preferences ?? { ...DEFAULT_USER_PREFERENCES },
+    preferences: {
+      ...DEFAULT_USER_PREFERENCES,
+      ...(existing?.preferences ?? {}),
+      ...(input.locale ? { locale: normalizeAppLocale(input.locale) } : {}),
+    },
     safetyProfile,
     onboarding: createDefaultOnboardingState(input.profileType, {
       status: 'not_started',

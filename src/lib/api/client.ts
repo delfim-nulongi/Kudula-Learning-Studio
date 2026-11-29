@@ -7,13 +7,59 @@ import type {
   AIProviderId,
   AITaskClass,
   ApiEnvelope,
+  AppLocale,
   AsyncTask,
   AuthSession,
   CareerHubOverview,
   CareerProfileUpdatePayload,
+  CompleteFlashcardSessionRequest,
+  CompleteFlashcardSessionResponse,
+  CompleteQuizAttemptRequest,
+  CompleteQuizAttemptResponse,
+  CompleteSocraticSessionResponse,
+  CourseDetail,
+  CourseProgressOverviewResponse,
+  CourseSummary,
   DocumentChunk,
+  GenerateCourseRequest,
+  GenerateCourseResponse,
+  GenerateFlashcardsRequest,
+  GenerateQuizRequest,
+  LearningExerciseAttemptRecord,
+  LearningExerciseClientView,
+  LearningExerciseType,
+  LearningTelemetryEventRecord,
+  LessonProgressRecord,
+  RecordFlashcardReviewRequest,
+  RecordFlashcardReviewResponse,
+  RecordLearningTelemetryRequest,
+  SaveCoursePayload,
+  SubmitQuizAnswerRequest,
+  SubmitQuizAnswerResponse,
+  SuggestCourseObjectivesRequest,
+  SuggestCourseObjectivesResponse,
+  KuduVoiceArtifactResponse,
+  KuduVoiceCapabilities,
+  KuduVoiceCompleteResponse,
+  KuduVoiceMode,
+  KuduVoiceName,
+  KuduVoiceSessionRecord,
+  KuduVoiceTicketResponse,
+  KuduVoiceTranscriptTurn,
+  KuduVoiceUsageSummary,
+  KuduVoiceVisualAid,
+  LearningVoiceAvailableContextsResponse,
+  LearningVoiceContextInput,
+  KuiAssessmentKind,
+  KuiBehavioralEventType,
+  KuiLearningFormatPreference,
+  KuiModuleName,
+  KuiOverviewResponse,
+  KuiPreferredDepth,
+  KuiPreferredPace,
   LibraryDocument,
   ListenTtsResponse,
+  ListenVoiceProfileId,
   OnboardingUpdatePayload,
   PracticalCaseDifficulty,
   PracticalCaseDomain,
@@ -22,8 +68,10 @@ import type {
   RecoveryRequestResponse,
   RecoveryVerifyResponse,
   SafetyProfile,
+  SocraticIntent,
   StudioAnalysisSynthesis,
   StudioArtifact,
+  StudioCitation,
   StudioComparisonMatrix,
   StudioLayeredSummary,
   StudioMindMap,
@@ -38,14 +86,67 @@ import type {
   TaskSseEvent,
   TutorActionKind,
   TutorAskResponse,
+  TutorPedagogicalMode,
+  KuduVideoAssetItem,
+  KuduVideoCatalogResponse,
   UserPreferences,
   UserProfile,
   UserRole,
+  WaitlistEntry,
+  WaitlistProfileId,
+  WaitlistSummaryResponse,
   WorkspaceContext,
 } from '@/src/types/contracts';
 
 export const MAX_CLIENT_UPLOAD_MB = 25;
 export const MAX_CLIENT_UPLOAD_BYTES = MAX_CLIENT_UPLOAD_MB * 1024 * 1024;
+const CLIENT_UPLOAD_CHUNK_BYTES = 384 * 1024; // 384 KB binary -> ~512 KB base64 JSON per request
+const CLIENT_UPLOAD_CONCURRENCY = 3;
+
+export interface UploadProgressInfo {
+  phase: 'reading' | 'uploading' | 'extracting';
+  percent: number;
+  uploadedChunks?: number;
+  totalChunks?: number;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const SLICE = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += SLICE) {
+    const sub = bytes.subarray(i, Math.min(i + SLICE, bytes.length));
+    parts.push(String.fromCharCode(...sub));
+  }
+  return btoa(parts.join(''));
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableTransportError(err: unknown): boolean {
+  if (!(err instanceof KudulaApiError)) return false;
+  const { code, status } = err.problem;
+  return (
+    code === 'NETWORK_ERROR' ||
+    code === 'INVALID_JSON_RESPONSE' ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
+}
+
+async function pingBackendHealth(): Promise<void> {
+  try {
+    await fetch(`/api/v1/health/live?_t=${Date.now()}`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+  } catch {
+    // Best-effort connection warm-up
+  }
+}
 
 export class KudulaApiError extends Error {
   public readonly problem: ProblemDetails;
@@ -79,6 +180,7 @@ function generateClientId(prefix: string): string {
  * In-memory session token holder — intentionally never persisted to localStorage/sessionStorage.
  */
 let inMemoryBearerToken: string | null = null;
+let currentApiLocale: AppLocale = 'pt-AO';
 
 export function setApiAuthToken(token: string | null): void {
   inMemoryBearerToken = token;
@@ -88,17 +190,47 @@ export function getApiAuthToken(): string | null {
   return inMemoryBearerToken;
 }
 
+export function setApiLocale(locale: AppLocale): void {
+  currentApiLocale = locale;
+}
+
+export function getApiLocale(): AppLocale {
+  return currentApiLocale;
+}
+
+function locMsg(map: { pt: string; en: string; fr: string }): string {
+  if (currentApiLocale === 'en-US') return map.en;
+  if (currentApiLocale === 'fr-FR') return map.fr;
+  return map.pt;
+}
+
 function buildNonJsonHttpDetail(status: number): string {
   if (status === 413) {
-    return 'O servidor ou proxy de pré-visualização recusou o ficheiro por exceder o limite de envio (HTTP 413). Comprima o PDF ou divida-o em partes menores.';
+    return locMsg({
+      pt: 'O servidor recusou o ficheiro por exceder o limite de envio (HTTP 413). Comprima o documento ou divida-o em partes menores.',
+      en: 'The server rejected the file because it exceeds the upload size limit (HTTP 413). Compress or split the file and try again.',
+      fr: 'Le serveur a refusé le fichier car il dépasse la limite d’envoi (HTTP 413). Compressez ou divisez le document et réessayez.',
+    });
   }
   if (status === 401 || status === 403) {
-    return `A sua sessão não foi validada para este pedido (HTTP ${status}). Inicie sessão novamente e volte a tentar.`;
+    return locMsg({
+      pt: `A sua sessão não foi validada para este pedido (HTTP ${status}). Inicie sessão novamente e volte a tentar.`,
+      en: `Your session could not be verified for this request (HTTP ${status}). Please sign in again and retry.`,
+      fr: `Votre session n’a pas pu être vérifiée pour cette requête (HTTP ${status}). Veuillez vous reconnecter et réessayer.`,
+    });
   }
   if (status === 502 || status === 503 || status === 504) {
-    return `O servidor demorou demasiado a processar ou está temporariamente a reiniciar (HTTP ${status}). Aguarde alguns segundos e tente novamente.`;
+    return locMsg({
+      pt: `O servidor demorou demasiado a processar ou está temporariamente a reiniciar (HTTP ${status}). Aguarde alguns segundos e tente novamente.`,
+      en: `The server timed out or is temporarily restarting (HTTP ${status}). Please wait a few seconds and try again.`,
+      fr: `Le serveur a mis trop de temps à répondre ou redémarre temporairement (HTTP ${status}). Patientez quelques secondes et réessayez.`,
+    });
   }
-  return `O servidor devolveu uma resposta inesperada (HTTP ${status}). Verifique o ficheiro e tente novamente.`;
+  return locMsg({
+    pt: `O servidor devolveu uma resposta inesperada (HTTP ${status}). Verifique os dados e tente novamente.`,
+    en: `The server returned an unexpected response (HTTP ${status}). Please try again.`,
+    fr: `Le serveur a renvoyé une réponse inattendue (HTTP ${status}). Veuillez réessayer.`,
+  });
 }
 
 async function parseErrorResponse(
@@ -134,73 +266,124 @@ async function request<T>(
     signal?: AbortSignal;
     idempotent?: boolean;
     skipAuth?: boolean;
+    retries?: number;
   } = {},
 ): Promise<ApiEnvelope<T>> {
-  const requestId = generateClientId('req');
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'X-Request-ID': requestId,
-  };
+  const maxRetries = Math.max(0, options.retries ?? 0);
+  const method = options.method ?? 'GET';
+  const idempotencyKey = options.idempotent ? generateClientId('idem') : undefined;
 
-  if (options.body !== undefined && !options.formData) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (options.idempotent) {
-    headers['Idempotency-Key'] = generateClientId('idem');
-  }
-  if (!options.skipAuth && inMemoryBearerToken) {
-    headers.Authorization = `Bearer ${inMemoryBearerToken}`;
-  }
+  let lastError: unknown;
 
-  let response: Response;
-  try {
-    response = await fetch(`/api/v1${path}`, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.formData
-        ? options.formData
-        : options.body !== undefined
-          ? JSON.stringify(options.body)
-          : undefined,
-      signal: options.signal,
-    });
-  } catch (networkErr) {
-    if ((networkErr as Error)?.name === 'AbortError' && options.signal?.aborted) {
-      throw networkErr;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) {
+      if (options.signal?.aborted) {
+        throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
+      }
+      await sleepMs(450 * Math.pow(2, attempt - 1));
+      await pingBackendHealth();
     }
-    const rawMsg = networkErr instanceof Error && networkErr.message ? ` (${networkErr.message})` : '';
-    const isFileUpload = Boolean(options.formData);
-    throw new KudulaApiError({
-      type: 'https://kudula.ao/problems/network_error',
-      title: isFileUpload ? 'Falha durante o envio do ficheiro' : 'Sem comunicação com o servidor',
-      status: 0,
-      detail: isFileUpload
-        ? `O envio foi interrompido antes de chegar ao servidor${rawMsg}. Verifique se o ficheiro está guardado localmente (fora apenas da nuvem) e se não excede o limite de ligação.`
-        : `Não foi possível contactar a API local da Kudula${rawMsg}. Verifique a ligação e tente novamente.`,
-      instance: `/api/v1${path}`,
-      code: 'NETWORK_ERROR',
-      requestId,
-    });
+
+    const requestId = generateClientId('req');
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+    };
+
+    if (options.body !== undefined && !options.formData) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (idempotencyKey) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
+    if (!options.skipAuth && inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(`/api/v1${path}`, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: options.formData
+          ? options.formData
+          : options.body !== undefined
+            ? JSON.stringify(options.body)
+            : undefined,
+        signal: options.signal,
+      });
+    } catch (networkErr) {
+      if ((networkErr as Error)?.name === 'AbortError' && options.signal?.aborted) {
+        throw networkErr;
+      }
+      const rawMsg =
+        networkErr instanceof Error && networkErr.message ? ` (${networkErr.message})` : '';
+      const isFileUpload = Boolean(options.formData);
+      const errObj = new KudulaApiError({
+        type: 'https://kudula.ao/problems/network_error',
+        title: isFileUpload
+          ? locMsg({
+              pt: 'Falha durante o envio do ficheiro',
+              en: 'File upload failed',
+              fr: 'Échec de l’envoi du fichier',
+            })
+          : locMsg({
+              pt: 'Sem comunicação com o servidor',
+              en: 'Unable to reach the server',
+              fr: 'Impossible de joindre le serveur',
+            }),
+        status: 0,
+        detail: isFileUpload
+          ? locMsg({
+              pt: `O envio foi interrompido antes de chegar ao servidor${rawMsg}. Verifique se o ficheiro está guardado localmente e tente novamente.`,
+              en: `The upload was interrupted before reaching the server${rawMsg}. Ensure the file is stored locally and try again.`,
+              fr: `L’envoi a été interrompu avant d’atteindre le serveur${rawMsg}. Vérifiez que le fichier est stocké localement et réessayez.`,
+            })
+          : locMsg({
+              pt: `Não foi possível contactar a API da Kudula${rawMsg}. Verifique a ligação e tente novamente.`,
+              en: `Could not reach the Kudula API${rawMsg}. Check your connection and try again.`,
+              fr: `Impossible de contacter l’API Kudula${rawMsg}. Vérifiez votre connexion et réessayez.`,
+            }),
+        instance: `/api/v1${path}`,
+        code: 'NETWORK_ERROR',
+        requestId,
+      });
+      lastError = errObj;
+      if (attempt < maxRetries) continue;
+      throw errObj;
+    }
+
+    if (!response.ok) {
+      const errObj = await parseErrorResponse(response, path, requestId);
+      lastError = errObj;
+      if (attempt < maxRetries && isRetryableTransportError(errObj)) continue;
+      throw errObj;
+    }
+
+    try {
+      return (await response.json()) as ApiEnvelope<T>;
+    } catch {
+      const contentType = response.headers.get('content-type') || 'desconhecido';
+      const errObj = new KudulaApiError({
+        type: 'https://kudula.ao/problems/invalid_json_response',
+        title: 'Resposta inválida do servidor',
+        status: response.status,
+        detail: `O servidor respondeu com HTTP ${response.status} mas o formato (${contentType}) não era JSON válido — possível intercepção temporária do proxy ou sessão expirada. Recarregue a página e tente novamente.`,
+        instance: `/api/v1${path}`,
+        code: 'INVALID_JSON_RESPONSE',
+        requestId: response.headers.get('X-Request-ID') ?? requestId,
+      });
+      lastError = errObj;
+      if (attempt < maxRetries) continue;
+      throw errObj;
+    }
   }
 
-  if (!response.ok) {
-    throw await parseErrorResponse(response, path, requestId);
-  }
-
-  try {
-    return (await response.json()) as ApiEnvelope<T>;
-  } catch {
-    const contentType = response.headers.get('content-type') || 'desconhecido';
-    throw new KudulaApiError({
-      type: 'https://kudula.ao/problems/invalid_json_response',
-      title: 'Resposta inválida do servidor',
-      status: response.status,
-      detail: `O servidor respondeu com HTTP ${response.status} mas o formato (${contentType}) não era JSON válido — possível intercepção do proxy ou sessão expirada. Recarregue a página e tente novamente.`,
-      instance: `/api/v1${path}`,
-      code: 'INVALID_JSON_RESPONSE',
-      requestId: response.headers.get('X-Request-ID') ?? requestId,
-    });
-  }
+  throw lastError;
 }
 
 /**
@@ -215,6 +398,8 @@ export async function streamTaskEvents(
   const headers: Record<string, string> = {
     Accept: 'text/event-stream',
     'X-Request-ID': generateClientId('sse'),
+    'X-Kudula-Locale': currentApiLocale,
+    'Accept-Language': currentApiLocale,
   };
   if (inMemoryBearerToken) {
     headers.Authorization = `Bearer ${inMemoryBearerToken}`;
@@ -229,9 +414,17 @@ export async function streamTaskEvents(
   if (!response.ok || !response.body) {
     throw new KudulaApiError({
       type: 'https://kudula.ao/problems/sse_error',
-      title: 'Falha ao abrir canal de eventos',
+      title: locMsg({
+        pt: 'Falha ao abrir canal de eventos',
+        en: 'Failed to open event stream',
+        fr: 'Échec de l’ouverture du flux d’événements',
+      }),
       status: response.status,
-      detail: 'Não foi possível subscrever os eventos em tempo real desta tarefa.',
+      detail: locMsg({
+        pt: 'Não foi possível subscrever os eventos em tempo real desta tarefa.',
+        en: 'Could not subscribe to real-time events for this task.',
+        fr: 'Impossible de s’abonner aux événements en temps réel de cette tâche.',
+      }),
       instance: `/api/v1/tasks/${taskId}/events`,
       code: 'SSE_ERROR',
       requestId: response.headers.get('X-Request-ID') ?? generateClientId('sse'),
@@ -267,6 +460,184 @@ export async function streamTaskEvents(
   }
 }
 
+async function postSseStream<TDone>(
+  path: string,
+  body: unknown,
+  handlers: {
+    onStatus?: (stage: string, detail?: string) => void;
+    onDelta?: (text: string) => void;
+  },
+  signal?: AbortSignal,
+): Promise<TDone> {
+  const requestId = generateClientId('sse');
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    'Content-Type': 'application/json',
+    'X-Request-ID': requestId,
+    'X-Kudula-Locale': currentApiLocale,
+    'Accept-Language': currentApiLocale,
+  };
+  if (inMemoryBearerToken) {
+    headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body ?? {}),
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new KudulaApiError({
+      type: 'https://kudula.ao/problems/network_error',
+      title: locMsg({
+        pt: 'Falha de ligação ao servidor Kudula',
+        en: 'Connection to Kudula server failed',
+        fr: 'Échec de connexion au serveur Kudula',
+      }),
+      status: 0,
+      detail: locMsg({
+        pt: 'Não foi possível abrir o canal em tempo real com o servidor.',
+        en: 'Could not open a real-time channel with the server.',
+        fr: 'Impossible d’ouvrir le canal en temps réel avec le serveur.',
+      }),
+      instance: `/api/v1${path}`,
+      code: 'NETWORK_ERROR',
+      requestId,
+    });
+  }
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!response.ok || !response.body || !contentType.includes('text/event-stream')) {
+    throw await parseErrorResponse(response, path, requestId);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalResult: TDone | undefined;
+  let streamError: { code?: string; title?: string; detail?: string } | null = null;
+
+  const processFrame = (frame: string) => {
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of frame.split('\n')) {
+      if (line.startsWith(':')) continue;
+      if (line.startsWith('event:')) {
+        eventName = line.slice('event:'.length).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice('data:'.length).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const raw = dataLines.join('\n');
+    try {
+      const payload = JSON.parse(raw) as Record<string, unknown>;
+      if (eventName === 'status') {
+        handlers.onStatus?.(
+          typeof payload.stage === 'string' ? payload.stage : '',
+          typeof payload.detail === 'string' ? payload.detail : undefined,
+        );
+      } else if (eventName === 'delta') {
+        if (typeof payload.text === 'string' && payload.text) {
+          handlers.onDelta?.(payload.text);
+        }
+      } else if (eventName === 'done') {
+        finalResult = payload as unknown as TDone;
+      } else if (eventName === 'error') {
+        streamError = {
+          code: typeof payload.code === 'string' ? payload.code : 'AI_STREAM_ERROR',
+          title:
+            typeof payload.title === 'string'
+              ? payload.title
+              : locMsg({
+                  pt: 'Falha temporária',
+                  en: 'Temporary failure',
+                  fr: 'Défaillance temporaire',
+                }),
+          detail:
+            typeof payload.detail === 'string'
+              ? payload.detail
+              : locMsg({
+                  pt: 'Não foi possível concluir o pedido em tempo real.',
+                  en: 'Could not complete the real-time request.',
+                  fr: 'Impossible de terminer la requête en temps réel.',
+                }),
+        };
+      }
+    } catch {
+      // Ignore non-JSON keepalive frames
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() ?? '';
+    for (const frame of frames) {
+      if (frame.trim()) processFrame(frame);
+    }
+  }
+  if (buffer.trim()) {
+    processFrame(buffer);
+  }
+
+  if (streamError) {
+    const errInfo = streamError as { code?: string; title?: string; detail?: string };
+    throw new KudulaApiError({
+      type: `https://kudula.ao/problems/${(errInfo.code ?? 'stream_error').toLowerCase()}`,
+      title:
+        errInfo.title ??
+        locMsg({
+          pt: 'Falha no processamento em tempo real',
+          en: 'Real-time processing failed',
+          fr: 'Échec du traitement en temps réel',
+        }),
+      status: 502,
+      detail:
+        errInfo.detail ??
+        locMsg({
+          pt: 'Não foi possível concluir a resposta. Tente novamente.',
+          en: 'Could not finish the response. Please try again.',
+          fr: 'Impossible de terminer la réponse. Veuillez réessayer.',
+        }),
+      instance: `/api/v1${path}`,
+      code: errInfo.code ?? 'AI_STREAM_ERROR',
+      requestId,
+    });
+  }
+
+  if (finalResult === undefined) {
+    throw new KudulaApiError({
+      type: 'https://kudula.ao/problems/incomplete_stream',
+      title: locMsg({
+        pt: 'Ligação interrompida',
+        en: 'Connection interrupted',
+        fr: 'Connexion interrompue',
+      }),
+      status: 502,
+      detail: locMsg({
+        pt: 'O fluxo em tempo real terminou antes de concluir o resultado. Tente novamente.',
+        en: 'The real-time stream ended before finishing. Please try again.',
+        fr: 'Le flux en temps réel s’est interrompu avant la fin. Veuillez réessayer.',
+      }),
+      instance: `/api/v1${path}`,
+      code: 'INCOMPLETE_STREAM',
+      requestId,
+    });
+  }
+
+  return finalResult;
+}
+
 export const kudulaApi = {
   getReadiness: (signal?: AbortSignal) =>
     request<SystemReadiness>('/health/ready', { skipAuth: true, signal }),
@@ -281,10 +652,11 @@ export const kudulaApi = {
     gradeLevel?: string;
     ageBand?: AgeBand;
     guardianContactEmail?: string;
+    locale?: AppLocale;
   }) =>
     request<AuthSession>('/auth/register', {
       method: 'POST',
-      body: input,
+      body: { ...input, locale: input.locale ?? currentApiLocale },
       skipAuth: true,
       idempotent: true,
     }),
@@ -337,7 +709,13 @@ export const kudulaApi = {
     email?: string;
     role?: UserRole;
     institution?: string;
-  }) => request<AuthSession>('/auth/session', { method: 'POST', body: input ?? {}, skipAuth: true }),
+    locale?: AppLocale;
+  }) =>
+    request<AuthSession>('/auth/session', {
+      method: 'POST',
+      body: { ...(input ?? {}), locale: input?.locale ?? currentApiLocale },
+      skipAuth: true,
+    }),
 
   logout: () => request<{ signedOut: boolean }>('/auth/logout', { method: 'POST' }),
 
@@ -357,6 +735,32 @@ export const kudulaApi = {
 
   updatePreferences: (prefs: Partial<UserPreferences>) =>
     request<UserProfile>('/users/me/preferences', { method: 'PATCH', body: prefs }),
+
+  uploadAvatar: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<UserProfile>('/users/me/avatar', { method: 'POST', formData });
+  },
+
+  removeAvatar: () => request<UserProfile>('/users/me/avatar', { method: 'DELETE' }),
+
+  getKuduVideos: () =>
+    request<KuduVideoCatalogResponse>('/kudu/videos', { skipAuth: true }),
+
+  uploadKuduVideo: (stateId: string, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request<{ item: KuduVideoAssetItem; catalog: KuduVideoCatalogResponse }>(
+      `/kudu/videos/${encodeURIComponent(stateId)}`,
+      { method: 'POST', formData },
+    );
+  },
+
+  deleteKuduVideo: (stateId: string) =>
+    request<{ stateId: string; deleted: boolean; catalog: KuduVideoCatalogResponse }>(
+      `/kudu/videos/${encodeURIComponent(stateId)}`,
+      { method: 'DELETE' },
+    ),
 
   updateOnboarding: (patch: OnboardingUpdatePayload) =>
     request<UserProfile>('/users/me/onboarding', { method: 'PATCH', body: patch }),
@@ -381,25 +785,151 @@ export const kudulaApi = {
     return request<LibraryDocument[]>(`/documents${qs ? `?${qs}` : ''}`);
   },
 
-  uploadDocumentFile: (input: {
+  uploadDocumentFile: async (input: {
     file: File;
+    preloadedBuffer?: ArrayBuffer;
     workspaceId?: string;
     discipline?: string;
     title?: string;
     simulateError?: boolean;
-  }) => {
-    const formData = new FormData();
-    formData.append('file', input.file);
-    if (input.workspaceId) formData.append('workspaceId', input.workspaceId);
-    if (input.discipline) formData.append('discipline', input.discipline);
-    if (input.title) formData.append('title', input.title);
-    if (input.simulateError) formData.append('simulateError', 'true');
+    signal?: AbortSignal;
+    onProgress?: (info: UploadProgressInfo) => void;
+  }): Promise<ApiEnvelope<LibraryDocument>> => {
+    input.onProgress?.({ phase: 'reading', percent: 4 });
 
-    return request<LibraryDocument>('/documents/upload', {
+    let rawBuffer: ArrayBuffer;
+    if (input.preloadedBuffer && input.preloadedBuffer.byteLength > 0) {
+      rawBuffer = input.preloadedBuffer;
+    } else {
+      try {
+        rawBuffer = await input.file.arrayBuffer();
+      } catch {
+        throw new KudulaApiError({
+          type: 'https://kudula.ao/problems/file_read_locked',
+          title: 'Ficheiro bloqueado ou indisponível no computador',
+          status: 0,
+          detail: `O navegador não conseguiu ler os bytes de "${input.file.name}". Se o ficheiro estiver aberto no Excel/PowerPoint ou guardado apenas na nuvem (OneDrive/Google Drive), feche-o ou guarde uma cópia local e tente novamente.`,
+          instance: '/api/v1/documents/uploads/init',
+          code: 'FILE_READ_LOCKED',
+          requestId: generateClientId('read'),
+        });
+      }
+    }
+
+    const bytes = new Uint8Array(rawBuffer);
+    if (bytes.byteLength === 0) {
+      throw new KudulaApiError({
+        type: 'https://kudula.ao/problems/empty_file',
+        title: 'Ficheiro vazio',
+        status: 400,
+        detail: `O ficheiro "${input.file.name}" tem 0 bytes e não pode ser importado.`,
+        instance: '/api/v1/documents/uploads/init',
+        code: 'EMPTY_FILE',
+        requestId: generateClientId('read'),
+      });
+    }
+
+    const chunkSize = CLIENT_UPLOAD_CHUNK_BYTES;
+    const totalChunks = Math.max(1, Math.ceil(bytes.byteLength / chunkSize));
+
+    // Step 1: Initialize resumable chunked JSON upload session (immune to multipart proxy limits)
+    const initRes = await request<{
+      uploadId: string;
+      chunkSizeBytes: number;
+      totalChunks: number;
+      expiresInMs: number;
+    }>('/documents/uploads/init', {
       method: 'POST',
-      formData,
+      body: {
+        workspaceId: input.workspaceId,
+        originalFilename: input.file.name,
+        mimeType: input.file.type || 'application/octet-stream',
+        totalBytes: bytes.byteLength,
+        totalChunks,
+        discipline: input.discipline,
+        title: input.title,
+        simulateError: input.simulateError,
+      },
       idempotent: true,
+      retries: 2,
+      signal: input.signal,
     });
+
+    const uploadId = initRes.data.uploadId;
+    input.onProgress?.({ phase: 'uploading', percent: 8, uploadedChunks: 0, totalChunks });
+
+    // Step 2: Stream chunks in parallel (3x concurrency) with per-chunk automatic retry
+    let completedChunks = 0;
+    let nextChunkIdx = 0;
+
+    const uploadWorker = async (): Promise<void> => {
+      while (true) {
+        const idx = nextChunkIdx++;
+        if (idx >= totalChunks) return;
+        const start = idx * chunkSize;
+        const end = Math.min(bytes.byteLength, start + chunkSize);
+        const slice = bytes.subarray(start, end);
+        const dataBase64 = uint8ArrayToBase64(slice);
+
+        await request(`/documents/uploads/${encodeURIComponent(uploadId)}/chunk`, {
+          method: 'POST',
+          body: {
+            chunkIndex: idx,
+            dataBase64,
+          },
+          retries: 3,
+          signal: input.signal,
+        });
+
+        completedChunks += 1;
+        const pct = 8 + Math.round((completedChunks / totalChunks) * 78);
+        input.onProgress?.({
+          phase: 'uploading',
+          percent: Math.min(86, pct),
+          uploadedChunks: completedChunks,
+          totalChunks,
+        });
+      }
+    };
+
+    try {
+      const workerCount = Math.min(CLIENT_UPLOAD_CONCURRENCY, totalChunks);
+      await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
+
+      // Step 3: Assemble on server, validate magic bytes, extract content, and persist
+      input.onProgress?.({
+        phase: 'extracting',
+        percent: 90,
+        uploadedChunks: totalChunks,
+        totalChunks,
+      });
+
+      const finalRes = await request<LibraryDocument>(
+        `/documents/uploads/${encodeURIComponent(uploadId)}/complete`,
+        {
+          method: 'POST',
+          body: {},
+          signal: input.signal,
+        },
+      );
+
+      input.onProgress?.({
+        phase: 'extracting',
+        percent: 100,
+        uploadedChunks: totalChunks,
+        totalChunks,
+      });
+
+      return finalRes;
+    } catch (err) {
+      // Best-effort cleanup of incomplete upload session on failure/abort
+      void request(`/documents/uploads/${encodeURIComponent(uploadId)}`, {
+        method: 'DELETE',
+      }).catch(() => {
+        // Ignore cleanup failure
+      });
+      throw err;
+    }
   },
 
   createTextDocument: (input: {
@@ -423,6 +953,7 @@ export const kudulaApi = {
       discipline?: string;
       readingProgress?: number;
       markOpened?: boolean;
+      extractedText?: string;
     },
   ) =>
     request<LibraryDocument>(`/documents/${encodeURIComponent(id)}`, {
@@ -444,6 +975,8 @@ export const kudulaApi = {
     const requestId = generateClientId('dl');
     const headers: Record<string, string> = {
       'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
     };
     if (inMemoryBearerToken) {
       headers.Authorization = `Bearer ${inMemoryBearerToken}`;
@@ -528,12 +1061,66 @@ export const kudulaApi = {
       activeDocumentId?: string | null;
       focusedChunkId?: string | null;
       actionKind?: TutorActionKind;
+      pedagogicalMode?: TutorPedagogicalMode;
+      oneOffSocratic?: boolean;
+      socraticIntent?: SocraticIntent;
     },
   ) =>
     request<TutorAskResponse>(`/studio/${encodeURIComponent(workspaceId)}/tutor/ask`, {
       method: 'POST',
       body: input,
     }),
+
+  askTutorKuduStream: (
+    workspaceId: string,
+    input: {
+      message: string;
+      activeDocumentId?: string | null;
+      focusedChunkId?: string | null;
+      actionKind?: TutorActionKind;
+      pedagogicalMode?: TutorPedagogicalMode;
+      oneOffSocratic?: boolean;
+      socraticIntent?: SocraticIntent;
+    },
+    handlers: {
+      onStatus?: (stage: string, detail?: string) => void;
+      onDelta?: (text: string) => void;
+    },
+    signal?: AbortSignal,
+  ) =>
+    postSseStream<TutorAskResponse>(
+      `/studio/${encodeURIComponent(workspaceId)}/tutor/ask-stream`,
+      input,
+      handlers,
+      signal,
+    ),
+
+  updateTutorMode: (workspaceId: string, mode: TutorPedagogicalMode) =>
+    request<StudioSession>(`/studio/${encodeURIComponent(workspaceId)}/tutor/mode`, {
+      method: 'PATCH',
+      body: { mode },
+    }),
+
+  completeSocraticSession: (
+    workspaceId: string,
+    input?: { studentConclusion?: string; switchToNormal?: boolean },
+  ) =>
+    request<CompleteSocraticSessionResponse>(
+      `/studio/${encodeURIComponent(workspaceId)}/tutor/socratic/complete`,
+      {
+        method: 'POST',
+        body: input ?? {},
+      },
+    ),
+
+  updateStudioMessage: (workspaceId: string, messageId: string, content: string) =>
+    request<StudioSession>(
+      `/studio/${encodeURIComponent(workspaceId)}/messages/${encodeURIComponent(messageId)}`,
+      {
+        method: 'PATCH',
+        body: { content },
+      },
+    ),
 
   generateOverviewProposal: (workspaceId: string) =>
     request<StudioProposalResponse>(`/studio/${encodeURIComponent(workspaceId)}/proposals/overview`, {
@@ -631,6 +1218,21 @@ export const kudulaApi = {
       body: documentId ? { documentId } : {},
     }),
 
+  generateLayeredSummaryStream: (
+    workspaceId: string,
+    documentId: string | null | undefined,
+    handlers: {
+      onStatus?: (stage: string, detail?: string) => void;
+    },
+    signal?: AbortSignal,
+  ) =>
+    postSseStream<StudioSession>(
+      `/studio/${encodeURIComponent(workspaceId)}/summary/generate-stream`,
+      documentId ? { documentId } : {},
+      handlers,
+      signal,
+    ),
+
   saveLayeredSummary: (workspaceId: string, layeredSummary: StudioLayeredSummary) =>
     request<StudioSession>(`/studio/${encodeURIComponent(workspaceId)}/summary`, {
       method: 'PATCH',
@@ -715,7 +1317,11 @@ export const kudulaApi = {
 
   synthesizeListenAudio: (
     workspaceId: string,
-    input: { text: string; voiceName?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr' },
+    input: {
+      text: string;
+      voiceName?: 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
+      voiceProfileId?: ListenVoiceProfileId;
+    },
   ) =>
     request<ListenTtsResponse>(`/studio/${encodeURIComponent(workspaceId)}/listen/tts`, {
       method: 'POST',
@@ -734,6 +1340,89 @@ export const kudulaApi = {
       },
     ),
 
+  // --- Kudu Voice (V0, V1, V2, V3 Learning Voice + V4–V5 Foundation) ---
+  getKuduVoiceCapabilities: () => request<KuduVoiceCapabilities>('/voice/capabilities'),
+
+  getLearningVoiceContexts: (workspaceId: string) =>
+    request<LearningVoiceAvailableContextsResponse>(
+      `/studio/${encodeURIComponent(workspaceId)}/voice/learning-contexts`,
+    ),
+
+  listKuduVoiceSessions: (workspaceId: string) =>
+    request<{ sessions: KuduVoiceSessionRecord[]; usage: KuduVoiceUsageSummary }>(
+      `/studio/${encodeURIComponent(workspaceId)}/voice/sessions`,
+    ),
+
+  createKuduVoiceTicket: (
+    workspaceId: string,
+    input?: {
+      mode?: KuduVoiceMode;
+      voiceName?: KuduVoiceName;
+      activeDocumentId?: string | null;
+      activeTab?: string;
+      learningVoice?: LearningVoiceContextInput;
+    },
+  ) =>
+    request<KuduVoiceTicketResponse>(`/studio/${encodeURIComponent(workspaceId)}/voice/ticket`, {
+      method: 'POST',
+      body: input ?? {},
+    }),
+
+  recordLearningVoiceEvent: (
+    workspaceId: string,
+    voiceSessionId: string,
+    input: {
+      event:
+        | 'hint_requested'
+        | 'direct_explanation_requested'
+        | 'retry_requested'
+        | 'socratic_toggled'
+        | 'next_question'
+        | 'activity_completed';
+      socraticEnabled?: boolean;
+    },
+  ) =>
+    request<{ voiceSession: KuduVoiceSessionRecord }>(
+      `/studio/${encodeURIComponent(workspaceId)}/voice/${encodeURIComponent(voiceSessionId)}/event`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  completeKuduVoiceSession: (
+    workspaceId: string,
+    voiceSessionId: string,
+    input: {
+      durationSeconds?: number;
+      status?: 'completed' | 'fallback_text' | 'error';
+      syncToChat?: boolean;
+      transcript?: KuduVoiceTranscriptTurn[];
+      visualAids?: KuduVoiceVisualAid[];
+      citations?: StudioCitation[];
+    },
+  ) =>
+    request<KuduVoiceCompleteResponse>(
+      `/studio/${encodeURIComponent(workspaceId)}/voice/${encodeURIComponent(voiceSessionId)}/complete`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  saveKuduVoiceArtifact: (
+    workspaceId: string,
+    voiceSessionId: string,
+    input?: { title?: string },
+  ) =>
+    request<KuduVoiceArtifactResponse>(
+      `/studio/${encodeURIComponent(workspaceId)}/voice/${encodeURIComponent(voiceSessionId)}/artifact`,
+      {
+        method: 'POST',
+        body: input ?? {},
+      },
+    ),
+
   // --- Career Hub Architectural Foundation (Prepared F1/F2 -> Full Launch F7) ---
   getCareerOverview: () => request<CareerHubOverview>('/career/overview'),
 
@@ -742,6 +1431,215 @@ export const kudulaApi = {
       method: 'PATCH',
       body: patch,
     }),
+
+  // --- Kudula User Intelligence (KUI — KUDULA-STR-005: Phases 0, 1 & 2) ---
+  getKuiProfile: () => request<KuiOverviewResponse>('/kui/profile'),
+
+  updateKuiPreferences: (patch: {
+    preferredFormats?: KuiLearningFormatPreference[];
+    preferredDepth?: KuiPreferredDepth;
+    preferredPace?: KuiPreferredPace;
+    motivationFocus?: string;
+    origin?: 'onboarding' | 'settings';
+  }) =>
+    request<KuiOverviewResponse>('/kui/preferences', {
+      method: 'PATCH',
+      body: patch,
+    }),
+
+  submitKuiAssessment: (input: { kind: KuiAssessmentKind; answers: Record<string, number> }) =>
+    request<KuiOverviewResponse>('/kui/assessments', {
+      method: 'POST',
+      body: input,
+    }),
+
+  recordKuiEvent: (input: {
+    eventType: KuiBehavioralEventType;
+    module: KuiModuleName;
+    activityId?: string;
+    contextId?: string;
+    sessionId?: string;
+    properties?: Record<string, string | number | boolean>;
+  }) =>
+    request<{ recorded: boolean; eventId: string | null }>('/kui/events', {
+      method: 'POST',
+      body: input,
+    }),
+
+  updateKuiConsent: (patch: {
+    behavioralPersonalization?: boolean;
+    exploratoryAssessmentsConsent?: boolean;
+  }) =>
+    request<KuiOverviewResponse>('/kui/consent', {
+      method: 'PATCH',
+      body: patch,
+    }),
+
+  reviewKuiInference: (inferenceId: string, decision: 'accepted' | 'dismissed') =>
+    request<KuiOverviewResponse>(`/kui/inferences/${encodeURIComponent(inferenceId)}`, {
+      method: 'PATCH',
+      body: { decision },
+    }),
+
+  clearKuiBehavioralData: () =>
+    request<{
+      removedEvents: number;
+      removedInferences: number;
+      overview: KuiOverviewResponse;
+    }>('/kui/behavioral-data', {
+      method: 'DELETE',
+    }),
+
+  getWaitlistRecent: () => request<WaitlistSummaryResponse>('/waitlist/recent'),
+
+  joinWaitlist: (input: {
+    profile: WaitlistProfileId;
+    name: string;
+    email: string;
+    phone: string;
+  }) =>
+    request<{
+      entry: WaitlistEntry;
+      recentEntries: WaitlistEntry[];
+      nextQueueNumber: number;
+    }>('/waitlist', {
+      method: 'POST',
+      body: input,
+    }),
+
+  // --- Sprint S9: SCR-24 Courses / AI Course Builder ---
+  listCourses: (workspaceId?: string) => {
+    const query = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : '';
+    return request<CourseSummary[]>(`/courses${query}`);
+  },
+
+  getCourse: (courseId: string) =>
+    request<CourseDetail>(`/courses/${encodeURIComponent(courseId)}`),
+
+  suggestCourseObjectives: (input: SuggestCourseObjectivesRequest) =>
+    request<SuggestCourseObjectivesResponse>('/courses/suggest-objectives', {
+      method: 'POST',
+      body: input,
+    }),
+
+  generateCourse: (input: GenerateCourseRequest) =>
+    request<GenerateCourseResponse>('/courses/generate', {
+      method: 'POST',
+      body: input,
+    }),
+
+  createCourse: (payload: SaveCoursePayload) =>
+    request<CourseDetail>('/courses', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  updateCourse: (courseId: string, payload: SaveCoursePayload) =>
+    request<CourseDetail>(`/courses/${encodeURIComponent(courseId)}`, {
+      method: 'PUT',
+      body: payload,
+    }),
+
+  approveCourse: (courseId: string, payload?: SaveCoursePayload) =>
+    request<CourseDetail>(`/courses/${encodeURIComponent(courseId)}/approve`, {
+      method: 'POST',
+      body: payload ?? {},
+    }),
+
+  deleteCourse: (courseId: string) =>
+    request<{ deletedId: string }>(`/courses/${encodeURIComponent(courseId)}`, {
+      method: 'DELETE',
+    }),
+
+  // --- Sprint S10: Active Learning Engine (SCR-35, SCR-36, SCR-37, Lesson Progress, Telemetry) ---
+  listExercises: (filters?: {
+    workspaceId?: string;
+    courseId?: string;
+    moduleId?: string;
+    lessonId?: string;
+    exerciseType?: LearningExerciseType;
+  }) => {
+    const params = new URLSearchParams();
+    if (filters?.workspaceId) params.set('workspaceId', filters.workspaceId);
+    if (filters?.courseId) params.set('courseId', filters.courseId);
+    if (filters?.moduleId) params.set('moduleId', filters.moduleId);
+    if (filters?.lessonId) params.set('lessonId', filters.lessonId);
+    if (filters?.exerciseType) params.set('exerciseType', filters.exerciseType);
+    const qs = params.toString();
+    return request<LearningExerciseClientView[]>(`/exercises${qs ? `?${qs}` : ''}`);
+  },
+
+  getExercise: (exerciseId: string) =>
+    request<LearningExerciseClientView>(`/exercises/${encodeURIComponent(exerciseId)}`),
+
+  deleteExercise: (exerciseId: string) =>
+    request<{ deletedId: string; lessonProgress: LessonProgressRecord | null }>(
+      `/exercises/${encodeURIComponent(exerciseId)}`,
+      { method: 'DELETE' },
+    ),
+
+  generateFlashcards: (input: GenerateFlashcardsRequest) =>
+    request<LearningExerciseClientView>('/exercises/flashcards/generate', {
+      method: 'POST',
+      body: input,
+    }),
+
+  generateQuiz: (input: GenerateQuizRequest) =>
+    request<LearningExerciseClientView>('/exercises/quiz/generate', {
+      method: 'POST',
+      body: input,
+    }),
+
+  startExerciseAttempt: (exerciseId: string) =>
+    request<LearningExerciseAttemptRecord>(
+      `/exercises/${encodeURIComponent(exerciseId)}/attempts`,
+      { method: 'POST', body: {} },
+    ),
+
+  submitQuizAnswer: (exerciseId: string, input: SubmitQuizAnswerRequest) =>
+    request<SubmitQuizAnswerResponse>(
+      `/exercises/${encodeURIComponent(exerciseId)}/quiz/answer`,
+      { method: 'POST', body: input },
+    ),
+
+  completeQuizAttempt: (exerciseId: string, input: CompleteQuizAttemptRequest) =>
+    request<CompleteQuizAttemptResponse>(
+      `/exercises/${encodeURIComponent(exerciseId)}/quiz/complete`,
+      { method: 'POST', body: input },
+    ),
+
+  recordFlashcardReview: (exerciseId: string, input: RecordFlashcardReviewRequest) =>
+    request<RecordFlashcardReviewResponse>(
+      `/exercises/${encodeURIComponent(exerciseId)}/flashcards/review`,
+      { method: 'POST', body: input },
+    ),
+
+  completeFlashcardSession: (exerciseId: string, input: CompleteFlashcardSessionRequest) =>
+    request<CompleteFlashcardSessionResponse>(
+      `/exercises/${encodeURIComponent(exerciseId)}/flashcards/complete`,
+      { method: 'POST', body: input },
+    ),
+
+  getLessonProgress: (lessonId: string) =>
+    request<LessonProgressRecord>(`/lessons/${encodeURIComponent(lessonId)}/progress`),
+
+  getCourseProgress: (courseId: string) =>
+    request<CourseProgressOverviewResponse>(`/courses/${encodeURIComponent(courseId)}/progress`),
+
+  recordLearningTelemetry: (input: RecordLearningTelemetryRequest) =>
+    request<LearningTelemetryEventRecord>('/telemetry/learning', {
+      method: 'POST',
+      body: input,
+    }),
+
+  listLearningTelemetry: (filters?: { exerciseId?: string; lessonId?: string; limit?: number }) => {
+    const params = new URLSearchParams();
+    if (filters?.exerciseId) params.set('exerciseId', filters.exerciseId);
+    if (filters?.lessonId) params.set('lessonId', filters.lessonId);
+    if (filters?.limit) params.set('limit', String(filters.limit));
+    const qs = params.toString();
+    return request<LearningTelemetryEventRecord[]>(`/telemetry/learning${qs ? `?${qs}` : ''}`);
+  },
 
   triggerSampleError: () => request<never>('/diagnostics/error-sample'),
 };

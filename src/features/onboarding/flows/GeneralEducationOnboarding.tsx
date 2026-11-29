@@ -15,6 +15,7 @@ import {
   Target,
 } from 'lucide-react';
 import { KudulaApiError } from '@/src/lib/api/client';
+import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
   AgeBand,
@@ -25,144 +26,328 @@ import type {
   TutorPosture,
   WeeklyRhythm,
 } from '@/src/types/contracts';
+import { KuiOnboardingStep } from '@/src/features/kui/KuiOnboardingStep';
 import { OnboardingFileUploader } from '../components/OnboardingFileUploader';
 import { OnboardingShell, type OnboardingStepDescriptor } from '../components/OnboardingShell';
-
-const GENERAL_ED_STEPS: OnboardingStepDescriptor[] = [
-  { step: 1, title: 'Ciclo & Disciplinas', subtitle: 'Classe, área e matérias' },
-  { step: 2, title: 'Explicação & Provas', subtitle: 'Ritmo e estilo de apoio' },
-  { step: 3, title: 'Biblioteca Escolar', subtitle: 'Livros e apontamentos' },
-  { step: 4, title: 'Futuro & Segurança', subtitle: 'Interesses e modo seguro' },
-];
 
 const CYCLE_1_GRADES = ['7.ª Classe', '8.ª Classe', '9.ª Classe'];
 const CYCLE_2_GRADES = ['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'];
 
-const STUDY_TRACKS = [
-  'Tronco Comum',
-  'Ciências Físicas e Biológicas',
-  'Ciências Económicas e Jurídicas',
-  'Ciências Humanas',
-  'Ensino Técnico Médio / Informática',
-];
-
-const SCHOOL_SUBJECTS = [
-  'Matemática',
-  'Língua Portuguesa',
-  'Física',
-  'Química',
-  'Biologia',
-  'História',
-  'Geografia',
-  'Inglês',
-  'Informática',
-  'Filosofia',
-  'Introdução à Economia',
-  'Desenho e Geometria Descritiva',
-];
-
-const EXPLANATION_OPTIONS: Array<{
-  id: SchoolExplanationStyle;
-  title: string;
-  desc: string;
-  posture: TutorPosture;
-  recommended?: boolean;
-}> = [
-  {
-    id: 'step_by_step',
-    title: 'Passo a passo com exemplos simples',
-    desc: 'Explica cada conceito desde o básico, com exemplos do dia-a-dia e sem saltar etapas.',
-    posture: 'balanced',
-    recommended: true,
-  },
-  {
-    id: 'balanced',
-    title: 'Equilibrado (teoria + exercícios)',
-    desc: 'Resumo claro da matéria seguido de perguntas curtas para confirmar se percebeste bem.',
-    posture: 'balanced',
-  },
-  {
-    id: 'exam_focused',
-    title: 'Foco em revisão para provas e exames',
-    desc: 'Destaca fórmulas, pontos mais cobrados nos testes e exercícios de verificação rápida.',
-    posture: 'proactive',
-  },
-];
-
-const DIFFICULTY_OPTIONS: Array<{
-  id: SchoolDifficultyLevel;
-  title: string;
-  desc: string;
-}> = [
-  {
-    id: 'foundation',
-    title: 'Reforço de bases',
-    desc: 'Rever conceitos anteriores antes de avançar.',
-  },
-  {
-    id: 'grade_level',
-    title: 'Nível da minha classe',
-    desc: 'Acompanhar o programa escolar habitual.',
-  },
-  {
-    id: 'challenge',
-    title: 'Desafio avançado',
-    desc: 'Aprofundar e preparar exames exigentes.',
-  },
-];
-
-const EXAM_GOALS: Array<{
-  id: SchoolExamGoal;
-  title: string;
-  note: string;
-}> = [
-  { id: 'term_tests', title: 'Testes trimestrais', note: 'Subir notas nas avaliações da escola' },
-  { id: 'final_exams', title: 'Exames finais da classe', note: 'Consolidação completa do ano lectivo' },
-  { id: 'university_entrance', title: 'Acesso ao Ensino Superior', note: 'Preparação para exames de admissão' },
-  { id: 'general_mastery', title: 'Perceber melhor as matérias', note: 'Aprender com calma e autonomia' },
-];
-
-const RHYTHM_OPTIONS: Array<{
-  id: WeeklyRhythm;
-  title: string;
-  hours: string;
-}> = [
-  { id: 'fluid', title: 'Leve e constante', hours: '3–5h / semana' },
-  { id: 'moderate', title: 'Equilibrado escolar', hours: '6–10h / semana' },
-  { id: 'immersion', title: 'Preparação de exames', hours: '12h+ / semana' },
-];
-
-const VOCATIONAL_AREAS = [
-  'Engenharias & Tecnologia',
-  'Saúde & Ciências da Vida',
-  'Economia & Gestão',
-  'Direito & Sociedade',
-  'Artes, Design & Comunicação',
-  'Ciências Exactas & Investigação',
-  'Ainda estou a descobrir',
-];
-
 export function GeneralEducationOnboarding() {
-  const { user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const { locale, user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
   const initial = user?.onboarding;
   const initialSchool = initial?.schoolContext;
 
-  const [step, setStep] = useState<number>(() =>
-    Math.min(4, Math.max(1, initial?.currentStep ?? 1)),
+  const generalEdSteps = useMemo<OnboardingStepDescriptor[]>(
+    () => [
+      {
+        step: 1,
+        title: L({ pt: 'Ciclo & Disciplinas', en: 'Cycle & Subjects', fr: 'Cycle & Matières' }),
+        subtitle: L({ pt: 'Classe, área e matérias', en: 'Grade, track & subjects', fr: 'Classe, filière et matières' }),
+      },
+      {
+        step: 2,
+        title: L({ pt: 'Explicação & Provas', en: 'Explanation & Exams', fr: 'Explication & Examens' }),
+        subtitle: L({ pt: 'Ritmo e estilo de apoio', en: 'Pace & support style', fr: "Rythme et style d'aide" }),
+      },
+      {
+        step: 3,
+        title: L({ pt: 'Biblioteca Escolar', en: 'School Library', fr: 'Bibliothèque Scolaire' }),
+        subtitle: L({ pt: 'Livros e apontamentos', en: 'Books & class notes', fr: 'Livres et notes de cours' }),
+      },
+      {
+        step: 4,
+        title: L({ pt: 'Futuro & Segurança', en: 'Future & Safety', fr: 'Avenir & Sécurité' }),
+        subtitle: L({ pt: 'Interesses e modo seguro', en: 'Interests & safe mode', fr: 'Intérêts et mode sécurisé' }),
+      },
+      {
+        step: 5,
+        title: L({ pt: 'Perfil de Aprendizagem', en: 'Learning Profile', fr: "Profil d'Apprentissage" }),
+        subtitle: L({ pt: 'Como aprendes melhor (~15s)', en: 'How you learn best (~15s)', fr: 'Comment vous apprenez (~15s)' }),
+      },
+    ],
+    [locale],
   );
 
-  // Step 1 — Cycle, Grade, Track & Subjects
+  const studyTracks = useMemo(
+    () =>
+      L({
+        pt: [
+          'Tronco Comum',
+          'Ciências Físicas e Biológicas',
+          'Ciências Económicas e Jurídicas',
+          'Ciências Humanas',
+          'Ensino Técnico Médio / Informática',
+        ],
+        en: [
+          'Core Curriculum',
+          'Physical & Biological Sciences',
+          'Economics & Legal Studies',
+          'Humanities',
+          'Technical High School / IT',
+        ],
+        fr: [
+          'Tronc Commun',
+          'Sciences Physiques et Biologiques',
+          'Sciences Économiques et Juridiques',
+          'Sciences Humaines',
+          'Enseignement Technique / Informatique',
+        ],
+      }),
+    [locale],
+  );
+
+  const schoolSubjects = useMemo(
+    () =>
+      L({
+        pt: [
+          'Matemática',
+          'Língua Portuguesa',
+          'Física',
+          'Química',
+          'Biologia',
+          'História',
+          'Geografia',
+          'Inglês',
+          'Informática',
+          'Filosofia',
+          'Introdução à Economia',
+          'Desenho e Geometria Descritiva',
+        ],
+        en: [
+          'Mathematics',
+          'Portuguese Language',
+          'Physics',
+          'Chemistry',
+          'Biology',
+          'History',
+          'Geography',
+          'English',
+          'Computer Science',
+          'Philosophy',
+          'Introduction to Economics',
+          'Technical Drawing & Geometry',
+        ],
+        fr: [
+          'Mathématiques',
+          'Langue Portugaise',
+          'Physique',
+          'Chimie',
+          'Biologie',
+          'Histoire',
+          'Géographie',
+          'Anglais',
+          'Informatique',
+          'Philosophie',
+          "Introduction à l'Économie",
+          'Dessin & Géométrie Descriptive',
+        ],
+      }),
+    [locale],
+  );
+
+  const explanationOptions = useMemo<
+    Array<{
+      id: SchoolExplanationStyle;
+      title: string;
+      desc: string;
+      posture: TutorPosture;
+      recommended?: boolean;
+    }>
+  >(
+    () => [
+      {
+        id: 'step_by_step',
+        title: L({
+          pt: 'Passo a passo com exemplos simples',
+          en: 'Step-by-step with simple examples',
+          fr: 'Étape par étape avec des exemples simples',
+        }),
+        desc: L({
+          pt: 'Explica cada conceito desde o básico, com exemplos do dia-a-dia e sem saltar etapas.',
+          en: 'Explains every concept from the basics using everyday examples without skipping steps.',
+          fr: 'Explique chaque notion depuis les bases avec des exemples concrets sans sauter d’étapes.',
+        }),
+        posture: 'balanced',
+        recommended: true,
+      },
+      {
+        id: 'balanced',
+        title: L({
+          pt: 'Equilibrado (teoria + exercícios)',
+          en: 'Balanced (theory + practice)',
+          fr: 'Équilibré (théorie + exercices)',
+        }),
+        desc: L({
+          pt: 'Resumo claro da matéria seguido de perguntas curtas para confirmar se percebeste bem.',
+          en: 'Clear lesson summary followed by short check-in questions to confirm understanding.',
+          fr: 'Résumé clair du cours suivi de courtes questions pour vérifier votre compréhension.',
+        }),
+        posture: 'balanced',
+      },
+      {
+        id: 'exam_focused',
+        title: L({
+          pt: 'Foco em revisão para provas e exames',
+          en: 'Focused on test & exam review',
+          fr: 'Axé sur la révision des examens',
+        }),
+        desc: L({
+          pt: 'Destaca fórmulas, pontos mais cobrados nos testes e exercícios de verificação rápida.',
+          en: 'Highlights key formulas, commonly tested topics, and rapid verification drills.',
+          fr: 'Met en avant les formules clés, les notions les plus évaluées et des exercices rapides.',
+        }),
+        posture: 'proactive',
+      },
+    ],
+    [locale],
+  );
+
+  const difficultyOptions = useMemo<
+    Array<{ id: SchoolDifficultyLevel; title: string; desc: string }>
+  >(
+    () => [
+      {
+        id: 'foundation',
+        title: L({ pt: 'Reforço de bases', en: 'Foundation review', fr: 'Renforcement des bases' }),
+        desc: L({
+          pt: 'Rever conceitos anteriores antes de avançar.',
+          en: 'Review prior fundamentals before advancing.',
+          fr: 'Revoir les bases précédentes avant d’avancer.',
+        }),
+      },
+      {
+        id: 'grade_level',
+        title: L({ pt: 'Nível da minha classe', en: 'My grade level', fr: 'Niveau de ma classe' }),
+        desc: L({
+          pt: 'Acompanhar o programa escolar habitual.',
+          en: 'Follow the standard school curriculum.',
+          fr: 'Suivre le programme scolaire habituel.',
+        }),
+      },
+      {
+        id: 'challenge',
+        title: L({ pt: 'Desafio avançado', en: 'Advanced challenge', fr: 'Défi avancé' }),
+        desc: L({
+          pt: 'Aprofundar e preparar exames exigentes.',
+          en: 'Go deeper and prepare for demanding exams.',
+          fr: 'Approfondir et préparer des examens exigeants.',
+        }),
+      },
+    ],
+    [locale],
+  );
+
+  const examGoals = useMemo<Array<{ id: SchoolExamGoal; title: string; note: string }>>(
+    () => [
+      {
+        id: 'term_tests',
+        title: L({ pt: 'Testes trimestrais', en: 'Term tests', fr: 'Contrôles trimestriels' }),
+        note: L({
+          pt: 'Subir notas nas avaliações da escola',
+          en: 'Raise grades on school assessments',
+          fr: 'Améliorer vos notes aux évaluations',
+        }),
+      },
+      {
+        id: 'final_exams',
+        title: L({ pt: 'Exames finais da classe', en: 'Final grade exams', fr: 'Examens de fin d’année' }),
+        note: L({
+          pt: 'Consolidação completa do ano lectivo',
+          en: 'Complete end-of-year consolidation',
+          fr: 'Consolidation complète de l’année scolaire',
+        }),
+      },
+      {
+        id: 'university_entrance',
+        title: L({
+          pt: 'Acesso ao Ensino Superior',
+          en: 'University Entrance',
+          fr: 'Accès à l’Université',
+        }),
+        note: L({
+          pt: 'Preparação para exames de admissão',
+          en: 'Preparation for admission exams',
+          fr: 'Préparation aux concours d’admission',
+        }),
+      },
+      {
+        id: 'general_mastery',
+        title: L({
+          pt: 'Perceber melhor as matérias',
+          en: 'Understand subjects deeply',
+          fr: 'Mieux comprendre les cours',
+        }),
+        note: L({
+          pt: 'Aprender com calma e autonomia',
+          en: 'Learn calmly and independently',
+          fr: 'Apprendre sereinement et en autonomie',
+        }),
+      },
+    ],
+    [locale],
+  );
+
+  const rhythmOptions = useMemo<Array<{ id: WeeklyRhythm; title: string; hours: string }>>(
+    () => [
+      {
+        id: 'fluid',
+        title: L({ pt: 'Leve e constante', en: 'Light & steady', fr: 'Léger et régulier' }),
+        hours: L({ pt: '3–5h / semana', en: '3–5h / week', fr: '3–5h / semaine' }),
+      },
+      {
+        id: 'moderate',
+        title: L({ pt: 'Equilibrado escolar', en: 'Balanced school pace', fr: 'Équilibré scolaire' }),
+        hours: L({ pt: '6–10h / semana', en: '6–10h / week', fr: '6–10h / semaine' }),
+      },
+      {
+        id: 'immersion',
+        title: L({ pt: 'Preparação de exames', en: 'Exam preparation', fr: 'Préparation examens' }),
+        hours: L({ pt: '12h+ / semana', en: '12h+ / week', fr: '12h+ / semaine' }),
+      },
+    ],
+    [locale],
+  );
+
+  const unsureLabel = L({
+    pt: 'Ainda estou a descobrir',
+    en: 'Still exploring',
+    fr: 'Je découvre encore',
+  });
+
+  const vocationalAreas = useMemo(
+    () => [
+      L({ pt: 'Engenharias & Tecnologia', en: 'Engineering & Technology', fr: 'Ingénierie & Technologie' }),
+      L({ pt: 'Saúde & Ciências da Vida', en: 'Health & Life Sciences', fr: 'Santé & Sciences de la Vie' }),
+      L({ pt: 'Economia & Gestão', en: 'Economics & Management', fr: 'Économie & Gestion' }),
+      L({ pt: 'Direito & Sociedade', en: 'Law & Society', fr: 'Droit & Société' }),
+      L({ pt: 'Artes, Design & Comunicação', en: 'Arts, Design & Media', fr: 'Arts, Design & Communication' }),
+      L({ pt: 'Ciências Exactas & Investigação', en: 'Exact Sciences & Research', fr: 'Sciences Exactes & Recherche' }),
+      unsureLabel,
+    ],
+    [locale, unsureLabel],
+  );
+
+  const formatGradeLabel = (raw: string) => {
+    const num = raw.match(/\d+/)?.[0];
+    if (!num) return raw;
+    return L({ pt: `${num}.ª Classe`, en: `Grade ${num}`, fr: `${num}e année` });
+  };
+
+  const [step, setStep] = useState<number>(() =>
+    Math.min(5, Math.max(1, initial?.currentStep ?? 1)),
+  );
   const [cycle, setCycle] = useState<SchoolCycle>(initialSchool?.cycle ?? 'upper_secondary');
   const [gradeLevel, setGradeLevel] = useState<string>(initialSchool?.gradeLevel ?? '10.ª Classe');
-  const [studyTrack, setStudyTrack] = useState<string>(initialSchool?.studyTrack ?? 'Tronco Comum');
+  const [studyTrack, setStudyTrack] = useState<string>(initialSchool?.studyTrack ?? studyTracks[0]);
   const [subjects, setSubjects] = useState<string[]>(
     initial?.focusDomains?.length
       ? initial.focusDomains
-      : ['Matemática', 'Língua Portuguesa', 'Física'],
+      : [schoolSubjects[0], schoolSubjects[1], schoolSubjects[2]],
   );
   const [customSubject, setCustomSubject] = useState('');
 
-  // Step 2 — Explanation Style, Difficulty, Exam Goal & Rhythm
   const [explanationStyle, setExplanationStyle] = useState<SchoolExplanationStyle>(
     initialSchool?.explanationStyle ?? 'step_by_step',
   );
@@ -177,11 +362,8 @@ export function GeneralEducationOnboarding() {
   );
   const [goal30Days, setGoal30Days] = useState<string>(initial?.goal30Days ?? '');
 
-  // Step 4 — Vocational Discovery & Minor Safety
   const [vocationalInterests, setVocationalInterests] = useState<string[]>(
-    initialSchool?.vocationalInterests?.length
-      ? initialSchool.vocationalInterests
-      : ['Ainda estou a descobrir'],
+    initialSchool?.vocationalInterests?.length ? initialSchool.vocationalInterests : [unsureLabel],
   );
   const [ageBand, setAgeBand] = useState<AgeBand>(user?.safetyProfile?.ageBand ?? '16_to_17');
   const [minorSafeMode, setMinorSafeMode] = useState<boolean>(
@@ -190,12 +372,10 @@ export function GeneralEducationOnboarding() {
   const [guardianEmail, setGuardianEmail] = useState<string>(
     user?.safetyProfile?.guardianContactEmail ?? '',
   );
-
   const [saving, setSaving] = useState(false);
 
   const isUnder18 = ageBand === 'under_16' || ageBand === '16_to_17';
   const effectiveMinorSafe = isUnder18 ? true : minorSafeMode;
-
   const availableGrades = cycle === 'lower_secondary' ? CYCLE_1_GRADES : CYCLE_2_GRADES;
 
   const handleSelectCycle = (nextCycle: SchoolCycle) => {
@@ -205,7 +385,7 @@ export function GeneralEducationOnboarding() {
       setGradeLevel(nextList[0]);
     }
     if (nextCycle === 'lower_secondary') {
-      setStudyTrack('Tronco Comum');
+      setStudyTrack(studyTracks[0]);
     }
   };
 
@@ -231,13 +411,11 @@ export function GeneralEducationOnboarding() {
 
   const toggleVocational = (area: string) => {
     setVocationalInterests((prev) => {
-      if (area === 'Ainda estou a descobrir') {
-        return ['Ainda estou a descobrir'];
-      }
-      const withoutUnsure = prev.filter((item) => item !== 'Ainda estou a descobrir');
+      if (area === unsureLabel) return [unsureLabel];
+      const withoutUnsure = prev.filter((item) => item !== unsureLabel && item !== 'Ainda estou a descobrir');
       if (withoutUnsure.includes(area)) {
         const next = withoutUnsure.filter((item) => item !== area);
-        return next.length > 0 ? next : ['Ainda estou a descobrir'];
+        return next.length > 0 ? next : [unsureLabel];
       }
       if (withoutUnsure.length >= 4) return withoutUnsure;
       return [...withoutUnsure, area];
@@ -245,8 +423,8 @@ export function GeneralEducationOnboarding() {
   };
 
   const selectedExplanation = useMemo(
-    () => EXPLANATION_OPTIONS.find((opt) => opt.id === explanationStyle) ?? EXPLANATION_OPTIONS[0],
-    [explanationStyle],
+    () => explanationOptions.find((opt) => opt.id === explanationStyle) ?? explanationOptions[0],
+    [explanationOptions, explanationStyle],
   );
 
   const buildPayload = (
@@ -280,8 +458,16 @@ export function GeneralEducationOnboarding() {
     if (cleaned && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       pushToast({
         tone: 'warning',
-        title: 'E-mail do encarregado inválido',
-        description: 'Verifica o formato do e-mail ou deixa o campo em branco.',
+        title: L({
+          pt: 'E-mail do encarregado inválido',
+          en: 'Invalid guardian email',
+          fr: 'E-mail du tuteur invalide',
+        }),
+        description: L({
+          pt: 'Verifica o formato do e-mail ou deixa o campo em branco.',
+          en: 'Check the email format or leave the field blank.',
+          fr: 'Vérifiez le format de l’e-mail ou laissez le champ vide.',
+        }),
       });
       return false;
     }
@@ -298,8 +484,15 @@ export function GeneralEducationOnboarding() {
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Não foi possível guardar este passo',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Não foi possível guardar este passo',
+          en: 'Could not save this step',
+          fr: "Impossible d'enregistrer cette étape",
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setSaving(false);
@@ -313,14 +506,29 @@ export function GeneralEducationOnboarding() {
       navigate('home');
       pushToast({
         tone: 'info',
-        title: 'Configuração guardada para continuar depois',
-        description: 'Podes retomar a configuração escolar a qualquer momento no Início.',
+        title: L({
+          pt: 'Configuração guardada para continuar depois',
+          en: 'Setup saved to continue later',
+          fr: 'Configuration enregistrée pour plus tard',
+        }),
+        description: L({
+          pt: 'Podes retomar a configuração escolar a qualquer momento no Início.',
+          en: 'You can resume your school setup anytime from Home.',
+          fr: "Vous pouvez reprendre la configuration scolaire à tout moment depuis l'Accueil.",
+        }),
       });
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Erro ao adiar configuração',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Erro ao adiar configuração',
+          en: 'Error deferring setup',
+          fr: 'Erreur lors du report',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setSaving(false);
@@ -331,18 +539,29 @@ export function GeneralEducationOnboarding() {
     if (!validateGuardianBeforeSave()) return;
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(4, 'completed'));
+      await updateOnboarding(buildPayload(5, 'completed'));
       navigate('home');
       pushToast({
         tone: 'success',
-        title: 'Espaço escolar pronto!',
-        description: `As tuas matérias da ${gradeLevel} já estão organizadas na tua Biblioteca.`,
+        title: L({ pt: 'Espaço escolar pronto!', en: 'School workspace ready!', fr: 'Espace scolaire prêt !' }),
+        description: L({
+          pt: `As tuas matérias da ${formatGradeLabel(gradeLevel)} já estão organizadas na tua Biblioteca.`,
+          en: `Your ${formatGradeLabel(gradeLevel)} subjects are now organized in your Library.`,
+          fr: `Vos matières de ${formatGradeLabel(gradeLevel)} sont organisées dans votre Bibliothèque.`,
+        }),
       });
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Erro ao concluir configuração',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Erro ao concluir configuração',
+          en: 'Error finishing setup',
+          fr: 'Erreur lors de la finalisation',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setSaving(false);
@@ -351,24 +570,64 @@ export function GeneralEducationOnboarding() {
 
   const heroByStep: Record<number, { title: string; subtitle: string }> = {
     1: {
-      title: 'Organiza a tua classe e as tuas disciplinas',
-      subtitle:
-        'Escolhe o teu ciclo de estudos e as matérias que queres reforçar. Vamos usar esta lista para organizar automaticamente os teus apontamentos na Biblioteca.',
+      title: L({
+        pt: 'Organiza a tua classe e as tuas disciplinas',
+        en: 'Organize your grade and school subjects',
+        fr: 'Organisez votre classe et vos matières',
+      }),
+      subtitle: L({
+        pt: 'Escolhe o teu ciclo de estudos e as matérias que queres reforçar. Vamos usar esta lista para organizar automaticamente os teus apontamentos na Biblioteca.',
+        en: 'Choose your study cycle and the subjects you want to strengthen. We use this list to automatically organize your notes in the Library.',
+        fr: 'Choisissez votre cycle d’études et les matières à renforcer. Nous utiliserons cette liste pour organiser vos notes dans la Bibliothèque.',
+      }),
     },
     2: {
-      title: 'Como preferes aprender e preparar as tuas provas?',
-      subtitle:
-        'Define o estilo de explicação mais claro para ti e o teu objectivo principal neste trimestre. Podes mudar estas preferências sempre que precisares.',
+      title: L({
+        pt: 'Como preferes aprender e preparar as tuas provas?',
+        en: 'How do you prefer to learn and prepare for exams?',
+        fr: 'Comment préférez-vous apprendre et préparer vos examens ?',
+      }),
+      subtitle: L({
+        pt: 'Define o estilo de explicação mais claro para ti e o teu objectivo principal neste trimestre. Podes mudar estas preferências sempre que precisares.',
+        en: 'Set the explanation style that works best for you and your main goal this term. You can update these preferences anytime.',
+        fr: 'Définissez le style d’explication le plus clair pour vous et votre objectif principal ce trimestre. Modifiable à tout moment.',
+      }),
     },
     3: {
-      title: 'Traz os teus livros, fichas e apontamentos',
-      subtitle:
-        'Importa PDFs de aulas ou apontamentos em texto (.txt) para a tua biblioteca pessoal. Tudo fica guardado na tua conta privada para consultares em qualquer altura.',
+      title: L({
+        pt: 'Traz os teus livros, fichas e apontamentos',
+        en: 'Bring your books, worksheets, and notes',
+        fr: 'Importez vos livres, fiches et notes de cours',
+      }),
+      subtitle: L({
+        pt: 'Importa PDFs de aulas ou apontamentos em texto (.txt) para a tua biblioteca pessoal. Tudo fica guardado na tua conta privada para consultares em qualquer altura.',
+        en: 'Import class PDFs or text notes (.txt) to your private personal library so you can study them anytime.',
+        fr: 'Importez vos PDF de cours ou notes texte (.txt) dans votre bibliothèque personnelle privée pour les consulter à tout moment.',
+      }),
     },
     4: {
-      title: 'Explora o teu futuro e confirma o teu Modo Seguro',
-      subtitle:
-        'Indica áreas que despertam a tua curiosidade para futura orientação vocacional e verifica as definições de segurança da tua conta.',
+      title: L({
+        pt: 'Explora o teu futuro e confirma o teu Modo Seguro',
+        en: 'Explore your future & confirm Safe Mode',
+        fr: 'Explorez votre avenir et confirmez le Mode Sécurisé',
+      }),
+      subtitle: L({
+        pt: 'Indica áreas que despertam a tua curiosidade para futura orientação vocacional e verifica as definições de segurança da tua conta.',
+        en: 'Indicate areas that spark your curiosity for future career guidance and review your account safety settings.',
+        fr: 'Indiquez les domaines qui éveillent votre curiosité pour l’orientation future et vérifiez les paramètres de sécurité.',
+      }),
+    },
+    5: {
+      title: L({
+        pt: 'Como aprendes mais depressa e com menos esforço?',
+        en: 'How do you learn faster with less effort?',
+        fr: 'Comment apprenez-vous plus vite et plus facilement ?',
+      }),
+      subtitle: L({
+        pt: 'Escolhe os teus formatos favoritos em 15 segundos para calibrar o Tutor Kudu e, se quiseres, descobre pistas das tuas afinidades naturais.',
+        en: 'Pick your favorite formats in 15 seconds to calibrate Tutor Kudu and optionally explore your natural strengths.',
+        fr: 'Choisissez vos formats préférés en 15 secondes pour calibrer le Tuteur Kudu et découvrir vos affinités naturelles.',
+      }),
     },
   };
 
@@ -376,17 +635,21 @@ export function GeneralEducationOnboarding() {
 
   return (
     <OnboardingShell
-      modeLabel="Estudante · Ensino Geral (7.ª a 13.ª)"
-      userLine={`${user?.name ?? 'Estudante'} · ${gradeLevel} · ${user?.institution ?? 'Ensino Secundário / Médio'}`}
+      modeLabel={L({
+        pt: 'Estudante · Ensino Geral (7.ª a 13.ª)',
+        en: 'Student · Secondary School (Grades 7–13)',
+        fr: 'Élève · Enseignement Général (7e à 13e)',
+      })}
+      userLine={`${user?.name ?? L({ pt: 'Estudante', en: 'Student', fr: 'Élève' })} · ${formatGradeLabel(gradeLevel)} · ${user?.institution ?? L({ pt: 'Ensino Secundário / Médio', en: 'Secondary School', fr: 'Enseignement Secondaire' })}`}
       title={currentHero.title}
       subtitle={currentHero.subtitle}
-      steps={GENERAL_ED_STEPS}
+      steps={generalEdSteps}
       activeStep={step}
       onSelectStep={(target) => void persistAndMove(target)}
       onDefer={() => void handleDefer()}
       saving={saving}
       footerLeft={
-        step > 1 ? (
+        step === 5 ? undefined : step > 1 ? (
           <button
             type="button"
             disabled={saving}
@@ -394,16 +657,26 @@ export function GeneralEducationOnboarding() {
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Voltar ao Passo {step - 1}</span>
+            <span>
+              {L({
+                pt: `Voltar ao Passo ${step - 1}`,
+                en: `Back to Step ${step - 1}`,
+                fr: `Retour à l'Étape ${step - 1}`,
+              })}
+            </span>
           </button>
         ) : (
           <span className="text-xs text-[var(--color-text-muted)]">
-            Podes alterar a classe e as disciplinas depois nas Configurações.
+            {L({
+              pt: 'Podes alterar a classe e as disciplinas depois nas Configurações.',
+              en: 'You can change your grade and subjects later in Settings.',
+              fr: 'Vous pourrez modifier votre classe et vos matières dans les Paramètres.',
+            })}
           </span>
         )
       }
       footerRight={
-        step < 4 ? (
+        step === 5 ? undefined : (
           <button
             type="button"
             disabled={saving}
@@ -411,33 +684,29 @@ export function GeneralEducationOnboarding() {
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-bg-navy)] px-5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             <span>
-              Avançar para {GENERAL_ED_STEPS[step]?.title ?? `Passo ${step + 1}`}
+              {L({
+                pt: `Avançar para ${generalEdSteps[step]?.title ?? `Passo ${step + 1}`}`,
+                en: `Continue to ${generalEdSteps[step]?.title ?? `Step ${step + 1}`}`,
+                fr: `Continuer vers ${generalEdSteps[step]?.title ?? `Étape ${step + 1}`}`,
+              })}
             </span>
             <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleFinish()}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-action-primary)] px-5 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] disabled:opacity-50 cursor-pointer"
-          >
-            <Check className="h-3.5 w-3.5" />
-            <span>Concluir e Entrar no Meu Espaço</span>
           </button>
         )
       }
     >
-      {/* STEP 1 — CYCLE, GRADE, TRACK & SUBJECTS */}
       {step === 1 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-5">
-            {/* Cycle & Grade Selector */}
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-2.5">
                 <BookOpenCheck className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Ciclo e Classe Actual
+                  {L({
+                    pt: 'Ciclo e Classe Actual',
+                    en: 'Current Cycle & Grade',
+                    fr: 'Cycle et Classe Actuels',
+                  })}
                 </h2>
               </div>
 
@@ -445,13 +714,25 @@ export function GeneralEducationOnboarding() {
                 {[
                   {
                     id: 'lower_secondary' as const,
-                    title: 'I Ciclo Secundário',
-                    desc: '7.ª, 8.ª e 9.ª classe · Bases sólidas',
+                    title: L({ pt: 'I Ciclo Secundário', en: 'Lower Secondary', fr: '1er Cycle Secondaire' }),
+                    desc: L({
+                      pt: '7.ª, 8.ª e 9.ª classe · Bases sólidas',
+                      en: 'Grades 7, 8 & 9 · Solid foundations',
+                      fr: '7e, 8e et 9e année · Bases solides',
+                    }),
                   },
                   {
                     id: 'upper_secondary' as const,
-                    title: 'II Ciclo / Ensino Médio',
-                    desc: '10.ª a 13.ª classe · Especialização e exames',
+                    title: L({
+                      pt: 'II Ciclo / Ensino Médio',
+                      en: 'Upper Secondary / High School',
+                      fr: '2e Cycle / Lycée',
+                    }),
+                    desc: L({
+                      pt: '10.ª a 13.ª classe · Especialização e exames',
+                      en: 'Grades 10 to 13 · Specialization & exams',
+                      fr: '10e à 13e année · Spécialisation et examens',
+                    }),
                   },
                 ].map((opt) => {
                   const active = cycle === opt.id;
@@ -466,12 +747,8 @@ export function GeneralEducationOnboarding() {
                           : 'border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] hover:bg-[var(--color-bg-surface)]'
                       }`}
                     >
-                      <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                        {opt.title}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
-                        {opt.desc}
-                      </p>
+                      <p className="text-xs font-bold text-[var(--color-text-primary)]">{opt.title}</p>
+                      <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">{opt.desc}</p>
                     </button>
                   );
                 })}
@@ -491,7 +768,7 @@ export function GeneralEducationOnboarding() {
                           : 'border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-container)]'
                       }`}
                     >
-                      {grade}
+                      {formatGradeLabel(grade)}
                     </button>
                   );
                 })}
@@ -503,7 +780,11 @@ export function GeneralEducationOnboarding() {
                     htmlFor="school-track"
                     className="block text-xs font-semibold text-[var(--color-text-primary)]"
                   >
-                    Área / Opção do Ensino Médio
+                    {L({
+                      pt: 'Área / Opção do Ensino Médio',
+                      en: 'High School Track / Major',
+                      fr: 'Filière / Option du Lycée',
+                    })}
                   </label>
                   <select
                     id="school-track"
@@ -511,7 +792,7 @@ export function GeneralEducationOnboarding() {
                     onChange={(e) => setStudyTrack(e.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                   >
-                    {STUDY_TRACKS.map((track) => (
+                    {studyTracks.map((track) => (
                       <option key={track} value={track}>
                         {track}
                       </option>
@@ -521,24 +802,31 @@ export function GeneralEducationOnboarding() {
               )}
             </div>
 
-            {/* School Subjects Multi-Select */}
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                    As Tuas Disciplinas Prioritárias
+                    {L({
+                      pt: 'As Tuas Disciplinas Prioritárias',
+                      en: 'Your Priority Subjects',
+                      fr: 'Vos Matières Prioritaires',
+                    })}
                   </h2>
                   <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                    Estas disciplinas vão aparecer primeiro quando importares fichas e livros na Biblioteca.
+                    {L({
+                      pt: 'Estas disciplinas vão aparecer primeiro quando importares fichas e livros na Biblioteca.',
+                      en: 'These subjects appear first when you import worksheets and books into your Library.',
+                      fr: 'Ces matières apparaîtront en premier lorsque vous importerez vos fiches dans la Bibliothèque.',
+                    })}
                   </p>
                 </div>
                 <span className="font-mono text-xs font-semibold text-[var(--color-action-primary)] tabular-nums shrink-0">
-                  {subjects.length} activas
+                  {subjects.length} {L({ pt: 'activas', en: 'active', fr: 'actives' })}
                 </span>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {Array.from(new Set([...SCHOOL_SUBJECTS, ...subjects])).map((subj) => {
+                {Array.from(new Set([...schoolSubjects, ...subjects])).map((subj) => {
                   const active = subjects.includes(subj);
                   return (
                     <button
@@ -563,7 +851,11 @@ export function GeneralEducationOnboarding() {
                   type="text"
                   value={customSubject}
                   onChange={(e) => setCustomSubject(e.target.value)}
-                  placeholder="Adicionar outra disciplina (ex.: Francês, Contabilidade...)"
+                  placeholder={L({
+                    pt: 'Adicionar outra disciplina (ex.: Francês, Contabilidade...)',
+                    en: 'Add another subject (e.g. French, Accounting...)',
+                    fr: 'Ajouter une autre matière (ex. : Français, Comptabilité...)',
+                  })}
                   className="h-9 flex-1 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 />
                 <button
@@ -571,45 +863,58 @@ export function GeneralEducationOnboarding() {
                   className="inline-flex h-9 items-center gap-1 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Adicionar</span>
+                  <span>{L({ pt: 'Adicionar', en: 'Add', fr: 'Ajouter' })}</span>
                 </button>
               </form>
             </div>
           </div>
 
-          {/* Right Summary Card */}
           <aside className="lg:col-span-5 space-y-5">
             <div className="rounded-2xl bg-[var(--color-bg-navy)] p-6 text-white space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7DD3FC]">
                   <GraduationCap className="h-4 w-4" />
-                  Percurso Escolar Activo
+                  {L({
+                    pt: 'Percurso Escolar Activo',
+                    en: 'Active School Track',
+                    fr: 'Parcours Scolaire Actif',
+                  })}
                 </span>
-                <span className="font-mono text-[11px] text-slate-400">{gradeLevel}</span>
+                <span className="font-mono text-[11px] text-slate-400">
+                  {formatGradeLabel(gradeLevel)}
+                </span>
               </div>
 
               <p className="text-sm font-semibold leading-relaxed text-white">
-                Tudo o que guardares hoje no Ensino Geral fica contigo quando passares para a Universidade.
+                {L({
+                  pt: 'Tudo o que guardares hoje no Ensino Geral fica contigo quando passares para a Universidade.',
+                  en: 'Everything you save today in Secondary School stays with you when you advance to University.',
+                  fr: "Tout ce que vous enregistrez aujourd'hui reste avec vous lors de votre passage à l'Université.",
+                })}
               </p>
               <p className="text-xs leading-relaxed text-slate-300">
-                Podes evoluir o teu perfil para <strong className="text-white">Universitário</strong> nas Configurações sem perder nenhum livro, resumo ou apontamento da tua biblioteca.
+                {L({
+                  pt: 'Podes evoluir o teu perfil para Universitário nas Configurações sem perder nenhum livro, resumo ou apontamento da tua biblioteca.',
+                  en: 'You can upgrade your profile to University in Settings without losing a single book, summary, or note from your library.',
+                  fr: 'Vous pouvez faire évoluer votre profil vers Universitaire dans les Paramètres sans perdre aucun livre ou résumé.',
+                })}
               </p>
 
               <div className="border-t border-white/10 pt-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>Ciclo seleccionado</span>
+                  <span>{L({ pt: 'Ciclo seleccionado', en: 'Selected cycle', fr: 'Cycle sélectionné' })}</span>
                   <span className="font-semibold text-white">
-                    {cycle === 'lower_secondary' ? 'I Ciclo (7.ª–9.ª)' : 'II Ciclo / Médio'}
+                    {cycle === 'lower_secondary'
+                      ? L({ pt: 'I Ciclo (7.ª–9.ª)', en: 'Lower (Grades 7–9)', fr: '1er Cycle (7e–9e)' })
+                      : L({ pt: 'II Ciclo / Médio', en: 'Upper Secondary', fr: '2e Cycle / Lycée' })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>Área de estudos</span>
-                  <span className="font-semibold text-white truncate max-w-[190px]">
-                    {studyTrack}
-                  </span>
+                  <span>{L({ pt: 'Área de estudos', en: 'Study track', fr: 'Filière' })}</span>
+                  <span className="font-semibold text-white truncate max-w-[190px]">{studyTrack}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>Disciplinas escolhidas</span>
+                  <span>{L({ pt: 'Disciplinas escolhidas', en: 'Selected subjects', fr: 'Matières choisies' })}</span>
                   <span className="font-mono font-semibold text-[#7DD3FC] tabular-nums">
                     {subjects.length}
                   </span>
@@ -619,21 +924,41 @@ export function GeneralEducationOnboarding() {
 
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 space-y-2">
               <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                O que já está activo nesta Fase F1
+                {L({
+                  pt: 'O que já está pronto para ti',
+                  en: 'Ready for you right away',
+                  fr: 'Déjà prêt pour vous',
+                })}
               </p>
               <ul className="space-y-1.5 text-xs text-[var(--color-text-secondary)]">
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-status-success)]" />
-                  <span>Biblioteca pessoal organizada pelas tuas disciplinas escolares.</span>
+                  <span>
+                    {L({
+                      pt: 'Biblioteca pessoal organizada pelas tuas disciplinas escolares.',
+                      en: 'Personal library organized by your school subjects.',
+                      fr: 'Bibliothèque personnelle organisée par matières scolaires.',
+                    })}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-status-success)]" />
-                  <span>Importação real de PDFs e apontamentos em texto (.txt) com leitura guiada.</span>
+                  <span>
+                    {L({
+                      pt: 'Importação real de PDFs e apontamentos em texto (.txt) com leitura guiada.',
+                      en: 'Real PDF and text (.txt) import with guided active reading.',
+                      fr: 'Importation réelle de PDF et notes (.txt) avec lecture active guidée.',
+                    })}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-action-primary)]" />
                   <span>
-                    Tutor Kudu escolar interactivo e simuladores de provas ficam activos na <strong className="text-[var(--color-text-primary)]">Fase F2</strong> usando estas preferências.
+                    {L({
+                      pt: 'Tutor Kudu adaptado ao teu nível escolar com explicações claras.',
+                      en: 'Tutor Kudu adapted to your school level with clear explanations.',
+                      fr: 'Tuteur Kudu adapté à votre niveau scolaire avec des explications claires.',
+                    })}
                   </span>
                 </li>
               </ul>
@@ -642,21 +967,23 @@ export function GeneralEducationOnboarding() {
         </div>
       )}
 
-      {/* STEP 2 — EXPLANATION STYLE, DIFFICULTY & EXAM GOALS */}
       {step === 2 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-5">
-            {/* Explanation Style */}
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6 space-y-3.5">
               <div className="flex items-center gap-2">
                 <HelpCircle className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Estilo de Explicação Preferido
+                  {L({
+                    pt: 'Estilo de Explicação Preferido',
+                    en: 'Preferred Explanation Style',
+                    fr: "Style d'Explication Préféré",
+                  })}
                 </h2>
               </div>
 
               <div className="space-y-2.5">
-                {EXPLANATION_OPTIONS.map((opt) => {
+                {explanationOptions.map((opt) => {
                   const active = explanationStyle === opt.id;
                   return (
                     <button
@@ -675,7 +1002,7 @@ export function GeneralEducationOnboarding() {
                         </p>
                         {opt.recommended && (
                           <span className="font-mono text-[10px] font-semibold text-[var(--color-action-primary)]">
-                            Recomendado
+                            {L({ pt: 'Recomendado', en: 'Recommended', fr: 'Recommandé' })}
                           </span>
                         )}
                       </div>
@@ -688,14 +1015,13 @@ export function GeneralEducationOnboarding() {
               </div>
             </div>
 
-            {/* Difficulty & Exam Goal */}
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6 space-y-5">
               <div className="space-y-2.5">
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Nível de Profundidade
+                  {L({ pt: 'Nível de Profundidade', en: 'Depth Level', fr: 'Niveau de Profondeur' })}
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {DIFFICULTY_OPTIONS.map((opt) => {
+                  {difficultyOptions.map((opt) => {
                     const active = difficultyLevel === opt.id;
                     return (
                       <button
@@ -708,12 +1034,8 @@ export function GeneralEducationOnboarding() {
                             : 'border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] hover:bg-[var(--color-bg-surface)]'
                         }`}
                       >
-                        <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                          {opt.title}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
-                          {opt.desc}
-                        </p>
+                        <p className="text-xs font-bold text-[var(--color-text-primary)]">{opt.title}</p>
+                        <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">{opt.desc}</p>
                       </button>
                     );
                   })}
@@ -724,11 +1046,15 @@ export function GeneralEducationOnboarding() {
                 <div className="flex items-center gap-2">
                   <Target className="h-4 w-4 text-[var(--color-action-primary)]" />
                   <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                    Objectivo Principal nas Avaliações
+                    {L({
+                      pt: 'Objectivo Principal nas Avaliações',
+                      en: 'Main Assessment Goal',
+                      fr: 'Objectif Principal aux Évaluations',
+                    })}
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {EXAM_GOALS.map((goal) => {
+                  {examGoals.map((goal) => {
                     const active = examGoal === goal.id;
                     return (
                       <button
@@ -741,12 +1067,8 @@ export function GeneralEducationOnboarding() {
                             : 'border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] hover:bg-[var(--color-bg-surface)]'
                         }`}
                       >
-                        <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                          {goal.title}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
-                          {goal.note}
-                        </p>
+                        <p className="text-xs font-bold text-[var(--color-text-primary)]">{goal.title}</p>
+                        <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">{goal.note}</p>
                       </button>
                     );
                   })}
@@ -758,59 +1080,94 @@ export function GeneralEducationOnboarding() {
                   htmlFor="school-goal-30"
                   className="block text-xs font-semibold text-[var(--color-text-primary)]"
                 >
-                  Meta escolar para os próximos 30 dias (opcional)
+                  {L({
+                    pt: 'Meta escolar para os próximos 30 dias (opcional)',
+                    en: '30-day school goal (optional)',
+                    fr: 'Objectif scolaire sur 30 jours (optionnel)',
+                  })}
                 </label>
                 <input
                   id="school-goal-30"
                   type="text"
                   value={goal30Days}
                   onChange={(e) => setGoal30Days(e.target.value)}
-                  placeholder="Ex.: Dominar funções quadráticas e subir a nota de Física no 2.º trimestre"
+                  placeholder={L({
+                    pt: 'Ex.: Dominar funções quadráticas e subir a nota de Física no 2.º trimestre',
+                    en: 'e.g. Master quadratic functions and improve my Physics grade this term',
+                    fr: 'Ex. : Maîtriser les fonctions quadratiques et améliorer ma note de Physique',
+                  })}
                   className="h-10 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 />
               </div>
             </div>
           </div>
 
-          {/* Right Tutor Kudu School Preview + Weekly Rhythm */}
           <aside className="lg:col-span-5 space-y-5">
             <div className="rounded-2xl bg-[var(--color-bg-navy)] p-6 text-white space-y-4">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7DD3FC]">
                   <Sparkles className="h-4 w-4" />
-                  Tutor Kudu · Modo Escolar
+                  {L({
+                    pt: 'Tutor Kudu · Modo Escolar',
+                    en: 'Tutor Kudu · School Mode',
+                    fr: 'Tuteur Kudu · Mode Scolaire',
+                  })}
                 </span>
                 <span className="font-mono text-[10px] text-slate-400">
-                  Interactivo na Fase F2
+                  {L({ pt: 'Activo no Studio', en: 'Active in Studio', fr: 'Actif dans le Studio' })}
                 </span>
               </div>
 
               <p className="text-xs leading-relaxed text-slate-200">
-                Quando activarmos o diálogo com o Tutor Kudu na Fase F2, ele vai adaptar automaticamente as respostas para a <strong className="text-white">{gradeLevel}</strong> usando o modo <strong className="text-[#7DD3FC]">{selectedExplanation.title.toLowerCase()}</strong>.
+                {L({
+                  pt: `O Tutor Kudu adapta automaticamente as respostas para a ${formatGradeLabel(gradeLevel)} usando o modo "${selectedExplanation.title.toLowerCase()}".`,
+                  en: `Tutor Kudu automatically adapts its answers for ${formatGradeLabel(gradeLevel)} using "${selectedExplanation.title.toLowerCase()}".`,
+                  fr: `Le Tuteur Kudu adapte automatiquement ses réponses pour la ${formatGradeLabel(gradeLevel)} avec le mode « ${selectedExplanation.title.toLowerCase()} ».`,
+                })}
               </p>
 
               <div className="space-y-2 border-t border-white/10 pt-3">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  Exemplos de pedidos suportados na Fase F2
+                  {L({
+                    pt: 'Exemplos de pedidos suportados',
+                    en: 'Example prompts you can try',
+                    fr: 'Exemples de demandes possibles',
+                  })}
                 </p>
                 <div className="rounded-xl bg-white/[0.06] px-3.5 py-2.5 text-xs text-slate-200">
-                  &ldquo;Explica-me equações do 2.º grau passo a passo.&rdquo;
+                  {L({
+                    pt: '“Explica-me equações do 2.º grau passo a passo.”',
+                    en: '“Explain quadratic equations step by step.”',
+                    fr: '« Explique-moi les équations du second degré étape par étape. »',
+                  })}
                 </div>
                 <div className="rounded-xl bg-white/[0.06] px-3.5 py-2.5 text-xs text-slate-200">
-                  &ldquo;Não percebi bem a fotossíntese. Dá-me um exemplo simples.&rdquo;
+                  {L({
+                    pt: '“Não percebi bem a fotossíntese. Dá-me um exemplo simples.”',
+                    en: '“I did not fully understand photosynthesis. Give me a simple example.”',
+                    fr: '« Je n’ai pas bien compris la photosynthèse. Donne-moi un exemple simple. »',
+                  })}
                 </div>
                 <div className="rounded-xl bg-white/[0.06] px-3.5 py-2.5 text-xs text-slate-200">
-                  &ldquo;Cria 5 perguntas de revisão sobre o meu PDF de {subjects[0] ?? 'História'}.&rdquo;
+                  {L({
+                    pt: `“Cria 5 perguntas de revisão sobre o meu PDF de ${subjects[0] ?? 'História'}.”`,
+                    en: `“Create 5 review questions from my ${subjects[0] ?? 'History'} PDF.”`,
+                    fr: `« Crée 5 questions de révision à partir de mon PDF de ${subjects[0] ?? 'Histoire'}. »`,
+                  })}
                 </div>
               </div>
             </div>
 
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 space-y-3">
               <h3 className="text-xs font-bold text-[var(--color-text-primary)]">
-                Ritmo semanal de estudo
+                {L({
+                  pt: 'Ritmo semanal de estudo',
+                  en: 'Weekly study pace',
+                  fr: "Rythme hebdomadaire d'étude",
+                })}
               </h3>
               <div className="grid grid-cols-1 gap-2">
-                {RHYTHM_OPTIONS.map((r) => {
+                {rhythmOptions.map((r) => {
                   const active = weeklyRhythm === r.id;
                   return (
                     <button
@@ -838,15 +1195,22 @@ export function GeneralEducationOnboarding() {
         </div>
       )}
 
-      {/* STEP 3 — SCHOOL LIBRARY UPLOAD (REAL F1 PDF/TXT) */}
       {step === 3 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-8">
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6">
               <OnboardingFileUploader
-                defaultDiscipline={subjects[0] ?? 'Matemática'}
-                heading="Carrega o teu primeiro livro, ficha ou apontamento"
-                description={`Os ficheiros carregados aqui entram directamente na tua Smart Library com a disciplina "${subjects[0] ?? 'Matemática'}" e ficam disponíveis em todas as sessões.`}
+                defaultDiscipline={subjects[0] ?? schoolSubjects[0]}
+                heading={L({
+                  pt: 'Carrega o teu primeiro livro, ficha ou apontamento',
+                  en: 'Upload your first book, worksheet, or note',
+                  fr: 'Importez votre premier livre, fiche ou note',
+                })}
+                description={L({
+                  pt: `Os ficheiros carregados aqui entram directamente na tua Smart Library com a disciplina "${subjects[0] ?? schoolSubjects[0]}" e ficam disponíveis em todas as sessões.`,
+                  en: `Files uploaded here go directly into your Smart Library under "${subjects[0] ?? schoolSubjects[0]}" and remain available across sessions.`,
+                  fr: `Les fichiers importés ici rejoignent votre Smart Library dans la matière « ${subjects[0] ?? schoolSubjects[0]} » et restent accessibles à chaque session.`,
+                })}
               />
             </div>
           </div>
@@ -856,52 +1220,92 @@ export function GeneralEducationOnboarding() {
               <div className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  O que podes guardar aqui
+                  {L({
+                    pt: 'O que podes guardar aqui',
+                    en: 'What you can store here',
+                    fr: 'Ce que vous pouvez conserver ici',
+                  })}
                 </h2>
               </div>
               <ul className="space-y-2 text-xs text-[var(--color-text-secondary)]">
-                <li>• Sebentas e fichas de exercícios em PDF enviadas pelos professores.</li>
-                <li>• Apontamentos de aulas em formato texto (.txt) preparados para revisão.</li>
-                <li>• Enunciados de testes antigos para consultar antes das avaliações.</li>
+                <li>
+                  {L({
+                    pt: '• Sebentas e fichas de exercícios em PDF enviadas pelos professores.',
+                    en: '• PDF handouts and exercise sheets shared by your teachers.',
+                    fr: '• Polycopiés et fiches d’exercices PDF partagés par vos enseignants.',
+                  })}
+                </li>
+                <li>
+                  {L({
+                    pt: '• Apontamentos de aulas em formato texto (.txt) preparados para revisão.',
+                    en: '• Class notes in text format (.txt) prepared for review.',
+                    fr: '• Notes de cours au format texte (.txt) prêtes pour la révision.',
+                  })}
+                </li>
+                <li>
+                  {L({
+                    pt: '• Enunciados de testes antigos para consultar antes das avaliações.',
+                    en: '• Past exam papers to review before assessments.',
+                    fr: '• Anciens sujets d’examen à réviser avant les évaluations.',
+                  })}
+                </li>
               </ul>
             </div>
 
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5 space-y-2">
               <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                Evolução da Biblioteca Escolar
+                {L({
+                  pt: 'Evolução da Biblioteca Escolar',
+                  en: 'School Library Capabilities',
+                  fr: 'Évolution de la Bibliothèque Scolaire',
+                })}
               </p>
               <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                Na Fase F1 estão activos <strong className="text-[var(--color-text-primary)]">PDF e Texto (.txt)</strong>. A leitura de fotografias de caderno (OCR) e exercícios interactivos entram na próxima fase.
+                {L({
+                  pt: 'Suporta PDF (texto e OCR multimodal) e Texto (.txt), com resumos em 3 níveis, modo ouvir e citações verificadas.',
+                  en: 'Supports PDF (text and multimodal OCR) and plain text (.txt), with 3-level summaries, Listen Mode, and verified citations.',
+                  fr: 'Prend en charge les PDF (texte et OCR multimodal) et le texte (.txt), avec résumés à 3 niveaux, Mode Écoute et citations vérifiées.',
+                })}
               </p>
             </div>
           </aside>
         </div>
       )}
 
-      {/* STEP 4 — VOCATIONAL CURIOSITY & MINORS SAFETY */}
       {step === 4 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-5">
-            {/* Vocational Interests */}
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Compass className="h-4 w-4 text-[var(--color-action-primary)]" />
                   <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                    Áreas que Despertam a Tua Curiosidade
+                    {L({
+                      pt: 'Áreas que Despertam a Tua Curiosidade',
+                      en: 'Areas That Spark Your Curiosity',
+                      fr: 'Domaines Qui Éveillent Votre Curiosité',
+                    })}
                   </h2>
                 </div>
                 <span className="font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
-                  Orientação Vocacional · Fase F3
+                  {L({
+                    pt: 'Orientação Vocacional',
+                    en: 'Career Guidance',
+                    fr: 'Orientation Professionnelle',
+                  })}
                 </span>
               </div>
 
               <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                Não precisas de ter a certeza agora. Guardamos os teus interesses para, quando o módulo de orientação vocacional ficar activo, mostrar cursos superiores e profissões ligadas ao que gostas.
+                {L({
+                  pt: 'Não precisas de ter a certeza agora. Guardamos os teus interesses para mostrar cursos superiores e profissões ligadas ao que gostas.',
+                  en: 'You do not need to be certain right now. We save your interests to suggest degrees and careers aligned with what excites you.',
+                  fr: 'Pas besoin d’être sûr dès maintenant. Nous enregistrons vos intérêts pour suggérer des filières et métiers adaptés.',
+                })}
               </p>
 
               <div className="flex flex-wrap gap-2">
-                {VOCATIONAL_AREAS.map((area) => {
+                {vocationalAreas.map((area) => {
                   const active = vocationalInterests.includes(area);
                   return (
                     <button
@@ -922,17 +1326,22 @@ export function GeneralEducationOnboarding() {
               </div>
             </div>
 
-            {/* Minors Protection & Safety Settings */}
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-[var(--color-action-primary)]" />
                   <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                    Protecção Juvenil &amp; Modo Seguro
+                    {L({
+                      pt: 'Protecção Juvenil & Modo Seguro',
+                      en: 'Youth Protection & Safe Mode',
+                      fr: 'Protection des Mineurs & Mode Sécurisé',
+                    })}
                   </h2>
                 </div>
                 <span className="font-mono text-[11px] font-semibold text-[var(--color-status-success)]">
-                  {effectiveMinorSafe ? 'Modo Seguro Activo' : 'Modo Padrão'}
+                  {effectiveMinorSafe
+                    ? L({ pt: 'Modo Seguro Activo', en: 'Safe Mode Active', fr: 'Mode Sécurisé Actif' })
+                    : L({ pt: 'Modo Padrão', en: 'Standard Mode', fr: 'Mode Standard' })}
                 </span>
               </div>
 
@@ -942,7 +1351,7 @@ export function GeneralEducationOnboarding() {
                     htmlFor="onb-ageband"
                     className="block text-xs font-semibold text-[var(--color-text-primary)]"
                   >
-                    Faixa etária
+                    {L({ pt: 'Faixa etária', en: 'Age group', fr: "Tranche d'âge" })}
                   </label>
                   <select
                     id="onb-ageband"
@@ -956,9 +1365,15 @@ export function GeneralEducationOnboarding() {
                     }}
                     className="h-10 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                   >
-                    <option value="under_16">Menos de 16 anos</option>
-                    <option value="16_to_17">16 a 17 anos</option>
-                    <option value="18_plus">18 anos ou mais</option>
+                    <option value="under_16">
+                      {L({ pt: 'Menos de 16 anos', en: 'Under 16', fr: 'Moins de 16 ans' })}
+                    </option>
+                    <option value="16_to_17">
+                      {L({ pt: '16 a 17 anos', en: '16 to 17 years', fr: '16 à 17 ans' })}
+                    </option>
+                    <option value="18_plus">
+                      {L({ pt: '18 anos ou mais', en: '18 or older', fr: '18 ans ou plus' })}
+                    </option>
                   </select>
                 </div>
 
@@ -967,14 +1382,22 @@ export function GeneralEducationOnboarding() {
                     htmlFor="onb-guardian"
                     className="block text-xs font-semibold text-[var(--color-text-primary)]"
                   >
-                    E-mail do Encarregado (opcional)
+                    {L({
+                      pt: 'E-mail do Encarregado (opcional)',
+                      en: 'Guardian Email (optional)',
+                      fr: 'E-mail du Tuteur (optionnel)',
+                    })}
                   </label>
                   <input
                     id="onb-guardian"
                     type="email"
                     value={guardianEmail}
                     onChange={(e) => setGuardianEmail(e.target.value)}
-                    placeholder="encarregado@exemplo.ao"
+                    placeholder={L({
+                      pt: 'encarregado@exemplo.ao',
+                      en: 'guardian@example.com',
+                      fr: 'tuteur@exemple.ao',
+                    })}
                     className="h-10 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                   />
                 </div>
@@ -984,10 +1407,18 @@ export function GeneralEducationOnboarding() {
                 <label className="flex items-center justify-between gap-3 rounded-xl bg-[var(--color-bg-subtle)] p-3.5 cursor-pointer">
                   <div>
                     <p className="text-xs font-semibold text-[var(--color-text-primary)]">
-                      Manter Modo Seguro Pedagógico activo
+                      {L({
+                        pt: 'Manter Modo Seguro Pedagógico activo',
+                        en: 'Keep Pedagogical Safe Mode enabled',
+                        fr: 'Garder le Mode Pédagogique Sécurisé actif',
+                      })}
                     </p>
                     <p className="text-[11px] text-[var(--color-text-secondary)]">
-                      Filtra explicações para linguagem escolar clara e mantém a conta privada.
+                      {L({
+                        pt: 'Filtra explicações para linguagem escolar clara e mantém a conta privada.',
+                        en: 'Filters explanations for clear school language and keeps the account private.',
+                        fr: 'Adapte les explications en langage scolaire clair et garde le compte privé.',
+                      })}
                     </p>
                   </div>
                   <input
@@ -1002,58 +1433,108 @@ export function GeneralEducationOnboarding() {
               <div className="flex items-start gap-2.5 rounded-xl bg-[var(--color-bg-subtle)] p-3.5 text-xs text-[var(--color-text-secondary)]">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
                 <p className="leading-relaxed">
-                  Os teus documentos e notas são privados na tua conta. Caso registem um contacto de encarregado, esse endereço serve apenas para consentimento e acompanhamento futuro — nunca expõe automaticamente os teus ficheiros nem dados públicos.
+                  {L({
+                    pt: 'Os teus documentos e notas são privados na tua conta. Caso registem um contacto de encarregado, esse endereço serve apenas para consentimento e acompanhamento futuro — nunca expõe automaticamente os teus ficheiros nem dados públicos.',
+                    en: 'Your documents and notes remain strictly private. Any guardian contact is used solely for consent and optional updates—it never exposes your files publicly.',
+                    fr: 'Vos documents et notes restent strictement privés. Le contact du tuteur sert uniquement au consentement et au suivi — vos fichiers ne sont jamais rendus publics.',
+                  })}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Final Activation Summary Card */}
           <aside className="lg:col-span-5">
             <div className="rounded-2xl bg-[var(--color-bg-navy)] p-6 text-white space-y-4">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7DD3FC]">
-                Resumo do Teu Espaço Escolar
+                {L({
+                  pt: 'Resumo do Teu Espaço Escolar',
+                  en: 'Your School Workspace Summary',
+                  fr: 'Résumé de Votre Espace Scolaire',
+                })}
               </p>
               <h3 className="text-lg font-bold text-white">
-                Tudo pronto para começares a estudar
+                {L({
+                  pt: 'Tudo pronto para começares a estudar',
+                  en: 'Everything is ready to start studying',
+                  fr: 'Tout est prêt pour commencer à étudier',
+                })}
               </h3>
 
               <div className="space-y-2.5 border-t border-white/10 pt-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2 text-slate-300">
-                  <span>Classe e área</span>
+                  <span>{L({ pt: 'Classe e área', en: 'Grade & track', fr: 'Classe et filière' })}</span>
                   <span className="font-semibold text-white text-right">
-                    {gradeLevel} · {studyTrack}
+                    {formatGradeLabel(gradeLevel)} · {studyTrack}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-slate-300">
-                  <span>Disciplinas na Biblioteca</span>
+                  <span>
+                    {L({
+                      pt: 'Disciplinas na Biblioteca',
+                      en: 'Library subjects',
+                      fr: 'Matières en Bibliothèque',
+                    })}
+                  </span>
                   <span className="font-semibold text-white text-right truncate max-w-[190px]">
                     {subjects.slice(0, 3).join(', ')}
                     {subjects.length > 3 ? ` +${subjects.length - 3}` : ''}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-slate-300">
-                  <span>Estilo de explicação</span>
+                  <span>
+                    {L({
+                      pt: 'Estilo de explicação',
+                      en: 'Explanation style',
+                      fr: "Style d'explication",
+                    })}
+                  </span>
                   <span className="font-semibold text-white text-right">
                     {selectedExplanation.title}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-slate-300">
-                  <span>Documentos carregados</span>
+                  <span>
+                    {L({
+                      pt: 'Documentos carregados',
+                      en: 'Uploaded documents',
+                      fr: 'Documents importés',
+                    })}
+                  </span>
                   <span className="font-mono font-semibold text-[#7DD3FC] tabular-nums">
-                    {documents.length} {documents.length === 1 ? 'ficheiro' : 'ficheiros'}
+                    {documents.length}{' '}
+                    {documents.length === 1
+                      ? L({ pt: 'ficheiro', en: 'file', fr: 'fichier' })
+                      : L({ pt: 'ficheiros', en: 'files', fr: 'fichiers' })}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-slate-300">
-                  <span>Protecção de conta</span>
+                  <span>
+                    {L({ pt: 'Protecção de conta', en: 'Account protection', fr: 'Protection du compte' })}
+                  </span>
                   <span className="font-semibold text-emerald-300">
-                    {effectiveMinorSafe ? 'Modo Seguro Activo' : 'Conta Privada'}
+                    {effectiveMinorSafe
+                      ? L({ pt: 'Modo Seguro Activo', en: 'Safe Mode Active', fr: 'Mode Sécurisé Actif' })
+                      : L({ pt: 'Conta Privada', en: 'Private Account', fr: 'Compte Privé' })}
                   </span>
                 </div>
               </div>
             </div>
           </aside>
         </div>
+      )}
+
+      {step === 5 && (
+        <KuiOnboardingStep
+          profileType="general_education"
+          saving={saving}
+          onBack={() => void persistAndMove(4)}
+          onFinish={handleFinish}
+          finishLabel={L({
+            pt: 'Concluir e Entrar no Meu Espaço',
+            en: 'Finish & Enter My Workspace',
+            fr: 'Terminer et Entrer dans Mon Espace',
+          })}
+        />
       )}
     </OnboardingShell>
   );

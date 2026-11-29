@@ -13,6 +13,10 @@ import { SettingsView } from '@/src/features/settings/SettingsView';
 import { SplashScreen } from '@/src/features/splash/SplashScreen';
 import { StudioShellView } from '@/src/features/studio/StudioShellView';
 import { ThemeComparatorView } from '@/src/features/theme-validator/ThemeComparatorView';
+import { getApiLocale } from '@/src/lib/api/client';
+import { CommercialProvider } from '@/src/lib/commercial/commercialContext';
+import { pickLocale } from '@/src/lib/i18n';
+import { KuduProvider } from '@/src/lib/kudu/kuduContext';
 import { AppProvider, useApp } from '@/src/stores/appContext';
 
 class AppErrorBoundary extends React.Component<
@@ -27,17 +31,28 @@ class AppErrorBoundary extends React.Component<
   static getDerivedStateFromError(error: Error) {
     return {
       hasError: true,
-      message: error?.message || 'Ocorreu um erro inesperado na interface.',
+      message:
+        error?.message ||
+        pickLocale(getApiLocale(), {
+          pt: 'Ocorreu um erro inesperado na interface.',
+          en: 'An unexpected interface error occurred.',
+          fr: 'Une erreur d’interface inattendue s’est produite.',
+        }),
     };
   }
 
   render() {
     if (this.state.hasError) {
+      const title = pickLocale(getApiLocale(), {
+        pt: 'Erro na renderização da aplicação',
+        en: 'Application rendering error',
+        fr: 'Erreur de rendu de l’application',
+      });
       return (
         <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg-canvas)] p-6">
           <div className="w-full max-w-lg">
             <ErrorState
-              title="Erro na renderização da aplicação"
+              title={title}
               description={this.state.message}
               onRetry={() => this.setState({ hasError: false, message: '' })}
             />
@@ -86,8 +101,12 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <AppProvider>
-        <KudulaWorkspaceRouter />
-        <ToastContainer />
+        <CommercialProvider>
+          <KuduProvider>
+            <KudulaWorkspaceRouter />
+            <ToastContainer />
+          </KuduProvider>
+        </CommercialProvider>
       </AppProvider>
     </AppErrorBoundary>
   );

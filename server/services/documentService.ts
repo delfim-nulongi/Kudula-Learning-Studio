@@ -7,7 +7,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { extractText } from 'unpdf';
+import JSZip from 'jszip';
+import { PDFDocument } from 'pdf-lib';
+import { extractText, getDocumentProxy } from 'unpdf';
+import * as XLSX from 'xlsx';
 import type {
   DocumentFormat,
   DocumentPipelineStage,
@@ -18,9 +21,27 @@ import { foundationStore, type StoredDocument } from '../repositories/store.ts';
 import { aiOrchestrator } from './ai/modelRegistry.ts';
 
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
-const MAX_INLINE_OCR_BYTES = 18 * 1024 * 1024; // Safe cap for inline multimodal PDF OCR
+const MAX_INLINE_OCR_BYTES = 18 * 1024 * 1024; // Fallback cap if a malformed PDF cannot be split
+const MAX_OCR_BATCH_BYTES = 10 * 1024 * 1024; // Per-batch sub-PDF cap for fast, reliable Gemini OCR
+const OCR_FAST_START_PAGES = 18; // Pages extracted synchronously (3x6 pages) for fast ~15-20s readiness well under proxy timeouts
+const OCR_FAST_BATCH_SIZE = 6; // Pages per synchronous fast-start batch
+const OCR_BG_BATCH_SIZE = 8; // Pages per background continuation batch (high throughput & zero timeouts)
+const OCR_FAST_CONCURRENCY = 3; // Concurrent fast-start Gemini OCR batches
+const OCR_BG_CONCURRENCY = 2; // Gentle concurrency for background full-book completion
+const MAX_STORED_TEXT_CHARS = 350_000; // Keeps store.json & API responses fast even on 400-page books
 
 const UPLOADS_DIR = path.resolve(process.cwd(), '.kudula-data', 'uploads');
+
+// Tracks active background OCR enrichment jobs so delete/reprocess can cancel cleanly
+const activeBackgroundOcrJobs = new Map<string, { cancelled: boolean }>();
+
+function cancelBackgroundOcrJob(docId: string): void {
+  const existing = activeBackgroundOcrJobs.get(docId);
+  if (existing) {
+    existing.cancelled = true;
+    activeBackgroundOcrJobs.delete(docId);
+  }
+}
 
 function ensureUploadsDir(): void {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -74,7 +95,10 @@ export function normalizeUploadedFilename(rawFilename: string): string {
 }
 
 function sanitizeDisplayTitle(filename: string): string {
-  const base = normalizeUploadedFilename(filename).replace(/\.(pdf|txt)$/i, '');
+  const base = normalizeUploadedFilename(filename).replace(
+    /\.(pdf|txt|md|xlsx|xlsm|xls|csv|pptx)$/i,
+    '',
+  );
   const cleaned = base.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
   return cleaned.slice(0, 120) || 'Documento sem título';
 }
@@ -92,12 +116,59 @@ function sanitizeDownloadFilename(originalFilename: string, format: DocumentForm
   return `${base}.${format}`;
 }
 
+function resolveMimeTypeForFormat(format: DocumentFormat): string {
+  switch (format) {
+    case 'pdf':
+      return 'application/pdf';
+    case 'xlsx':
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    case 'pptx':
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    case 'txt':
+    default:
+      return 'text/plain; charset=utf-8';
+  }
+}
+
+function hasZipSignature(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    (buffer[2] === 0x03 || buffer[2] === 0x05 || buffer[2] === 0x07)
+  );
+}
+
+function hasOle2Signature(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 8 &&
+    buffer[0] === 0xd0 &&
+    buffer[1] === 0xcf &&
+    buffer[2] === 0x11 &&
+    buffer[3] === 0xe0
+  );
+}
+
+function findPdfHeaderOffset(buffer: Buffer): number {
+  const scanLen = Math.min(buffer.length, 1024);
+  if (scanLen < 5) return -1;
+  return buffer.subarray(0, scanLen).indexOf('%PDF-');
+}
+
+function normalizePdfBufferHeader(buffer: Buffer): Buffer {
+  const offset = findPdfHeaderOffset(buffer);
+  if (offset > 0) {
+    return buffer.subarray(offset);
+  }
+  return buffer;
+}
+
 function detectDocumentFormat(originalFilename: string, mimeType: string, buffer: Buffer): DocumentFormat {
   const ext = path.extname(originalFilename).toLowerCase();
-  const startsWithPdfMagic = buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  const hasPdfMagic = findPdfHeaderOffset(buffer) >= 0;
 
   if (ext === '.pdf' || mimeType === 'application/pdf') {
-    if (!startsWithPdfMagic) {
+    if (!hasPdfMagic) {
       throw new ApiProblemError({
         status: 415,
         code: 'INVALID_PDF_HEADER',
@@ -109,7 +180,75 @@ function detectDocumentFormat(originalFilename: string, mimeType: string, buffer
     return 'pdf';
   }
 
-  if (ext === '.txt' || mimeType === 'text/plain' || mimeType === 'text/markdown') {
+  if (
+    ext === '.xlsx' ||
+    ext === '.xlsm' ||
+    ext === '.xls' ||
+    ext === '.csv' ||
+    ext === '.tsv' ||
+    mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    mimeType === 'application/vnd.ms-excel.sheet.macroenabled.12' ||
+    mimeType === 'application/vnd.ms-excel' ||
+    mimeType === 'text/csv' ||
+    mimeType === 'text/tab-separated-values'
+  ) {
+    if ((ext === '.xlsx' || ext === '.xlsm') && !hasZipSignature(buffer)) {
+      if (hasOle2Signature(buffer)) {
+        throw new ApiProblemError({
+          status: 415,
+          code: 'ENCRYPTED_EXCEL_FILE',
+          title: 'Ficheiro Excel protegido por palavra-passe',
+          detail:
+            'Este ficheiro Excel parece estar encriptado/protegido por palavra-passe. Remova a protecção no Excel e volte a importar.',
+        });
+      }
+      throw new ApiProblemError({
+        status: 415,
+        code: 'INVALID_EXCEL_FILE',
+        title: 'Ficheiro Excel (.xlsx) inválido',
+        detail:
+          'O ficheiro .xlsx não apresenta uma estrutura OpenXML válida. Exporte novamente no Excel ou LibreOffice e tente de novo.',
+      });
+    }
+    if (ext === '.xls' && !hasOle2Signature(buffer) && !hasZipSignature(buffer)) {
+      // Allow text-based TSV/HTML-saved .xls exports if non-binary, otherwise reject
+      const sampleLen = Math.min(buffer.length, 4096);
+      let hasNul = false;
+      for (let i = 0; i < sampleLen; i++) {
+        if (buffer[i] === 0) {
+          hasNul = true;
+          break;
+        }
+      }
+      if (hasNul) {
+        throw new ApiProblemError({
+          status: 415,
+          code: 'INVALID_EXCEL_FILE',
+          title: 'Ficheiro Excel (.xls) corrompido',
+          detail: 'Não foi possível validar o cabeçalho binário do ficheiro Excel (.xls).',
+        });
+      }
+    }
+    return 'xlsx';
+  }
+
+  if (
+    ext === '.pptx' ||
+    mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  ) {
+    if (!hasZipSignature(buffer)) {
+      throw new ApiProblemError({
+        status: 415,
+        code: 'INVALID_PPTX_FILE',
+        title: 'Ficheiro PowerPoint (.pptx) inválido',
+        detail:
+          'O ficheiro .pptx não apresenta um pacote OpenXML válido. Certifique-se de que está gravado no formato moderno .pptx (não .ppt antigo).',
+      });
+    }
+    return 'pptx';
+  }
+
+  if (ext === '.txt' || ext === '.md' || mimeType === 'text/plain' || mimeType === 'text/markdown') {
     // Reject binary files disguised as .txt (check for NUL bytes)
     const sampleLen = Math.min(buffer.length, 8192);
     for (let i = 0; i < sampleLen; i++) {
@@ -128,9 +267,9 @@ function detectDocumentFormat(originalFilename: string, mimeType: string, buffer
   throw new ApiProblemError({
     status: 415,
     code: 'UNSUPPORTED_MEDIA_TYPE',
-    title: 'Formato ainda não suportado na Fase F1',
+    title: 'Formato não suportado',
     detail:
-      'Nesta primeira versão da Smart Library são suportados ficheiros PDF (.pdf) e Texto (.txt). Outros formatos multimodais serão activados na Fase F2.',
+      'A Smart Library suporta ficheiros PDF (.pdf), Texto (.txt/.md), Excel (.xlsx/.xls/.csv) e PowerPoint (.pptx) até 25 MB.',
   });
 }
 
@@ -158,16 +297,223 @@ function fallbackExtractMinimalPdfText(buffer: Buffer): { text: string; pageCoun
   };
 }
 
+interface PageRange {
+  startPage: number; // 1-indexed inclusive
+  endPage: number; // 1-indexed inclusive
+}
+
+interface PendingBackgroundPdfOcr {
+  totalPages: number;
+  originalFilename: string;
+  completedRanges: Array<{ range: PageRange; text: string }>;
+  remainingRanges: PageRange[];
+  localTextFallbackByPage?: Map<number, string>;
+}
+
 interface ExtractedDocumentContent {
   text: string;
   pageCount: number | null;
   usedMultimodalOcr?: boolean;
+  ocrExtractedPages?: number;
+  pendingBackgroundOcr?: PendingBackgroundPdfOcr;
 }
 
 function estimatePdfPageCount(buffer: Buffer): number {
   const raw = buffer.toString('latin1');
   const pageMatches = raw.match(/\/Type\s*\/Page\b/g);
   return Math.max(1, pageMatches ? pageMatches.length : 1);
+}
+
+function buildPageRanges(startPage: number, endPage: number, batchSize: number): PageRange[] {
+  const ranges: PageRange[] = [];
+  for (let p = startPage; p <= endPage; p += batchSize) {
+    ranges.push({
+      startPage: p,
+      endPage: Math.min(endPage, p + batchSize - 1),
+    });
+  }
+  return ranges;
+}
+
+async function buildSubPdfBuffer(srcDoc: PDFDocument, range: PageRange): Promise<Buffer> {
+  const subDoc = await PDFDocument.create();
+  const indices: number[] = [];
+  for (let p = range.startPage; p <= range.endPage; p++) {
+    indices.push(p - 1);
+  }
+  const copiedPages = await subDoc.copyPages(srcDoc, indices);
+  for (const page of copiedPages) {
+    subDoc.addPage(page);
+  }
+  const bytes = await subDoc.save({ useObjectStreams: true });
+  return Buffer.from(bytes);
+}
+
+/**
+ * Extracts text for a single page range via pdf-lib sub-PDF + Gemini multimodal OCR.
+ * Automatically subdivides the range if the sub-PDF exceeds MAX_OCR_BATCH_BYTES (e.g. high-DPI scans).
+ */
+async function extractPdfRangeWithOcr(params: {
+  srcDoc: PDFDocument;
+  range: PageRange;
+  totalPages: number;
+  originalFilename: string;
+  timeoutMs?: number;
+}): Promise<string> {
+  const { srcDoc, range, totalPages, originalFilename, timeoutMs = 55_000 } = params;
+  const subBuffer = await buildSubPdfBuffer(srcDoc, range);
+
+  if (subBuffer.length > MAX_OCR_BATCH_BYTES && range.endPage > range.startPage) {
+    const mid = Math.floor((range.startPage + range.endPage) / 2);
+    const leftText = await extractPdfRangeWithOcr({
+      srcDoc,
+      range: { startPage: range.startPage, endPage: mid },
+      totalPages,
+      originalFilename,
+      timeoutMs,
+    });
+    const rightText = await extractPdfRangeWithOcr({
+      srcDoc,
+      range: { startPage: mid + 1, endPage: range.endPage },
+      totalPages,
+      originalFilename,
+      timeoutMs,
+    });
+    return [leftText, rightText].filter(Boolean).join('\n\n').trim();
+  }
+
+  const res = await aiOrchestrator.extractPdfTextMultimodal({
+    pdfBuffer: subBuffer,
+    filename: originalFilename,
+    pageStart: range.startPage,
+    pageEnd: range.endPage,
+    totalPages,
+    maxOutputTokens: 8192,
+    timeoutMs,
+  });
+
+  return res.text.trim();
+}
+
+function assembleOrderedOcrText(
+  completedRanges: Array<{ range: PageRange; text: string }>,
+  headerPrefix?: string,
+): string {
+  const sorted = [...completedRanges].sort((a, b) => a.range.startPage - b.range.startPage);
+  const parts: string[] = [];
+  if (headerPrefix && headerPrefix.trim()) {
+    parts.push(headerPrefix.trim());
+  }
+  for (const item of sorted) {
+    const cleaned = item.text.trim();
+    if (cleaned) parts.push(cleaned);
+  }
+  return parts.join('\n\n').trim();
+}
+
+function countPagesInRanges(ranges: Array<{ range: PageRange }>): number {
+  return ranges.reduce((sum, item) => sum + (item.range.endPage - item.range.startPage + 1), 0);
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, idx: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+
+  const runner = async () => {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= items.length) return;
+      results[idx] = await worker(items[idx], idx);
+    }
+  };
+
+  const count = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: count }, () => runner()));
+  return results;
+}
+
+/**
+ * Fault-tolerant per-page PDF text extraction using unpdf/pdfjs.
+ * Prevents a single malformed page or font object from failing an entire 300-page document.
+ */
+async function extractPdfLocalTextResilient(buffer: Buffer): Promise<{
+  pageTexts: string[];
+  totalPages: number;
+  pagesWithText: number;
+  totalChars: number;
+  error?: string;
+}> {
+  let pdfProxy: Awaited<ReturnType<typeof getDocumentProxy>> | null = null;
+  try {
+    pdfProxy = await getDocumentProxy(new Uint8Array(buffer));
+    const totalPages = Math.max(1, pdfProxy.numPages || 1);
+    const pageTexts: string[] = [];
+    let pagesWithText = 0;
+    let totalChars = 0;
+
+    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+      try {
+        const page = await pdfProxy.getPage(pageNum);
+        const content = await page.getTextContent();
+        let pageBuf = '';
+        for (const rawItem of content.items as Array<{ str?: string; hasEOL?: boolean }>) {
+          const piece = typeof rawItem?.str === 'string' ? rawItem.str : '';
+          if (piece) {
+            pageBuf += piece;
+            pageBuf += rawItem.hasEOL ? '\n' : ' ';
+          } else if (rawItem?.hasEOL) {
+            pageBuf += '\n';
+          }
+        }
+        const cleanedPage = pageBuf
+          .replace(/[ \t]+\n/g, '\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .replace(/[ \t]{2,}/g, ' ')
+          .trim();
+        pageTexts.push(cleanedPage);
+        if (cleanedPage.length >= 25) {
+          pagesWithText += 1;
+        }
+        totalChars += cleanedPage.length;
+      } catch {
+        pageTexts.push('');
+      }
+    }
+
+    return { pageTexts, totalPages, pagesWithText, totalChars };
+  } catch (proxyErr) {
+    // Fallback to high-level unpdf extractText if direct proxy failed
+    try {
+      const result = await extractText(new Uint8Array(buffer), { mergePages: false });
+      const rawPages = Array.isArray(result.text) ? result.text : [String(result.text ?? '')];
+      const pageTexts = rawPages.map((p) => p.replace(/\s+\n/g, '\n').trim());
+      const totalPages = Math.max(1, result.totalPages || pageTexts.length || 1);
+      const pagesWithText = pageTexts.filter((p) => p.length >= 25).length;
+      const totalChars = pageTexts.reduce((acc, p) => acc + p.length, 0);
+      return { pageTexts, totalPages, pagesWithText, totalChars };
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : proxyErr instanceof Error
+            ? proxyErr.message
+            : 'Estrutura PDF ilegível ou encriptada.';
+      return { pageTexts: [], totalPages: 0, pagesWithText: 0, totalChars: 0, error: msg };
+    }
+  } finally {
+    const destroyFn = (pdfProxy as { destroy?: () => Promise<void> } | null)?.destroy;
+    if (typeof destroyFn === 'function') {
+      try {
+        await destroyFn.call(pdfProxy);
+      } catch {
+        // Non-fatal cleanup
+      }
+    }
+  }
 }
 
 async function tryMultimodalPdfFallback(
@@ -178,16 +524,137 @@ async function tryMultimodalPdfFallback(
   if (!aiOrchestrator.isPrimaryConfigured()) {
     return null;
   }
-  if (buffer.length > MAX_INLINE_OCR_BYTES) {
-    throw new Error(
-      'Este PDF parece ser baseado em imagens/slides sem camada de texto e excede 18 MB para leitura multimodal assistida. Comprima o PDF ou exporte com camada de texto seleccionável.',
+
+  // Prefer splitting via pdf-lib so multi-page scanned books (e.g. 298-page JBIG2 Google Books PDFs)
+  // are processed in small, fast, reliable sub-PDF batches instead of timing out in one giant request.
+  let srcDoc: PDFDocument | null = null;
+  try {
+    srcDoc = await PDFDocument.load(buffer, {
+      ignoreEncryption: true,
+      updateMetadata: false,
+    });
+  } catch (loadErr) {
+    console.warn(
+      '[Kudula PDF OCR] pdf-lib could not parse PDF for batching, falling back to single-shot:',
+      loadErr instanceof Error ? loadErr.message : loadErr,
     );
   }
 
+  if (srcDoc) {
+    const totalPages = Math.max(1, srcDoc.getPageCount());
+    const fastEndPage = Math.min(totalPages, OCR_FAST_START_PAGES);
+    const fastRanges = buildPageRanges(1, fastEndPage, OCR_FAST_BATCH_SIZE);
+    const remainingRanges =
+      totalPages > fastEndPage
+        ? buildPageRanges(fastEndPage + 1, totalPages, OCR_BG_BATCH_SIZE)
+        : [];
+
+    const completedRanges: Array<{ range: PageRange; text: string }> = [];
+    const failedFastRanges: PageRange[] = [];
+    let firstError: unknown = null;
+
+    await runWithConcurrency(fastRanges, OCR_FAST_CONCURRENCY, async (range) => {
+      try {
+        const text = await extractPdfRangeWithOcr({
+          srcDoc: srcDoc!,
+          range,
+          totalPages,
+          originalFilename,
+          timeoutMs: 50_000,
+        });
+        if (text) {
+          completedRanges.push({ range, text });
+        }
+      } catch (err) {
+        if (!firstError) firstError = err;
+        failedFastRanges.push(range);
+        console.warn(
+          `[Kudula PDF OCR] Fast batch ${range.startPage}-${range.endPage}/${totalPages} failed:`,
+          err instanceof Error ? err.message.slice(0, 200) : err,
+        );
+      }
+    });
+
+    // If all initial fast batches failed, retry the first 6 pages once before giving up
+    if (completedRanges.length === 0) {
+      const microRange: PageRange = { startPage: 1, endPage: Math.min(totalPages, 6) };
+      try {
+        const microText = await extractPdfRangeWithOcr({
+          srcDoc,
+          range: microRange,
+          totalPages,
+          originalFilename,
+          timeoutMs: 55_000,
+        });
+        if (microText) {
+          completedRanges.push({ range: microRange, text: microText });
+          // Rebuild remaining ranges cleanly from page 7 onward
+          const retryRemaining =
+            totalPages > microRange.endPage
+              ? buildPageRanges(microRange.endPage + 1, totalPages, OCR_BG_BATCH_SIZE)
+              : [];
+          const assembled = assembleOrderedOcrText(completedRanges);
+          return {
+            text: assembled,
+            pageCount: totalPages,
+            usedMultimodalOcr: true,
+            ocrExtractedPages: countPagesInRanges(completedRanges),
+            pendingBackgroundOcr:
+              retryRemaining.length > 0
+                ? {
+                    totalPages,
+                    originalFilename,
+                    completedRanges,
+                    remainingRanges: retryRemaining,
+                  }
+                : undefined,
+          };
+        }
+      } catch (microErr) {
+        throw firstError ?? microErr;
+      }
+
+      if (firstError) throw firstError;
+      return null;
+    }
+
+    // Queue any failed fast ranges ahead of remaining ranges for background retry
+    const allRemaining = [...failedFastRanges, ...remainingRanges].sort(
+      (a, b) => a.startPage - b.startPage,
+    );
+
+    const assembled = assembleOrderedOcrText(completedRanges);
+    return {
+      text: assembled,
+      pageCount: totalPages,
+      usedMultimodalOcr: true,
+      ocrExtractedPages: countPagesInRanges(completedRanges),
+      pendingBackgroundOcr:
+        allRemaining.length > 0
+          ? {
+              totalPages,
+              originalFilename,
+              completedRanges,
+              remainingRanges: allRemaining,
+            }
+          : undefined,
+    };
+  }
+
+  // Last-resort single-shot path only when pdf-lib failed to open a malformed PDF
+  if (buffer.length > MAX_INLINE_OCR_BYTES) {
+    throw new Error(
+      'Este PDF não pôde ser segmentado por páginas e excede 18 MB para leitura multimodal directa. Comprima ou reexporte o PDF e tente novamente.',
+    );
+  }
+
+  const detectedPages = knownPageCount ?? estimatePdfPageCount(buffer);
   const ocrResult = await aiOrchestrator.extractPdfTextMultimodal({
     pdfBuffer: buffer,
     filename: originalFilename,
+    totalPages: detectedPages,
     maxOutputTokens: 8192,
+    timeoutMs: 70_000,
   });
 
   const cleaned = ocrResult.text.trim();
@@ -195,11 +662,459 @@ async function tryMultimodalPdfFallback(
     return null;
   }
 
-  const detectedPages = knownPageCount ?? estimatePdfPageCount(buffer);
   return {
     text: cleaned,
     pageCount: detectedPages,
     usedMultimodalOcr: true,
+    ocrExtractedPages: detectedPages,
+  };
+}
+
+function scheduleBackgroundPdfOcr(
+  docId: string,
+  ownerId: string,
+  filePath: string,
+  pending: PendingBackgroundPdfOcr,
+): void {
+  cancelBackgroundOcrJob(docId);
+  const jobToken = { cancelled: false };
+  activeBackgroundOcrJobs.set(docId, jobToken);
+
+  void (async () => {
+    try {
+      if (!fs.existsSync(filePath)) return;
+      const rawBuffer = normalizePdfBufferHeader(fs.readFileSync(filePath));
+      const srcDoc = await PDFDocument.load(rawBuffer, {
+        ignoreEncryption: true,
+        updateMetadata: false,
+      });
+
+      const allCompleted = [...pending.completedRanges];
+      let currentCharEstimate = assembleOrderedOcrText(allCompleted).length;
+
+      const persistProgress = (isFinal: boolean) => {
+        if (jobToken.cancelled) return;
+        const latest = foundationStore.documentRepo.findById(docId);
+        if (!latest || latest.ownerId !== ownerId) {
+          jobToken.cancelled = true;
+          return;
+        }
+        const merged = cleanExtractedText(assembleOrderedOcrText(allCompleted));
+        if (!merged) return;
+
+        const stats = computeStats(merged);
+        const extractedPages = Math.min(pending.totalPages, countPagesInRanges(allCompleted));
+        const detail = isFinal
+          ? `OCR multimodal · ${extractedPages} de ${pending.totalPages} páginas indexadas`
+          : `OCR multimodal progressivo · ${extractedPages}/${pending.totalPages} páginas indexadas (a completar em segundo plano)`;
+
+        const updated: StoredDocument = {
+          ...latest,
+          wordCount: stats.wordCount,
+          charCount: stats.charCount,
+          excerpt: stats.excerpt,
+          extractedText: merged,
+          pipeline: buildPipelineStages({
+            state: 'ready',
+            sha256Prefix: latest.sha256Prefix,
+            format: latest.format,
+            pageCount: pending.totalPages,
+            wordCount: stats.wordCount,
+            usedMultimodalOcr: true,
+            ocrDetailOverride: detail,
+          }),
+          updatedAt: new Date().toISOString(),
+        };
+        foundationStore.documentRepo.save(updated);
+      };
+
+      // Process remaining batches in small waves so the event loop stays responsive and store updates every wave
+      const remaining = [...pending.remainingRanges];
+      for (let i = 0; i < remaining.length; i += OCR_BG_CONCURRENCY) {
+        if (jobToken.cancelled) return;
+        if (currentCharEstimate >= MAX_STORED_TEXT_CHARS) {
+          break;
+        }
+
+        const wave = remaining.slice(i, i + OCR_BG_CONCURRENCY);
+        await Promise.all(
+          wave.map(async (range) => {
+            if (jobToken.cancelled) return;
+            try {
+              const text = await extractPdfRangeWithOcr({
+                srcDoc,
+                range,
+                totalPages: pending.totalPages,
+                originalFilename: pending.originalFilename,
+                timeoutMs: 65_000,
+              });
+              if (text && !jobToken.cancelled) {
+                allCompleted.push({ range, text });
+                currentCharEstimate += text.length + 2;
+              }
+            } catch (err) {
+              console.warn(
+                `[Kudula PDF OCR BG] doc=${docId} pages ${range.startPage}-${range.endPage} skipped:`,
+                err instanceof Error ? err.message.slice(0, 180) : err,
+              );
+            }
+          }),
+        );
+
+        persistProgress(false);
+      }
+
+      persistProgress(true);
+      console.info(
+        `[Kudula PDF OCR BG] doc=${docId} finished progressive indexing (${countPagesInRanges(allCompleted)}/${pending.totalPages} pages, ~${currentCharEstimate} chars).`,
+      );
+    } catch (err) {
+      console.warn(
+        `[Kudula PDF OCR BG] doc=${docId} background loop exited early:`,
+        err instanceof Error ? err.message.slice(0, 200) : err,
+      );
+    } finally {
+      if (activeBackgroundOcrJobs.get(docId) === jobToken) {
+        activeBackgroundOcrJobs.delete(docId);
+      }
+    }
+  })();
+}
+
+function decodeXmlEntities(raw: string): string {
+  return raw
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const cp = Number(dec);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const cp = parseInt(hex, 16);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+}
+
+function cleanExtractedText(raw: string): string {
+  // Strip control characters except newlines and tabs; bound huge textbooks cleanly
+  const sanitized = raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
+  if (sanitized.length <= MAX_STORED_TEXT_CHARS) return sanitized;
+  return `${sanitized.slice(0, MAX_STORED_TEXT_CHARS).trimEnd()}\n\n[Nota Kudula: documento extenso indexado até ${MAX_STORED_TEXT_CHARS.toLocaleString('pt-PT')} caracteres para máxima fluidez; o ficheiro original completo permanece guardado na sua biblioteca.]`;
+}
+
+function extractParagraphsFromPptxXml(xml: string): string[] {
+  const paragraphs: string[] = [];
+  const pMatches = xml.match(/<(?:a|c):p\b[\s\S]*?<\/(?:a|c):p>/g) ?? [];
+  for (const pXml of pMatches) {
+    const runs: string[] = [];
+    const tRegex = /<(?:a|c):t\b[^>]*>([\s\S]*?)<\/(?:a|c):t>/g;
+    let tMatch: RegExpExecArray | null = tRegex.exec(pXml);
+    while (tMatch !== null) {
+      const piece = decodeXmlEntities(tMatch[1]);
+      if (piece) runs.push(piece);
+      tMatch = tRegex.exec(pXml);
+    }
+    const line = runs.join('').replace(/\s+/g, ' ').trim();
+    if (line) paragraphs.push(line);
+  }
+  // Also capture standalone chart string cache labels (<c:v>) if no <a:p> paragraphs matched
+  if (paragraphs.length === 0 && xml.includes('<c:v>')) {
+    const vRegex = /<c:v>([^<]+)<\/c:v>/g;
+    let vMatch: RegExpExecArray | null = vRegex.exec(xml);
+    while (vMatch !== null) {
+      const val = decodeXmlEntities(vMatch[1]).replace(/\s+/g, ' ').trim();
+      if (val && !/^-?\d+(\.\d+)?$/.test(val)) {
+        paragraphs.push(val);
+      }
+      vMatch = vRegex.exec(xml);
+    }
+  }
+  return paragraphs;
+}
+
+async function extractExcelFromBuffer(
+  buffer: Buffer,
+  originalFilename: string,
+): Promise<ExtractedDocumentContent> {
+  const ext = path.extname(originalFilename).toLowerCase();
+  const isDelimitedText = ext === '.csv' || ext === '.tsv';
+  let workbook: XLSX.WorkBook;
+
+  try {
+    if (isDelimitedText) {
+      // Decode UTF-8 cleanly (strip BOM); fall back to latin1 if invalid UTF-8 bytes exist
+      let text = buffer.toString('utf8');
+      if (text.includes('\uFFFD')) {
+        text = buffer.toString('latin1');
+      }
+      text = text.replace(/^\uFEFF/, '');
+      workbook = XLSX.read(text, {
+        type: 'string',
+        cellDates: true,
+        FS: ext === '.tsv' ? '\t' : text.includes(';') && !text.includes(',') ? ';' : undefined,
+      });
+    } else {
+      workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true, codepage: 65001 });
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (/password|encrypt/i.test(msg)) {
+      throw new Error(
+        'O ficheiro Excel está protegido por palavra-passe. Remova a palavra-passe e tente novamente.',
+      );
+    }
+    throw new Error(`Não foi possível ler a estrutura do ficheiro Excel (${msg || 'formato inválido'}).`);
+  }
+
+  const sheetNames = workbook.SheetNames ?? [];
+  if (sheetNames.length === 0) {
+    throw new Error('O livro Excel não contém folhas de cálculo legíveis.');
+  }
+
+  const sections: string[] = [];
+  const MAX_ROWS_PER_SHEET = 450;
+
+  sheetNames.forEach((sheetName, idx) => {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) return;
+    // raw: false preserves formatted percentages (e.g. "17,8%"), currencies, and dates
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      defval: '',
+      blankrows: false,
+      raw: false,
+    });
+    const cleanRows = rows
+      .map((row) =>
+        (Array.isArray(row) ? row : [row]).map((cell) => {
+          if (cell instanceof Date) return cell.toISOString().slice(0, 10);
+          return String(cell ?? '').replace(/\s+/g, ' ').trim();
+        }),
+      )
+      .filter((cells) => cells.some((c) => c.length > 0));
+
+    if (cleanRows.length === 0) return;
+
+    const headerRow = cleanRows[0];
+    const dataRows = cleanRows.slice(1, MAX_ROWS_PER_SHEET + 1);
+    const lines: string[] = [`Folha ${idx + 1}: ${sheetName}`];
+
+    if (headerRow.some((h) => h.length > 0)) {
+      lines.push(`Colunas: ${headerRow.filter(Boolean).join(' | ')}`);
+    }
+
+    dataRows.forEach((cells, rIdx) => {
+      const pairs = cells
+        .map((val, cIdx) => {
+          if (!val) return '';
+          const colLabel = headerRow[cIdx] ? `${headerRow[cIdx]}: ` : '';
+          return `${colLabel}${val}`;
+        })
+        .filter(Boolean);
+      if (pairs.length > 0) {
+        lines.push(`Linha ${rIdx + 1}: ${pairs.join(' · ')}`);
+      }
+    });
+
+    if (cleanRows.length - 1 > MAX_ROWS_PER_SHEET) {
+      lines.push(
+        `[Nota: exibidas as primeiras ${MAX_ROWS_PER_SHEET} linhas de ${cleanRows.length - 1} registos desta folha.]`,
+      );
+    }
+
+    sections.push(lines.join('\n'));
+  });
+
+  const combined = cleanExtractedText(sections.join('\n\n'));
+  if (!combined) {
+    throw new Error('O ficheiro Excel não contém células com dados legíveis.');
+  }
+
+  return {
+    text: combined,
+    pageCount: Math.max(1, sheetNames.length),
+  };
+}
+
+async function extractPptxFromBuffer(buffer: Buffer): Promise<ExtractedDocumentContent> {
+  let zip: JSZip;
+  try {
+    zip = await JSZip.loadAsync(buffer);
+  } catch {
+    throw new Error(
+      'Não foi possível abrir o pacote PowerPoint (.pptx). Verifique se o ficheiro não está corrompido ou protegido por palavra-passe.',
+    );
+  }
+
+  // Build normalized lookup map (case-insensitive & forward-slash normalized)
+  const fileMap = new Map<string, JSZip.JSZipObject>();
+  for (const [rawKey, entry] of Object.entries(zip.files)) {
+    const normalized = rawKey.replace(/\\/g, '/').toLowerCase();
+    fileMap.set(normalized, entry);
+  }
+
+  const slideKeys = Array.from(fileMap.keys())
+    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    .sort((a, b) => {
+      const numA = Number(a.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+      const numB = Number(b.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+      return numA - numB;
+    });
+
+  if (slideKeys.length === 0) {
+    throw new Error('A apresentação PowerPoint (.pptx) não contém diapositivos legíveis.');
+  }
+
+  const slideBlocks: string[] = [];
+
+  for (let i = 0; i < slideKeys.length; i++) {
+    const slideKey = slideKeys[i];
+    const slideNum = Number(slideKey.match(/slide(\d+)\.xml$/)?.[1] ?? i + 1);
+    const slideEntry = fileMap.get(slideKey);
+    if (!slideEntry) continue;
+
+    const slideXml = await slideEntry.async('string');
+    const paragraphs = extractParagraphsFromPptxXml(slideXml);
+
+    // Inspect slide relationships to discover true speaker notes, SmartArt diagrams, and charts
+    let notesKey = `ppt/notesslides/notesslide${slideNum}.xml`;
+    const linkedExtraKeys: string[] = [];
+    const relsEntry = fileMap.get(`ppt/slides/_rels/slide${slideNum}.xml.rels`);
+    if (relsEntry) {
+      try {
+        const relsXml = await relsEntry.async('string');
+        const targetRegex = /Target="([^"]+)"/gi;
+        let m: RegExpExecArray | null = targetRegex.exec(relsXml);
+        while (m !== null) {
+          const target = m[1].replace(/\\/g, '/');
+          const resolved = path.posix
+            .normalize(path.posix.join('ppt/slides', target))
+            .toLowerCase();
+          if (resolved.includes('notesslides/notesslide') && resolved.endsWith('.xml')) {
+            notesKey = resolved;
+          } else if (
+            (resolved.includes('diagrams/data') || resolved.includes('charts/chart')) &&
+            resolved.endsWith('.xml')
+          ) {
+            linkedExtraKeys.push(resolved);
+          }
+          m = targetRegex.exec(relsXml);
+        }
+      } catch {
+        // Non-fatal if rels XML is absent/malformed
+      }
+    }
+
+    // Extract text from SmartArt diagrams & charts linked to this slide
+    for (const extraKey of linkedExtraKeys) {
+      const extraEntry = fileMap.get(extraKey);
+      if (!extraEntry) continue;
+      try {
+        const extraXml = await extraEntry.async('string');
+        const extraParas = extractParagraphsFromPptxXml(extraXml);
+        for (const p of extraParas) {
+          if (!paragraphs.includes(p)) paragraphs.push(p);
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    let notesText = '';
+    const notesEntry = fileMap.get(notesKey);
+    if (notesEntry) {
+      try {
+        const notesXml = await notesEntry.async('string');
+        const notesParas = extractParagraphsFromPptxXml(notesXml).filter(
+          (p) => !/^\d+$/.test(p),
+        );
+        if (notesParas.length > 0) {
+          notesText = `Notas do apresentador: ${notesParas.join(' ')}`;
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    if (paragraphs.length === 0 && !notesText) continue;
+
+    const titleLine = paragraphs[0]
+      ? `Diapositivo ${slideNum}: ${paragraphs[0]}`
+      : `Diapositivo ${slideNum}`;
+    const bodyLines = paragraphs.slice(1);
+    const assembled = [titleLine, ...bodyLines, notesText].filter(Boolean).join('\n');
+    slideBlocks.push(assembled);
+  }
+
+  const combined = cleanExtractedText(slideBlocks.join('\n\n'));
+  if (!combined) {
+    // Multimodal fallback for image-only PowerPoint decks (e.g. Canva / exported screenshot slides)
+    if (aiOrchestrator.isPrimaryConfigured()) {
+      const mediaKeys = Array.from(fileMap.keys())
+        .filter((name) => /^ppt\/media\/.*\.(png|jpe?g|webp)$/i.test(name))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+      const slideImages: Array<{ mimeType: string; data: Buffer; label: string }> = [];
+      for (const mediaKey of mediaKeys) {
+        if (slideImages.length >= 24) break;
+        const entry = fileMap.get(mediaKey);
+        if (!entry) continue;
+        try {
+          const data = Buffer.from(await entry.async('uint8array'));
+          // Skip tiny decorative bullets/icons under 2 KB
+          if (data.length < 2048 || data.length > 5 * 1024 * 1024) continue;
+          const ext = path.extname(mediaKey).toLowerCase();
+          const mimeType =
+            ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+          slideImages.push({
+            mimeType,
+            data,
+            label: `Imagem ${slideImages.length + 1}`,
+          });
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      if (slideImages.length > 0) {
+        const ocrBlocks: string[] = [];
+        const IMG_BATCH = 6;
+        for (let i = 0; i < slideImages.length; i += IMG_BATCH) {
+          const batch = slideImages.slice(i, i + IMG_BATCH);
+          try {
+            const res = await aiOrchestrator.extractImagesTextMultimodal({
+              images: batch,
+              filename: 'Apresentação PowerPoint (.pptx)',
+              maxOutputTokens: 8192,
+              timeoutMs: 50_000,
+            });
+            if (res.text.trim()) ocrBlocks.push(res.text.trim());
+          } catch {
+            // Continue extracting remaining image batches
+          }
+        }
+        const ocrCombined = cleanExtractedText(ocrBlocks.join('\n\n'));
+        if (ocrCombined) {
+          return {
+            text: ocrCombined,
+            pageCount: Math.max(1, slideKeys.length),
+            usedMultimodalOcr: true,
+          };
+        }
+      }
+    }
+
+    throw new Error(
+      'Os diapositivos do ficheiro PowerPoint não contêm texto seleccionável nem imagens legíveis.',
+    );
+  }
+
+  return {
+    text: combined,
+    pageCount: Math.max(1, slideKeys.length),
   };
 }
 
@@ -209,7 +1124,11 @@ async function extractContentFromBuffer(
   originalFilename: string,
 ): Promise<ExtractedDocumentContent> {
   if (format === 'txt') {
-    const decoded = buffer.toString('utf8').replace(/\r\n/g, '\n').trim();
+    let rawText = buffer.toString('utf8');
+    if (rawText.includes('\uFFFD')) {
+      rawText = buffer.toString('latin1');
+    }
+    const decoded = cleanExtractedText(rawText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'));
     if (!decoded) {
       throw new Error('O ficheiro de texto está vazio e não contém conteúdo legível.');
     }
@@ -217,67 +1136,86 @@ async function extractContentFromBuffer(
     return { text: decoded, pageCount: approxPages };
   }
 
-  let unpdfPageCount: number | null = null;
-  let unpdfError: string | null = null;
-  let extractedText = '';
-
-  // 1. Primary deterministic text-layer PDF extraction via unpdf
-  try {
-    const result = await extractText(new Uint8Array(buffer), { mergePages: false });
-    const pages = Array.isArray(result.text) ? result.text : [String(result.text ?? '')];
-    unpdfPageCount = result.totalPages || pages.length || 1;
-    extractedText = pages
-      .map((p) => p.replace(/\s+\n/g, '\n').trim())
-      .filter(Boolean)
-      .join('\n\n')
-      .trim();
-  } catch (err) {
-    unpdfError = err instanceof Error ? err.message : 'Estrutura PDF ilegível ou encriptada.';
+  if (format === 'xlsx') {
+    return extractExcelFromBuffer(buffer, originalFilename);
   }
 
-  // If unpdf extracted meaningful text (at least 40 chars, or >= 15 chars for a 1-page doc), use it directly
-  const minTextThreshold = (unpdfPageCount ?? 1) > 2 ? 40 : 10;
-  if (extractedText.length >= minTextThreshold) {
+  if (format === 'pptx') {
+    return extractPptxFromBuffer(buffer);
+  }
+
+  const normalizedPdf = normalizePdfBufferHeader(buffer);
+
+  // 1. Primary fault-tolerant per-page text-layer PDF extraction via unpdf
+  const local = await extractPdfLocalTextResilient(normalizedPdf);
+  const unpdfPageCount = local.totalPages > 0 ? local.totalPages : null;
+  const unpdfError = local.error ?? null;
+  const extractedText = local.pageTexts.filter(Boolean).join('\n\n').trim();
+
+  // Decide whether the PDF has a genuine text layer vs. being scanned/image-only/mostly-image
+  const effectivePages = Math.max(1, unpdfPageCount ?? 1);
+  const minTextThreshold = effectivePages > 2 ? 40 : 10;
+  const textCoverageRatio = local.pagesWithText / effectivePages;
+  const avgCharsPerPage = local.totalChars / effectivePages;
+  const hasGenuineTextLayer =
+    extractedText.length >= minTextThreshold &&
+    (effectivePages <= 3 || textCoverageRatio >= 0.3 || avgCharsPerPage >= 75);
+
+  if (hasGenuineTextLayer) {
     return {
-      text: extractedText,
-      pageCount: unpdfPageCount || 1,
+      text: cleanExtractedText(extractedText),
+      pageCount: effectivePages,
       usedMultimodalOcr: false,
     };
   }
 
-  // 2. Minimal raw PDF string fallback for synthetic/simple PDFs
-  const fallback = fallbackExtractMinimalPdfText(buffer);
-  if (fallback.text.length >= minTextThreshold) {
+  // 2. Minimal raw PDF string fallback for synthetic/simple PDFs (only if single/small doc or dense text)
+  const fallback = fallbackExtractMinimalPdfText(normalizedPdf);
+  if (
+    fallback.text.length >= minTextThreshold &&
+    (fallback.pageCount <= 3 || fallback.text.length / fallback.pageCount >= 75)
+  ) {
     return {
-      text: fallback.text,
+      text: cleanExtractedText(fallback.text),
       pageCount: fallback.pageCount,
       usedMultimodalOcr: false,
     };
   }
 
-  // 3. Multimodal assisted extraction (Gemini 4 Hydrogen) for slide decks / image-based PDFs
+  // 3. Batched Multimodal OCR (pdf-lib page splitting + Gemini 4 Hydrogen / 3.1 Flash Lite fallback)
   try {
     const ocr = await tryMultimodalPdfFallback(
-      buffer,
+      normalizedPdf,
       originalFilename,
       unpdfPageCount ?? fallback.pageCount,
     );
     if (ocr && ocr.text.length > 0) {
-      return ocr;
+      return {
+        ...ocr,
+        text: cleanExtractedText(ocr.text),
+      };
     }
   } catch (ocrErr) {
     const ocrDetail =
       ocrErr instanceof Error ? ocrErr.message : 'Falha na leitura multimodal assistida.';
     if (extractedText.length > 0) {
-      return { text: extractedText, pageCount: unpdfPageCount || 1, usedMultimodalOcr: false };
+      return {
+        text: cleanExtractedText(extractedText),
+        pageCount: effectivePages,
+        usedMultimodalOcr: false,
+      };
     }
     throw new Error(
-      `Não foi possível extrair texto deste PDF (sem camada de texto seleccionável e leitura multimodal falhou: ${ocrDetail})`,
+      `Não foi possível extrair texto deste PDF (documento digitalizado sem camada de texto e leitura multimodal falhou: ${ocrDetail})`,
     );
   }
 
   if (extractedText.length > 0) {
-    return { text: extractedText, pageCount: unpdfPageCount || 1, usedMultimodalOcr: false };
+    return {
+      text: cleanExtractedText(extractedText),
+      pageCount: effectivePages,
+      usedMultimodalOcr: false,
+    };
   }
 
   if (unpdfError) {
@@ -285,7 +1223,7 @@ async function extractContentFromBuffer(
   }
 
   throw new Error(
-    'O PDF não contém camada de texto seleccionável (possivelmente slides em imagem ou digitalização). Verifique se a IA multimodal está activa ou exporte o PDF com texto seleccionável.',
+    'O PDF não contém camada de texto seleccionável (possivelmente livro digitalizado ou slides em imagem). Verifique se a IA multimodal está activa ou tente reprocessar.',
   );
 }
 
@@ -296,17 +1234,43 @@ function buildPipelineStages(params: {
   pageCount: number | null;
   wordCount: number;
   usedMultimodalOcr?: boolean;
+  ocrExtractedPages?: number;
+  ocrDetailOverride?: string;
   errorMessage?: string;
 }): DocumentPipelineStage[] {
-  const { state, sha256Prefix, format, pageCount, wordCount, usedMultimodalOcr, errorMessage } = params;
+  const {
+    state,
+    sha256Prefix,
+    format,
+    pageCount,
+    wordCount,
+    usedMultimodalOcr,
+    ocrExtractedPages,
+    ocrDetailOverride,
+    errorMessage,
+  } = params;
   const isReady = state === 'ready';
+
+  const unitSingular =
+    format === 'xlsx' ? 'folha' : format === 'pptx' ? 'diapositivo' : 'página';
+  const unitPlural =
+    format === 'xlsx' ? 'folhas' : format === 'pptx' ? 'diapositivos' : 'páginas';
+
+  const totalUnits = pageCount ?? 1;
+  const extractDetail = ocrDetailOverride
+    ? ocrDetailOverride
+    : isReady
+      ? usedMultimodalOcr && ocrExtractedPages && ocrExtractedPages < totalUnits
+        ? `OCR multimodal progressivo · ${ocrExtractedPages}/${totalUnits} ${unitPlural} lidas (restantes em curso em segundo plano)`
+        : `${usedMultimodalOcr ? 'OCR multimodal · ' : ''}${totalUnits} ${totalUnits === 1 ? unitSingular : unitPlural} lido(s)`
+      : errorMessage || 'Falha na extracção de texto';
 
   return [
     {
       step: 1,
       id: 'validate',
       title: 'Carregar e Validar',
-      description: 'Verificação de integridade, formato PDF/TXT e proteção do workspace.',
+      description: 'Verificação de integridade, formato PDF/TXT/Excel/PowerPoint e proteção do workspace.',
       status: 'completed',
       detail: `SHA-256 ${sha256Prefix}`,
     },
@@ -317,13 +1281,17 @@ function buildPipelineStages(params: {
       description:
         format === 'pdf'
           ? usedMultimodalOcr
-            ? 'Leitura multimodal assistida (OCR de diapositivos/imagens) via Gemini 4 Hydrogen.'
+            ? 'Leitura multimodal assistida por lotes (OCR de PDF digitalizado/imagens) via Gemini.'
             : 'Leitura da camada textual e paginação do documento PDF.'
-          : 'Descodificação UTF-8 e normalização de parágrafos TXT.',
+          : format === 'xlsx'
+            ? 'Leitura estruturada de folhas de cálculo, cabeçalhos e registos Excel.'
+            : format === 'pptx'
+              ? usedMultimodalOcr
+                ? 'Leitura multimodal (OCR) de diapositivos baseados em imagem PowerPoint.'
+                : 'Extracção ordenada de diapositivos e notas do apresentador PowerPoint.'
+              : 'Descodificação UTF-8 e normalização de parágrafos TXT.',
       status: isReady ? 'completed' : 'failed',
-      detail: isReady
-        ? `${usedMultimodalOcr ? 'OCR multimodal · ' : ''}${pageCount ?? 1} ${pageCount === 1 ? 'página' : 'páginas'} lidas`
-        : errorMessage || 'Falha na extracção de texto',
+      detail: extractDetail,
     },
     {
       step: 3,
@@ -423,6 +1391,8 @@ export async function uploadDocumentFile(input: {
   let extractedText = '';
   let pageCount: number | null = null;
   let usedMultimodalOcr = false;
+  let ocrExtractedPages: number | undefined;
+  let pendingBackgroundOcr: PendingBackgroundPdfOcr | undefined;
   let errorMessage: string | undefined;
 
   if (input.simulateError) {
@@ -439,6 +1409,8 @@ export async function uploadDocumentFile(input: {
       extractedText = extracted.text;
       pageCount = extracted.pageCount;
       usedMultimodalOcr = Boolean(extracted.usedMultimodalOcr);
+      ocrExtractedPages = extracted.ocrExtractedPages;
+      pendingBackgroundOcr = extracted.pendingBackgroundOcr;
     } catch (err) {
       status = 'failed';
       errorMessage =
@@ -456,7 +1428,7 @@ export async function uploadDocumentFile(input: {
     title,
     originalFilename: normalizedOriginalFilename.slice(0, 160),
     format,
-    mimeType: format === 'pdf' ? 'application/pdf' : 'text/plain; charset=utf-8',
+    mimeType: resolveMimeTypeForFormat(format),
     sizeBytes: input.buffer.length,
     discipline,
     status,
@@ -479,6 +1451,7 @@ export async function uploadDocumentFile(input: {
       pageCount,
       wordCount: stats.wordCount,
       usedMultimodalOcr,
+      ocrExtractedPages,
       errorMessage,
     }),
     storageFilename,
@@ -487,6 +1460,9 @@ export async function uploadDocumentFile(input: {
   };
 
   foundationStore.documentRepo.save(stored);
+  if (status === 'ready' && pendingBackgroundOcr) {
+    scheduleBackgroundPdfOcr(docId, input.ownerId, safePath, pendingBackgroundOcr);
+  }
   return toPublicDocument(stored);
 }
 
@@ -545,7 +1521,13 @@ export function listDocumentsForUser(
     docs = docs.filter((d) => d.discipline.toLowerCase() === filters.discipline!.toLowerCase());
   }
 
-  if (filters?.format && (filters.format === 'pdf' || filters.format === 'txt')) {
+  if (
+    filters?.format &&
+    (filters.format === 'pdf' ||
+      filters.format === 'txt' ||
+      filters.format === 'xlsx' ||
+      filters.format === 'pptx')
+  ) {
     docs = docs.filter((d) => d.format === filters.format);
   }
 
@@ -597,10 +1579,25 @@ export function updateDocumentForUser(
     discipline?: string;
     readingProgress?: number;
     markOpened?: boolean;
+    extractedText?: string;
   },
 ): LibraryDocument {
   const existing = getOwnedStoredDocument(docId, ownerId);
   const now = new Date().toISOString();
+
+  let nextText = existing.extractedText;
+  let nextWordCount = existing.wordCount;
+  let nextCharCount = existing.charCount;
+  let nextExcerpt = existing.excerpt;
+
+  if (patch.extractedText !== undefined) {
+    nextText = cleanExtractedText(patch.extractedText.replace(/\r\n/g, '\n'));
+    const stats = computeStats(nextText);
+    nextWordCount = stats.wordCount;
+    nextCharCount = stats.charCount;
+    nextExcerpt = stats.excerpt || existing.excerpt;
+  }
+
   const updated: StoredDocument = {
     ...existing,
     title: patch.title !== undefined ? patch.title.trim() : existing.title,
@@ -609,6 +1606,10 @@ export function updateDocumentForUser(
       patch.readingProgress !== undefined
         ? Math.max(0, Math.min(100, Math.round(patch.readingProgress)))
         : existing.readingProgress,
+    extractedText: nextText,
+    wordCount: nextWordCount,
+    charCount: nextCharCount,
+    excerpt: nextExcerpt,
     lastOpenedAt: patch.markOpened ? now : existing.lastOpenedAt,
     updatedAt: now,
   };
@@ -644,6 +1645,7 @@ export async function reprocessDocumentForUser(
     return toPublicDocument(failedDoc);
   }
 
+  cancelBackgroundOcrJob(docId);
   const buffer = fs.readFileSync(filePath);
   const now = new Date().toISOString();
 
@@ -671,10 +1673,14 @@ export async function reprocessDocumentForUser(
         pageCount: extracted.pageCount,
         wordCount: stats.wordCount,
         usedMultimodalOcr: Boolean(extracted.usedMultimodalOcr),
+        ocrExtractedPages: extracted.ocrExtractedPages,
       }),
       updatedAt: now,
     };
     foundationStore.documentRepo.save(updated);
+    if (extracted.pendingBackgroundOcr) {
+      scheduleBackgroundPdfOcr(docId, ownerId, filePath, extracted.pendingBackgroundOcr);
+    }
     return toPublicDocument(updated);
   } catch (err) {
     const msg =
@@ -702,6 +1708,7 @@ export async function reprocessDocumentForUser(
 
 export function deleteDocumentForUser(docId: string, ownerId: string): { deletedId: string } {
   const existing = getOwnedStoredDocument(docId, ownerId);
+  cancelBackgroundOcrJob(docId);
   const filePath = resolveSafeUploadPath(existing.storageFilename);
   try {
     if (fs.existsSync(filePath)) {

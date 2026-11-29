@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { KudulaApiError } from '@/src/lib/api/client';
+import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
   ExecutiveSeniority,
@@ -23,83 +24,252 @@ import type {
   StudyWindowPreset,
   TutorPosture,
 } from '@/src/types/contracts';
+import { KuiOnboardingStep } from '@/src/features/kui/KuiOnboardingStep';
 import { OnboardingFileUploader } from '../components/OnboardingFileUploader';
 import { OnboardingShell, type OnboardingStepDescriptor } from '../components/OnboardingShell';
 
-const EXECUTIVE_STEPS: OnboardingStepDescriptor[] = [
-  { step: 1, title: 'Repositórios & Competências', subtitle: 'Fontes, senioridade e tutor' },
-  { step: 2, title: 'Foco Regulatório & Risco', subtitle: 'Normas, rigor e cenários' },
-  { step: 3, title: 'Equipa & Sandbox', subtitle: 'Rascunho de equipa e mentoria' },
-  { step: 4, title: 'Prontidão — Dia 1', subtitle: 'Missões iniciais e arranque' },
-];
-
-const SENIORITY_TIERS: Array<{ id: ExecutiveSeniority; label: string; desc: string }> = [
-  { id: 'analyst', label: 'Analista / Especialista', desc: 'Execução técnica e relatórios' },
-  { id: 'manager', label: 'Gestor / Coordenador', desc: 'Revisão, equipa e decisão táctica' },
-  { id: 'executive', label: 'Direcção / Executivo', desc: 'Síntese estratégica e risco' },
-];
-
-const COMPETENCY_TRACKS = [
-  'Análise de Risco & Compliance',
-  'Gestão Estratégica',
-  'Finanças Corporativas & Tesouraria',
-  'Engenharia & Arquitectura de Sistemas',
-  'Auditoria Interna & Controlo',
-  'Liderança & Negociação',
-];
-
-const NORMATIVE_FRAMEWORKS = [
-  'Lei n.º 22/11 (APD Angola — Protecção de Dados)',
-  'Avisos BNA & Basileia III (Risco Bancário)',
-  'Normas IFRS / Relato Financeiro',
-  'ISO/IEC 27001 (Segurança da Informação)',
-  'Código de Governação Corporativa',
-  'Políticas Internas & SOPs da Organização',
-];
-
-const STRESS_SCENARIOS = [
-  'Auditoria de Conformidade Documental',
-  'Choque Cambial & Gestão de Liquidez',
-  'Due Diligence Contratual e Regulatória',
-  'Resposta a Incidente Operacional',
-];
-
-const REVIEW_WINDOWS: Array<{
-  id: StudyWindowPreset;
-  label: string;
-  start: string;
-  end: string;
-}> = [
-  { id: 'morning', label: 'Briefing Matinal (07:30–08:30)', start: '07:30', end: '08:30' },
-  { id: 'afternoon', label: 'Janela de Almoço (13:00–14:00)', start: '13:00', end: '14:00' },
-  { id: 'evening', label: 'Fecho Executivo (19:00–20:00)', start: '19:00', end: '20:00' },
-];
-
-const DAY_ONE_MISSIONS = [
-  {
-    id: 'calibrate_profile',
-    title: 'Confirmar perfil, trilho de competências e postura do Tutor Kudu',
-    detail: 'Preferências guardadas e sincronizadas com as Configurações.',
-  },
-  {
-    id: 'upload_first_source',
-    title: 'Importar o primeiro manual, norma ou relatório (PDF / TXT)',
-    detail: 'Disponível de imediato no leitor privado da Smart Library.',
-  },
-  {
-    id: 'review_tutor_settings',
-    title: 'Rever a janela horária e exportação de dados nas Configurações',
-    detail: 'Acesso rápido à portabilidade JSON e ao tema Claro/Escuro.',
-  },
-];
-
 export function ExecutiveOnboarding() {
-  const { user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const { locale, user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
   const initial = user?.onboarding;
   const execInit = initial?.executiveContext;
 
+  const executiveSteps = useMemo<OnboardingStepDescriptor[]>(
+    () => [
+      {
+        step: 1,
+        title: L({ pt: 'Repositórios & Competências', en: 'Sources & Competencies', fr: 'Sources & Compétences' }),
+        subtitle: L({ pt: 'Fontes, senioridade e tutor', en: 'Sources, seniority & tutor', fr: 'Sources, séniorité et tuteur' }),
+      },
+      {
+        step: 2,
+        title: L({ pt: 'Foco Regulatório & Risco', en: 'Regulatory Focus & Risk', fr: 'Conformité & Risques' }),
+        subtitle: L({ pt: 'Normas, rigor e cenários', en: 'Standards, rigor & scenarios', fr: 'Normes, rigueur et scénarios' }),
+      },
+      {
+        step: 3,
+        title: L({ pt: 'Equipa & Sandbox', en: 'Team & Sandbox', fr: 'Équipe & Sandbox' }),
+        subtitle: L({ pt: 'Rascunho de equipa e mentoria', en: 'Team draft & mentoring', fr: "Brouillon d'équipe et mentorat" }),
+      },
+      {
+        step: 4,
+        title: L({ pt: 'Prontidão — Dia 1', en: 'Day-1 Readiness', fr: 'Préparation — Jour 1' }),
+        subtitle: L({ pt: 'Missões iniciais e arranque', en: 'Initial missions & launch', fr: 'Missions initiales et démarrage' }),
+      },
+      {
+        step: 5,
+        title: L({ pt: 'Perfil de Aprendizagem', en: 'Learning Profile', fr: "Profil d'Apprentissage" }),
+        subtitle: L({ pt: 'Estilo executivo (~15s)', en: 'Executive style (~15s)', fr: 'Style exécutif (~15s)' }),
+      },
+    ],
+    [locale],
+  );
+
+  const seniorityTiers = useMemo<Array<{ id: ExecutiveSeniority; label: string; desc: string }>>(
+    () => [
+      {
+        id: 'analyst',
+        label: L({ pt: 'Analista / Especialista', en: 'Analyst / Specialist', fr: 'Analyste / Spécialiste' }),
+        desc: L({
+          pt: 'Execução técnica e relatórios',
+          en: 'Technical execution & reporting',
+          fr: 'Exécution technique et rapports',
+        }),
+      },
+      {
+        id: 'manager',
+        label: L({ pt: 'Gestor / Coordenador', en: 'Manager / Lead', fr: 'Manager / Coordinateur' }),
+        desc: L({
+          pt: 'Revisão, equipa e decisão táctica',
+          en: 'Review, team & tactical decisions',
+          fr: 'Révision, équipe et décisions tactiques',
+        }),
+      },
+      {
+        id: 'executive',
+        label: L({ pt: 'Direcção / Executivo', en: 'Director / Executive', fr: 'Direction / Exécutif' }),
+        desc: L({
+          pt: 'Síntese estratégica e risco',
+          en: 'Strategic synthesis & risk oversight',
+          fr: 'Synthèse stratégique et gestion des risques',
+        }),
+      },
+    ],
+    [locale],
+  );
+
+  const competencyTrackOptions = useMemo(
+    () =>
+      L({
+        pt: [
+          'Análise de Risco & Compliance',
+          'Gestão Estratégica',
+          'Finanças Corporativas & Tesouraria',
+          'Engenharia & Arquitectura de Sistemas',
+          'Auditoria Interna & Controlo',
+          'Liderança & Negociação',
+        ],
+        en: [
+          'Risk Analysis & Compliance',
+          'Strategic Management',
+          'Corporate Finance & Treasury',
+          'Systems Engineering & Architecture',
+          'Internal Audit & Controls',
+          'Leadership & Negotiation',
+        ],
+        fr: [
+          'Analyse des Risques & Conformité',
+          'Gestion Stratégique',
+          'Finance d’Entreprise & Trésorerie',
+          'Ingénierie & Architecture Systèmes',
+          'Audit Interne & Contrôle',
+          'Leadership & Négociation',
+        ],
+      }),
+    [locale],
+  );
+
+  const normativeFrameworks = useMemo(
+    () =>
+      L({
+        pt: [
+          'Lei n.º 22/11 (APD Angola — Protecção de Dados)',
+          'Avisos BNA & Basileia III (Risco Bancário)',
+          'Normas IFRS / Relato Financeiro',
+          'ISO/IEC 27001 (Segurança da Informação)',
+          'Código de Governação Corporativa',
+          'Políticas Internas & SOPs da Organização',
+        ],
+        en: [
+          'Law No. 22/11 (APD Angola — Data Protection)',
+          'BNA Notices & Basel III (Banking Risk)',
+          'IFRS / Financial Reporting Standards',
+          'ISO/IEC 27001 (Information Security)',
+          'Corporate Governance Code',
+          'Internal Policies & Organization SOPs',
+        ],
+        fr: [
+          'Loi n° 22/11 (APD Angola — Protection des Données)',
+          'Avis BNA & Bâle III (Risque Bancaire)',
+          'Normes IFRS / Reporting Financier',
+          "ISO/IEC 27001 (Sécurité de l'Information)",
+          'Code de Gouvernance d’Entreprise',
+          'Politiques Internes & Procédures (SOP)',
+        ],
+      }),
+    [locale],
+  );
+
+  const stressScenarioOptions = useMemo(
+    () =>
+      L({
+        pt: [
+          'Auditoria de Conformidade Documental',
+          'Choque Cambial & Gestão de Liquidez',
+          'Due Diligence Contratual e Regulatória',
+          'Resposta a Incidente Operacional',
+        ],
+        en: [
+          'Documentary Compliance Audit',
+          'FX Shock & Liquidity Management',
+          'Contractual & Regulatory Due Diligence',
+          'Operational Incident Response',
+        ],
+        fr: [
+          'Audit de Conformité Documentaire',
+          'Choc de Change & Gestion de Liquidité',
+          'Due Diligence Contractuelle & Réglementaire',
+          'Réponse à un Incident Opérationnel',
+        ],
+      }),
+    [locale],
+  );
+
+  const reviewWindows = useMemo<
+    Array<{ id: StudyWindowPreset; label: string; start: string; end: string }>
+  >(
+    () => [
+      {
+        id: 'morning',
+        label: L({
+          pt: 'Briefing Matinal (07:30–08:30)',
+          en: 'Morning Briefing (07:30–08:30)',
+          fr: 'Briefing Matinal (07h30–08h30)',
+        }),
+        start: '07:30',
+        end: '08:30',
+      },
+      {
+        id: 'afternoon',
+        label: L({
+          pt: 'Janela de Almoço (13:00–14:00)',
+          en: 'Midday Window (13:00–14:00)',
+          fr: 'Pause Midi (13h00–14h00)',
+        }),
+        start: '13:00',
+        end: '14:00',
+      },
+      {
+        id: 'evening',
+        label: L({
+          pt: 'Fecho Executivo (19:00–20:00)',
+          en: 'Evening Debrief (19:00–20:00)',
+          fr: 'Bilan Exécutif (19h00–20h00)',
+        }),
+        start: '19:00',
+        end: '20:00',
+      },
+    ],
+    [locale],
+  );
+
+  const dayOneMissions = useMemo(
+    () => [
+      {
+        id: 'calibrate_profile',
+        title: L({
+          pt: 'Confirmar perfil, trilho de competências e postura do Tutor Kudu',
+          en: 'Confirm profile, competency track, and Tutor Kudu posture',
+          fr: 'Confirmer le profil, les compétences et la posture du Tuteur Kudu',
+        }),
+        detail: L({
+          pt: 'Preferências guardadas e sincronizadas com as Configurações.',
+          en: 'Preferences saved and synced with Settings.',
+          fr: 'Préférences enregistrées et synchronisées avec les Paramètres.',
+        }),
+      },
+      {
+        id: 'upload_first_source',
+        title: L({
+          pt: 'Importar o primeiro manual, norma ou relatório (PDF / TXT)',
+          en: 'Import your first manual, standard, or report (PDF / TXT)',
+          fr: 'Importer votre premier manuel, norme ou rapport (PDF / TXT)',
+        }),
+        detail: L({
+          pt: 'Disponível de imediato no leitor privado da Smart Library.',
+          en: 'Available immediately in your private Smart Library reader.',
+          fr: 'Disponible immédiatement dans votre lecteur privé Smart Library.',
+        }),
+      },
+      {
+        id: 'review_tutor_settings',
+        title: L({
+          pt: 'Rever a janela horária e exportação de dados nas Configurações',
+          en: 'Review study schedule and data export in Settings',
+          fr: 'Vérifier le créneau horaire et l’exportation dans les Paramètres',
+        }),
+        detail: L({
+          pt: 'Acesso rápido à portabilidade JSON e ao tema Claro/Escuro.',
+          en: 'Quick access to JSON portability and Light/Dark theme.',
+          fr: 'Accès rapide à la portabilité JSON et au thème Clair/Sombre.',
+        }),
+      },
+    ],
+    [locale],
+  );
+
   const [step, setStep] = useState<number>(() =>
-    Math.min(4, Math.max(1, initial?.currentStep ?? 1)),
+    Math.min(5, Math.max(1, initial?.currentStep ?? 1)),
   );
   const [seniority, setSeniority] = useState<ExecutiveSeniority>(
     execInit?.seniority ?? 'manager',
@@ -107,7 +277,7 @@ export function ExecutiveOnboarding() {
   const [competencyTracks, setCompetencyTracks] = useState<string[]>(
     execInit?.competencyTracks?.length
       ? execInit.competencyTracks
-      : ['Análise de Risco & Compliance', 'Gestão Estratégica'],
+      : [competencyTrackOptions[0], competencyTrackOptions[1]],
   );
   const [tutorPosture, setTutorPosture] = useState<TutorPosture>(
     initial?.tutorPosture ?? 'balanced',
@@ -116,23 +286,19 @@ export function ExecutiveOnboarding() {
     initial?.studyWindowPreset ?? 'morning',
   );
 
-  // Step 2: Regulatory & Risk
   const [regulatoryFrameworks, setRegulatoryFrameworks] = useState<string[]>(
     execInit?.regulatoryFrameworks?.length
       ? execInit.regulatoryFrameworks
-      : ['Lei n.º 22/11 (APD Angola — Protecção de Dados)', 'Normas IFRS / Relato Financeiro'],
+      : [normativeFrameworks[0], normativeFrameworks[2]],
   );
   const [customFramework, setCustomFramework] = useState('');
   const [tutorRigorThreshold, setTutorRigorThreshold] = useState<number>(
     execInit?.tutorRigorThreshold ?? 88,
   );
   const [stressScenarios, setStressScenarios] = useState<string[]>(
-    execInit?.stressScenarios?.length
-      ? execInit.stressScenarios
-      : ['Auditoria de Conformidade Documental'],
+    execInit?.stressScenarios?.length ? execInit.stressScenarios : [stressScenarioOptions[0]],
   );
 
-  // Step 3: Team & Sandbox
   const [teamDraftMembers, setTeamDraftMembers] = useState<OnboardingTeamDraftMember[]>(
     execInit?.teamDraftMembers ?? [],
   );
@@ -145,18 +311,15 @@ export function ExecutiveOnboarding() {
     execInit?.socraticChallenges ?? true,
   );
 
-  // Step 4: Day 1 Checklist
   const [dayOneChecklist, setDayOneChecklist] = useState<Record<string, boolean>>({
     calibrate_profile: true,
     upload_first_source: documents.length > 0,
     review_tutor_settings: false,
     ...(initial?.dayOneChecklist ?? {}),
   });
-
   const [saving, setSaving] = useState(false);
 
-  const selectedWindow =
-    REVIEW_WINDOWS.find((w) => w.id === windowPreset) ?? REVIEW_WINDOWS[0];
+  const selectedWindow = reviewWindows.find((w) => w.id === windowPreset) ?? reviewWindows[0];
 
   const toggleItem = (
     list: string[],
@@ -184,7 +347,8 @@ export function ExecutiveOnboarding() {
   const handleAddTeamDraft = (e: React.FormEvent) => {
     e.preventDefault();
     const n = memberName.trim();
-    const r = memberRole.trim() || 'Analista / Colega';
+    const r =
+      memberRole.trim() || L({ pt: 'Analista / Colega', en: 'Analyst / Peer', fr: 'Analyste / Collègue' });
     if (!n || teamDraftMembers.length >= 10) return;
     setTeamDraftMembers((prev) => [...prev, { name: n, role: r }]);
     setMemberName('');
@@ -231,8 +395,15 @@ export function ExecutiveOnboarding() {
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Não foi possível guardar o passo',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Não foi possível guardar o passo',
+          en: 'Could not save this step',
+          fr: "Impossible d'enregistrer cette étape",
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setSaving(false);
@@ -246,8 +417,16 @@ export function ExecutiveOnboarding() {
       navigate('home');
       pushToast({
         tone: 'info',
-        title: 'Calibração guardada para mais tarde',
-        description: `Podes retomar no Passo ${step} através do Dashboard ou das Configurações.`,
+        title: L({
+          pt: 'Calibração guardada para mais tarde',
+          en: 'Calibration saved for later',
+          fr: 'Calibration enregistrée pour plus tard',
+        }),
+        description: L({
+          pt: `Podes retomar no Passo ${step} através do Dashboard ou das Configurações.`,
+          en: `You can resume at Step ${step} from the Dashboard or Settings.`,
+          fr: `Vous pouvez reprendre à l'Étape ${step} depuis le Tableau de Bord ou les Paramètres.`,
+        }),
       });
     } catch {
       navigate('home');
@@ -259,18 +438,33 @@ export function ExecutiveOnboarding() {
   const handleComplete = async () => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(4, 'completed'));
+      await updateOnboarding(buildPayload(5, 'completed'));
       navigate('home');
       pushToast({
         tone: 'success',
-        title: 'Workspace Profissional calibrado',
-        description: 'As tuas fontes, foco normativo e preferências executivas estão activos.',
+        title: L({
+          pt: 'Workspace Profissional calibrado',
+          en: 'Professional Workspace calibrated',
+          fr: 'Espace Professionnel calibré',
+        }),
+        description: L({
+          pt: 'As tuas fontes, foco normativo e preferências executivas estão activos.',
+          en: 'Your sources, regulatory focus, and executive preferences are now active.',
+          fr: 'Vos sources, votre suivi réglementaire et vos préférences exécutives sont actifs.',
+        }),
       });
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Erro ao concluir calibração',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Erro ao concluir calibração',
+          en: 'Error finishing calibration',
+          fr: 'Erreur lors de la finalisation',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setSaving(false);
@@ -279,47 +473,80 @@ export function ExecutiveOnboarding() {
 
   const stepHeaders: Record<number, { title: string; subtitle: string }> = {
     1: {
-      title: 'Repositórios Documentais e Trilho de Competências',
-      subtitle:
-        'Carrega manuais, políticas ou relatórios (PDF/TXT) para a tua biblioteca privada e define o teu perfil de senioridade e acompanhamento do Tutor Kudu.',
+      title: L({
+        pt: 'Repositórios Documentais e Trilho de Competências',
+        en: 'Document Repositories & Competency Track',
+        fr: 'Référentiels Documentaires et Parcours de Compétences',
+      }),
+      subtitle: L({
+        pt: 'Carrega manuais, políticas ou relatórios (PDF/TXT) para a tua biblioteca privada e define o teu perfil de senioridade e acompanhamento do Tutor Kudu.',
+        en: 'Upload manuals, policies, or reports (PDF/TXT) to your private library and configure your seniority and Tutor Kudu guidance.',
+        fr: 'Importez manuels, politiques ou rapports (PDF/TXT) dans votre bibliothèque privée et définissez votre séniorité et votre Tuteur Kudu.',
+      }),
     },
     2: {
-      title: 'Foco Regulatório, Rigor Documental e Cenários',
-      subtitle:
-        'Indica os quadros normativos que acompanhas no dia-a-dia e o grau de exigência documental pretendido para as sínteses e verificações.',
+      title: L({
+        pt: 'Foco Regulatório, Rigor Documental e Cenários',
+        en: 'Regulatory Focus, Documentary Rigor & Scenarios',
+        fr: 'Conformité Réglementaire, Rigueur Documentaire et Scénarios',
+      }),
+      subtitle: L({
+        pt: 'Indica os quadros normativos que acompanhas no dia-a-dia e o grau de exigência documental pretendido para as sínteses e verificações.',
+        en: 'Select the regulatory frameworks you track daily and the evidence threshold expected for syntheses and checks.',
+        fr: 'Indiquez les cadres réglementaires suivis au quotidien et le niveau de rigueur documentaire exigé.',
+      }),
     },
     3: {
-      title: 'Contexto de Equipa e Preparação de Sandbox',
-      subtitle:
-        'Regista as áreas ou colegas com quem colaboras e calibra as preferências de mentoria. A gestão multi-utilizador completa entra com o perfil Corporativo (Fase F2/F3).',
+      title: L({
+        pt: 'Contexto de Equipa e Preparação de Sandbox',
+        en: 'Team Context & Sandbox Setup',
+        fr: "Contexte d'Équipe et Préparation Sandbox",
+      }),
+      subtitle: L({
+        pt: 'Regista as áreas ou colegas com quem colaboras e calibra as preferências de mentoria para o teu workspace.',
+        en: 'Record the roles or peers you collaborate with and calibrate mentoring preferences for your workspace.',
+        fr: 'Enregistrez les rôles ou collègues avec lesquels vous collaborez et calibrez vos préférences de mentorat.',
+      }),
     },
     4: {
-      title: 'Prontidão Operacional — Arranque do Dia 1',
-      subtitle:
-        'Confirma a tua lista de arranque e entra no Cockpit Principal com o teu workspace profissional configurado.',
+      title: L({
+        pt: 'Prontidão Operacional — Arranque do Dia 1',
+        en: 'Operational Readiness — Day-1 Launch',
+        fr: 'Préparation Opérationnelle — Jour 1',
+      }),
+      subtitle: L({
+        pt: 'Confirma a tua lista de arranque antes de afinar o teu perfil de aprendizagem no último passo rápido.',
+        en: 'Confirm your day-one checklist before fine-tuning your learning profile in the final quick step.',
+        fr: "Confirmez votre liste de démarrage avant d'ajuster votre profil d'apprentissage à la dernière étape.",
+      }),
     },
+    5: { title: '', subtitle: '' },
   };
 
   return (
     <OnboardingShell
-      modeLabel="Onboarding Profissional · Executivo & Academias"
-      userLine={`${user?.name ?? 'Profissional'} · ${user?.institution ?? 'Formação Profissional'}`}
+      modeLabel={L({
+        pt: 'Onboarding Profissional · Executivo & Academias',
+        en: 'Professional Onboarding · Executive & Academies',
+        fr: 'Intégration Professionnelle · Exécutif & Académies',
+      })}
+      userLine={`${user?.name ?? L({ pt: 'Profissional', en: 'Professional', fr: 'Professionnel' })} · ${user?.institution ?? L({ pt: 'Formação Profissional', en: 'Professional Training', fr: 'Formation Professionnelle' })}`}
       title={stepHeaders[step].title}
       subtitle={stepHeaders[step].subtitle}
-      steps={EXECUTIVE_STEPS}
+      steps={executiveSteps}
       activeStep={step}
       onSelectStep={(s) => void persistAndMove(s)}
       onDefer={() => void handleDefer()}
       saving={saving}
       footerLeft={
-        step === 1 ? (
+        step === 5 ? undefined : step === 1 ? (
           <button
             type="button"
             onClick={() => void handleDefer()}
             disabled={saving}
             className="h-10 rounded-xl px-4 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
           >
-            Configurar Mais Tarde
+            {L({ pt: 'Configurar Mais Tarde', en: 'Set Up Later', fr: 'Configurer Plus Tard' })}
           </button>
         ) : (
           <button
@@ -329,12 +556,18 @@ export function ExecutiveOnboarding() {
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Voltar ao Passo {step - 1}</span>
+            <span>
+              {L({
+                pt: `Voltar ao Passo ${step - 1}`,
+                en: `Back to Step ${step - 1}`,
+                fr: `Retour à l'Étape ${step - 1}`,
+              })}
+            </span>
           </button>
         )
       }
       footerRight={
-        step < 4 ? (
+        step === 5 ? undefined : (
           <button
             type="button"
             disabled={saving}
@@ -342,56 +575,59 @@ export function ExecutiveOnboarding() {
             className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-bg-navy)] px-5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
           >
             <span>
-              {step === 1
-                ? 'Avançar para Foco Regulatório (Passo 2)'
-                : step === 2
-                  ? 'Avançar para Equipa & Sandbox (Passo 3)'
-                  : 'Avançar para Prontidão Dia 1 (Passo 4)'}
+              {L({
+                pt: `Avançar para ${executiveSteps[step]?.title ?? `Passo ${step + 1}`}`,
+                en: `Continue to ${executiveSteps[step]?.title ?? `Step ${step + 1}`}`,
+                fr: `Continuer vers ${executiveSteps[step]?.title ?? `Étape ${step + 1}`}`,
+              })}
             </span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleComplete()}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-action-primary)] px-5 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            <span>Concluir Onboarding &amp; Entrar no Cockpit</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         )
       }
     >
-      {/* STEP 1: REPOSITÓRIOS & COMPETÊNCIAS (4-Card Bento) */}
       {step === 1 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Card 1: Real PDF/TXT Uploader */}
           <section className="lg:col-span-7 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6">
             <OnboardingFileUploader
-              defaultDiscipline={competencyTracks[0] ?? 'Profissional'}
-              heading="Ingestão de Manuais, SOPs e Relatórios"
-              description="Carrega ficheiros PDF ou texto (.txt) de estudo executivo ou regulatório. Ficam privados na tua conta e imediatamente legíveis."
+              defaultDiscipline={
+                competencyTracks[0] ?? L({ pt: 'Profissional', en: 'Professional', fr: 'Professionnel' })
+              }
+              heading={L({
+                pt: 'Ingestão de Manuais, SOPs e Relatórios',
+                en: 'Ingest Manuals, SOPs & Reports',
+                fr: 'Importation de Manuels, Procédures et Rapports',
+              })}
+              description={L({
+                pt: 'Carrega ficheiros PDF ou texto (.txt) de estudo executivo ou regulatório. Ficam privados na tua conta e imediatamente legíveis.',
+                en: 'Upload executive or regulatory PDF or text (.txt) files. They remain private to your account and immediately readable.',
+                fr: 'Importez des fichiers PDF ou texte (.txt) réglementaires ou métiers. Ils restent privés et immédiatement lisibles.',
+              })}
               onUploaded={() =>
                 setDayOneChecklist((prev) => ({ ...prev, upload_first_source: true }))
               }
             />
           </section>
 
-          {/* Card 2: Seniority & Competency Tracks */}
           <div className="lg:col-span-5 space-y-6">
             <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Briefcase className="h-4 w-4 text-[var(--color-action-primary)]" />
-                  <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                    Nível de Senioridade &amp; Trilho
-                  </h2>
-                </div>
+              <div className="flex items-center gap-2">
+                <Briefcase className="h-4 w-4 text-[var(--color-action-primary)]" />
+                <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
+                  {L({
+                    pt: 'Nível de Senioridade & Trilho',
+                    en: 'Seniority Level & Track',
+                    fr: 'Niveau de Séniorité & Parcours',
+                  })}
+                </h2>
               </div>
 
-              <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Senioridade">
-                {SENIORITY_TIERS.map((tier) => {
+              <div
+                className="grid grid-cols-1 gap-2"
+                role="radiogroup"
+                aria-label={L({ pt: 'Senioridade', en: 'Seniority', fr: 'Séniorité' })}
+              >
+                {seniorityTiers.map((tier) => {
                   const active = seniority === tier.id;
                   return (
                     <button
@@ -415,10 +651,14 @@ export function ExecutiveOnboarding() {
 
               <div className="space-y-2 pt-2 border-t border-[var(--color-border-default)]">
                 <p className="text-xs font-semibold text-[var(--color-text-primary)]">
-                  Competências prioritárias ({competencyTracks.length})
+                  {L({
+                    pt: `Competências prioritárias (${competencyTracks.length})`,
+                    en: `Priority competencies (${competencyTracks.length})`,
+                    fr: `Compétences prioritaires (${competencyTracks.length})`,
+                  })}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {COMPETENCY_TRACKS.map((track) => {
+                  {competencyTrackOptions.map((track) => {
                     const active = competencyTracks.includes(track);
                     return (
                       <button
@@ -441,20 +681,47 @@ export function ExecutiveOnboarding() {
             </section>
           </div>
 
-          {/* Card 3: Tutor Posture & Review Window */}
           <section className="lg:col-span-7 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[var(--color-action-primary)]" />
               <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                Postura do Tutor Kudu &amp; Janela Executiva de Revisão
+                {L({
+                  pt: 'Postura do Tutor Kudu & Janela Executiva de Revisão',
+                  en: 'Tutor Kudu Posture & Executive Review Window',
+                  fr: 'Posture du Tuteur Kudu & Créneau de Révision',
+                })}
               </h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {[
-                { id: 'proactive' as const, title: 'Socrático Crítico', sub: 'Questiona premissas (Nível 3)' },
-                { id: 'balanced' as const, title: 'Consultivo Equilibrado', sub: 'Síntese + verificação (Nível 2)' },
-                { id: 'passive' as const, title: 'Briefing Directo', sub: 'Objectivo e conciso (Nível 1)' },
+                {
+                  id: 'proactive' as const,
+                  title: L({ pt: 'Socrático Crítico', en: 'Critical Socratic', fr: 'Socratique Critique' }),
+                  sub: L({
+                    pt: 'Questiona premissas (Nível 3)',
+                    en: 'Challenges assumptions (Level 3)',
+                    fr: 'Questionne les hypothèses (Niv. 3)',
+                  }),
+                },
+                {
+                  id: 'balanced' as const,
+                  title: L({ pt: 'Consultivo Equilibrado', en: 'Balanced Advisory', fr: 'Consultatif Équilibré' }),
+                  sub: L({
+                    pt: 'Síntese + verificação (Nível 2)',
+                    en: 'Synthesis + checks (Level 2)',
+                    fr: 'Synthèse + vérification (Niv. 2)',
+                  }),
+                },
+                {
+                  id: 'passive' as const,
+                  title: L({ pt: 'Briefing Directo', en: 'Direct Briefing', fr: 'Briefing Direct' }),
+                  sub: L({
+                    pt: 'Objectivo e conciso (Nível 1)',
+                    en: 'Concise & direct (Level 1)',
+                    fr: 'Objectif et concis (Niv. 1)',
+                  }),
+                },
               ].map((opt) => {
                 const active = tutorPosture === opt.id;
                 return (
@@ -476,7 +743,7 @@ export function ExecutiveOnboarding() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
-              {REVIEW_WINDOWS.map((w) => {
+              {reviewWindows.map((w) => {
                 const active = windowPreset === w.id;
                 return (
                   <button
@@ -496,43 +763,53 @@ export function ExecutiveOnboarding() {
             </div>
           </section>
 
-          {/* Card 4: Accreditation Roadmap Preview */}
           <section className="lg:col-span-5 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Award className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Credenciais &amp; Acreditação
+                  {L({
+                    pt: 'Credenciais & Acreditação',
+                    en: 'Credentials & Accreditation',
+                    fr: 'Crédits & Accréditation',
+                  })}
                 </h2>
               </div>
-              <span className="font-mono text-[11px] text-[var(--color-text-muted)]">Fase F3</span>
+              <span className="font-mono text-[11px] text-[var(--color-text-muted)]">Open Badges</span>
             </div>
             <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-              A emissão de credenciais verificáveis (Open Badges 3.0) e portfólios homologados para academias e empresas entra na Fase F3, utilizando o histórico real que construíres na plataforma.
+              {L({
+                pt: 'A emissão de credenciais verificáveis (Open Badges 3.0) e portfólios homologados para academias e empresas utiliza o histórico real que construíres na plataforma.',
+                en: 'Verifiable credentials (Open Badges 3.0) and certified portfolios for academies and enterprises build directly from your verified learning history.',
+                fr: 'Les certifications vérifiables (Open Badges 3.0) et portfolios homologués s’appuient directement sur votre historique réel sur la plateforme.',
+              })}
             </p>
           </section>
         </div>
       )}
 
-      {/* STEP 2: FOCO REGULATÓRIO & RISCO */}
       {step === 2 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left 7 cols: Normative Frameworks */}
           <section className="lg:col-span-7 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Scale className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Quadros Normativos e Referenciais Prioritários
+                  {L({
+                    pt: 'Quadros Normativos e Referenciais Prioritários',
+                    en: 'Priority Regulatory & Reference Frameworks',
+                    fr: 'Cadres Réglementaires et Référentiels Prioritaires',
+                  })}
                 </h2>
               </div>
               <span className="font-mono text-xs text-[var(--color-action-primary)] tabular-nums">
-                {regulatoryFrameworks.length} seleccionados
+                {regulatoryFrameworks.length}{' '}
+                {L({ pt: 'seleccionados', en: 'selected', fr: 'sélectionnés' })}
               </span>
             </div>
 
             <div className="space-y-2">
-              {Array.from(new Set([...NORMATIVE_FRAMEWORKS, ...regulatoryFrameworks])).map((fw) => {
+              {Array.from(new Set([...normativeFrameworks, ...regulatoryFrameworks])).map((fw) => {
                 const active = regulatoryFrameworks.includes(fw);
                 return (
                   <button
@@ -560,7 +837,11 @@ export function ExecutiveOnboarding() {
                 value={customFramework}
                 onChange={(e) => setCustomFramework(e.target.value)}
                 maxLength={90}
-                placeholder="Adicionar norma ou regulamento interno..."
+                placeholder={L({
+                  pt: 'Adicionar norma ou regulamento interno...',
+                  en: 'Add an internal standard or regulation...',
+                  fr: 'Ajouter une norme ou un règlement interne...',
+                })}
                 className="h-10 flex-1 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
               />
               <button
@@ -568,19 +849,22 @@ export function ExecutiveOnboarding() {
                 className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Adicionar</span>
+                <span>{L({ pt: 'Adicionar', en: 'Add', fr: 'Ajouter' })}</span>
               </button>
             </form>
           </section>
 
-          {/* Right 5 cols: Rigor Threshold + Stress Scenarios */}
           <div className="lg:col-span-5 space-y-6">
             <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <ShieldAlert className="h-4 w-4 text-[var(--color-action-primary)]" />
                   <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                    Rigor de Evidência Documental
+                    {L({
+                      pt: 'Rigor de Evidência Documental',
+                      en: 'Documentary Evidence Rigor',
+                      fr: 'Rigueur de Preuve Documentaire',
+                    })}
                   </h2>
                 </div>
                 <span className="font-mono text-base font-bold text-[var(--color-action-primary)] tabular-nums">
@@ -594,25 +878,37 @@ export function ExecutiveOnboarding() {
                 max={99}
                 value={tutorRigorThreshold}
                 onChange={(e) => setTutorRigorThreshold(Number(e.target.value))}
-                aria-label="Limiar de rigor documental"
+                aria-label={L({
+                  pt: 'Limiar de rigor documental',
+                  en: 'Documentary rigor threshold',
+                  fr: 'Seuil de rigueur documentaire',
+                })}
                 className="w-full accent-[var(--color-action-primary)] cursor-pointer"
               />
               <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                Define o nível de exigência de ancoragem nas tuas fontes antes de o Tutor Kudu aceitar conclusões sem citação verificada (aplicado na camada de IA na Fase F2).
+                {L({
+                  pt: 'Define o nível de exigência de ancoragem nas tuas fontes antes de o Tutor Kudu aceitar conclusões sem citação verificada.',
+                  en: 'Sets the required source-grounding threshold before Tutor Kudu accepts conclusions without verified citations.',
+                  fr: 'Définit le niveau d’ancrage exigé dans vos sources avant que le Tuteur Kudu n’accepte une conclusion sans citation vérifiée.',
+                })}
               </p>
             </section>
 
             <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-3.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Cenários Práticos de Interesse
+                  {L({
+                    pt: 'Cenários Práticos de Interesse',
+                    en: 'Practical Scenarios of Interest',
+                    fr: "Scénarios Pratiques d'Intérêt",
+                  })}
                 </h2>
                 <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                  Simulação F3
+                  {L({ pt: 'Simulação', en: 'Simulation', fr: 'Simulation' })}
                 </span>
               </div>
               <div className="space-y-2">
-                {STRESS_SCENARIOS.map((scenario) => {
+                {stressScenarioOptions.map((scenario) => {
                   const active = stressScenarios.includes(scenario);
                   return (
                     <button
@@ -636,20 +932,22 @@ export function ExecutiveOnboarding() {
         </div>
       )}
 
-      {/* STEP 3: EQUIPA & SANDBOX */}
       {step === 3 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left 7 cols: Team Context Draft + Corporate Profile Evolution Note */}
           <section className="lg:col-span-7 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-                  Contexto de Equipa (Rascunho Organizacional)
+                  {L({
+                    pt: 'Contexto de Equipa (Rascunho Organizacional)',
+                    en: 'Team Context (Organizational Draft)',
+                    fr: "Contexte d'Équipe (Brouillon Organisationnel)",
+                  })}
                 </h2>
               </div>
               <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                Multi-utilizador na Fase F2/F3
+                {L({ pt: 'Planeamento', en: 'Planning', fr: 'Planification' })}
               </span>
             </div>
 
@@ -657,9 +955,17 @@ export function ExecutiveOnboarding() {
               <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
               <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
                 <strong className="text-[var(--color-text-primary)]">
-                  Preparação para o Perfil Corporativo / Institucional:
+                  {L({
+                    pt: 'Preparação para o Perfil Corporativo / Institucional:',
+                    en: 'Ready for Corporate / Institutional Profile:',
+                    fr: 'Préparation au Profil Corporate / Institutionnel :',
+                  })}
                 </strong>{' '}
-                nesta versão F1 o teu workspace é estritamente individual e privado. Podes registar aqui os papéis da tua equipa como rascunho de planeamento; convites reais, bibliotecas partilhadas e controlo de permissões (RBAC) serão activados com o módulo Corporativo.
+                {L({
+                  pt: 'o teu workspace actual é estritamente individual e privado. Podes registar aqui os papéis da tua equipa como rascunho de planeamento para futura colaboração.',
+                  en: 'your current workspace is strictly individual and private. You can list your team roles here as a planning draft for future collaboration.',
+                  fr: 'votre espace actuel est strictement individuel et privé. Vous pouvez lister ici les rôles de votre équipe pour une future collaboration.',
+                })}
               </p>
             </div>
 
@@ -669,7 +975,11 @@ export function ExecutiveOnboarding() {
                 value={memberName}
                 onChange={(e) => setMemberName(e.target.value)}
                 maxLength={60}
-                placeholder="Nome ou função (ex.: Analista de Risco)"
+                placeholder={L({
+                  pt: 'Nome ou função (ex.: Analista de Risco)',
+                  en: 'Name or role (e.g. Risk Analyst)',
+                  fr: 'Nom ou fonction (ex. : Analyste Risques)',
+                })}
                 className="sm:col-span-5 h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
               />
               <input
@@ -677,7 +987,11 @@ export function ExecutiveOnboarding() {
                 value={memberRole}
                 onChange={(e) => setMemberRole(e.target.value)}
                 maxLength={60}
-                placeholder="Área / Departamento (ex.: Compliance)"
+                placeholder={L({
+                  pt: 'Área / Departamento (ex.: Compliance)',
+                  en: 'Area / Department (e.g. Compliance)',
+                  fr: 'Département (ex. : Conformité)',
+                })}
                 className="sm:col-span-5 h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
               />
               <button
@@ -685,13 +999,17 @@ export function ExecutiveOnboarding() {
                 className="sm:col-span-2 inline-flex h-10 items-center justify-center gap-1 rounded-xl bg-[var(--color-bg-navy)] px-3 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Juntar</span>
+                <span>{L({ pt: 'Juntar', en: 'Add', fr: 'Ajouter' })}</span>
               </button>
             </form>
 
             {teamDraftMembers.length === 0 ? (
               <p className="text-xs text-[var(--color-text-muted)]">
-                Nenhum membro em rascunho. Podes avançar mesmo que trabalhes de forma individual.
+                {L({
+                  pt: 'Nenhum membro em rascunho. Podes avançar mesmo que trabalhes de forma individual.',
+                  en: 'No draft members yet. You can continue even if you work individually.',
+                  fr: 'Aucun membre en brouillon. Vous pouvez continuer même si vous travaillez seul.',
+                })}
               </p>
             ) : (
               <div className="space-y-2">
@@ -705,13 +1023,22 @@ export function ExecutiveOnboarding() {
                         {member.name}
                       </p>
                       <p className="text-[11px] text-[var(--color-text-secondary)]">
-                        {member.role} · Rascunho local (sem envio de convite em F1)
+                        {member.role} ·{' '}
+                        {L({
+                          pt: 'Rascunho local (sem envio de convite)',
+                          en: 'Local draft (no invite sent)',
+                          fr: 'Brouillon local (aucune invitation envoyée)',
+                        })}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => removeTeamDraft(idx)}
-                      aria-label={`Remover ${member.name}`}
+                      aria-label={L({
+                        pt: `Remover ${member.name}`,
+                        en: `Remove ${member.name}`,
+                        fr: `Supprimer ${member.name}`,
+                      })}
                       className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-status-error-bg)] hover:text-[var(--color-status-error)] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -722,19 +1049,30 @@ export function ExecutiveOnboarding() {
             )}
           </section>
 
-          {/* Right 5 cols: Mentoring & Sandbox Preferences */}
           <section className="lg:col-span-5 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
             <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Preferências de Mentoria &amp; Desafios Práticos
+              {L({
+                pt: 'Preferências de Mentoria & Desafios Práticos',
+                en: 'Mentoring & Practical Challenge Preferences',
+                fr: 'Préférences de Mentorat & Défis Pratiques',
+              })}
             </h2>
 
             <label className="flex items-center justify-between gap-3 rounded-xl bg-[var(--color-bg-subtle)] p-4 cursor-pointer">
               <div>
                 <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                  Mentoria guiada sobre documentos internos
+                  {L({
+                    pt: 'Mentoria guiada sobre documentos internos',
+                    en: 'Guided mentoring on internal documents',
+                    fr: 'Mentorat guidé sur vos documents internes',
+                  })}
                 </p>
                 <p className="text-[11px] text-[var(--color-text-secondary)]">
-                  Activa explicações orientadas a decisão quando o Tutor Kudu estiver disponível em F2.
+                  {L({
+                    pt: 'Activa explicações orientadas a decisão com o Tutor Kudu.',
+                    en: 'Enables decision-oriented explanations with Tutor Kudu.',
+                    fr: 'Active des explications orientées décision avec le Tuteur Kudu.',
+                  })}
                 </p>
               </div>
               <input
@@ -748,10 +1086,18 @@ export function ExecutiveOnboarding() {
             <label className="flex items-center justify-between gap-3 rounded-xl bg-[var(--color-bg-subtle)] p-4 cursor-pointer">
               <div>
                 <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                  Desafios socráticos de validação de risco
+                  {L({
+                    pt: 'Desafios socráticos de validação de risco',
+                    en: 'Socratic risk-validation challenges',
+                    fr: 'Défis socratiques de validation des risques',
+                  })}
                 </p>
                 <p className="text-[11px] text-[var(--color-text-secondary)]">
-                  Simula contra-argumentos e perguntas de auditoria antes de fechar uma análise (Fase F2/F3).
+                  {L({
+                    pt: 'Simula contra-argumentos e perguntas de auditoria antes de fechar uma análise.',
+                    en: 'Simulates counter-arguments and audit questions before closing an analysis.',
+                    fr: "Simule des contre-arguments et questions d'audit avant de clôturer une analyse.",
+                  })}
                 </p>
               </div>
               <input
@@ -765,35 +1111,48 @@ export function ExecutiveOnboarding() {
         </div>
       )}
 
-      {/* STEP 4: PRONTIDÃO — DIA 1 (3-Column Executive Desk Summary) */}
       {step === 4 && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-          {/* Col 1: Configured Context Summary */}
           <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 flex flex-col justify-between gap-4">
             <div className="space-y-4">
               <p className="font-mono text-xs font-semibold text-[var(--color-action-primary)]">
-                01. Contexto Configurado
+                {L({
+                  pt: '01. Contexto Configurado',
+                  en: '01. Configured Context',
+                  fr: '01. Contexte Configuré',
+                })}
               </p>
               <div className="space-y-3 text-xs">
                 <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5">
-                  <p className="text-[11px] text-[var(--color-text-muted)]">Perfil &amp; Rigor</p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {L({ pt: 'Perfil & Rigor', en: 'Profile & Rigor', fr: 'Profil & Rigueur' })}
+                  </p>
                   <p className="mt-0.5 font-bold text-[var(--color-text-primary)]">
-                    {seniority === 'executive'
-                      ? 'Direcção / Executivo'
-                      : seniority === 'manager'
-                        ? 'Gestor / Coordenador'
-                        : 'Analista / Especialista'}{' '}
-                    · Rigor {tutorRigorThreshold}%
+                    {seniorityTiers.find((t) => t.id === seniority)?.label} ·{' '}
+                    {L({ pt: 'Rigor', en: 'Rigor', fr: 'Rigueur' })} {tutorRigorThreshold}%
                   </p>
                 </div>
                 <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5">
-                  <p className="text-[11px] text-[var(--color-text-muted)]">Biblioteca Privada</p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {L({ pt: 'Biblioteca Privada', en: 'Private Library', fr: 'Bibliothèque Privée' })}
+                  </p>
                   <p className="mt-0.5 font-mono font-bold text-[var(--color-text-primary)] tabular-nums">
-                    {documents.length} documento(s) PDF/TXT prontos
+                    {documents.length}{' '}
+                    {L({
+                      pt: 'documento(s) PDF/TXT prontos',
+                      en: 'PDF/TXT document(s) ready',
+                      fr: 'document(s) PDF/TXT prêts',
+                    })}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5">
-                  <p className="text-[11px] text-[var(--color-text-muted)]">Quadros Normativos</p>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {L({
+                      pt: 'Quadros Normativos',
+                      en: 'Regulatory Frameworks',
+                      fr: 'Cadres Réglementaires',
+                    })}
+                  </p>
                   <p className="mt-0.5 font-medium text-[var(--color-text-primary)]">
                     {regulatoryFrameworks.slice(0, 3).join(' · ')}
                   </p>
@@ -802,30 +1161,37 @@ export function ExecutiveOnboarding() {
             </div>
 
             <p className="text-[11px] text-[var(--color-text-muted)] border-t border-[var(--color-border-default)] pt-3">
-              Feeds externos de mercado e repositórios corporativos partilhados entram nas fases F2/F3.
+              {L({
+                pt: 'Feeds externos de mercado e repositórios corporativos partilhados integram-se sem perder a tua biblioteca.',
+                en: 'External market feeds and shared corporate repositories integrate seamlessly with your library.',
+                fr: 'Les flux externes et référentiels partagés s’intègrent sans perdre votre bibliothèque.',
+              })}
             </p>
           </section>
 
-          {/* Col 2: Interactive Day-1 Missions Checklist */}
           <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
             <div className="flex items-center justify-between">
               <p className="font-mono text-xs font-semibold text-[var(--color-action-primary)]">
-                02. Missões do Dia 1
+                {L({
+                  pt: '02. Missões do Dia 1',
+                  en: '02. Day-1 Missions',
+                  fr: '02. Missions du Jour 1',
+                })}
               </p>
               <span className="font-mono text-[11px] text-[var(--color-text-muted)] tabular-nums">
                 {
-                  DAY_ONE_MISSIONS.filter((m) =>
+                  dayOneMissions.filter((m) =>
                     m.id === 'upload_first_source'
                       ? dayOneChecklist[m.id] || documents.length > 0
                       : Boolean(dayOneChecklist[m.id]),
                   ).length
                 }
-                /{DAY_ONE_MISSIONS.length}
+                /{dayOneMissions.length}
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {DAY_ONE_MISSIONS.map((mission) => {
+              {dayOneMissions.map((mission) => {
                 const checked =
                   mission.id === 'upload_first_source'
                     ? Boolean(dayOneChecklist[mission.id]) || documents.length > 0
@@ -865,29 +1231,66 @@ export function ExecutiveOnboarding() {
             </div>
           </section>
 
-          {/* Col 3: Deep Navy Executive Readiness Card */}
           <section className="rounded-2xl bg-[var(--color-bg-navy)] p-6 text-white flex flex-col justify-between gap-5">
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#7DD3FC]">
                 <Sparkles className="h-4 w-4" />
-                <span>03. Prontidão Executiva</span>
+                <span>
+                  {L({
+                    pt: '03. Prontidão Executiva',
+                    en: '03. Executive Readiness',
+                    fr: '03. Préparation Exécutive',
+                  })}
+                </span>
               </div>
               <h2 className="text-lg font-bold text-white">
-                O teu espaço profissional está calibrado
+                {L({
+                  pt: 'O teu espaço profissional está calibrado',
+                  en: 'Your professional workspace is calibrated',
+                  fr: 'Votre espace professionnel est calibré',
+                })}
               </h2>
               <p className="text-xs leading-relaxed text-slate-300">
-                A tua janela de revisão ({selectedWindow.start}–{selectedWindow.end}), postura do Tutor Kudu e documentos carregados estão sincronizados com a tua conta e prontos a consultar no Cockpit.
+                {L({
+                  pt: `A tua janela de revisão (${selectedWindow.start}–${selectedWindow.end}), postura do Tutor Kudu e documentos carregados estão sincronizados com a tua conta e prontos a consultar no Cockpit.`,
+                  en: `Your review window (${selectedWindow.start}–${selectedWindow.end}), Tutor Kudu posture, and uploaded documents are synced and ready in your Cockpit.`,
+                  fr: `Votre créneau de révision (${selectedWindow.start}–${selectedWindow.end}), la posture du Tuteur Kudu et vos documents sont synchronisés dans votre Cockpit.`,
+                })}
               </p>
             </div>
 
             <div className="rounded-xl bg-white/[0.06] p-3.5 text-xs text-slate-200 space-y-1">
-              <p className="font-semibold text-white">Próxima evolução do teu perfil</p>
+              <p className="font-semibold text-white">
+                {L({
+                  pt: 'Próxima evolução do teu perfil',
+                  en: 'Next evolution of your profile',
+                  fr: 'Prochaine évolution de votre profil',
+                })}
+              </p>
               <p className="text-[11px] leading-relaxed text-slate-300">
-                Os teus dados de foco regulatório e rascunho de equipa ({teamDraftMembers.length} registo(s)) ficam preparados para migração directa caso actives uma conta Corporativa/Institucional nas fases seguintes.
+                {L({
+                  pt: `Os teus dados de foco regulatório e rascunho de equipa (${teamDraftMembers.length} registo(s)) ficam preparados para migração directa caso actives uma conta Corporativa/Institucional.`,
+                  en: `Your regulatory focus and team draft (${teamDraftMembers.length} entry/entries) are ready for seamless migration if you enable a Corporate account.`,
+                  fr: `Votre suivi réglementaire et brouillon d'équipe (${teamDraftMembers.length} entrée(s)) sont prêts pour une migration vers un compte Corporate.`,
+                })}
               </p>
             </div>
           </section>
         </div>
+      )}
+
+      {step === 5 && (
+        <KuiOnboardingStep
+          profileType="professional"
+          saving={saving}
+          onBack={() => void persistAndMove(4)}
+          onFinish={handleComplete}
+          finishLabel={L({
+            pt: 'Concluir Onboarding & Entrar no Cockpit',
+            en: 'Finish Onboarding & Enter Cockpit',
+            fr: 'Terminer et Entrer dans le Cockpit',
+          })}
+        />
       )}
     </OnboardingShell>
   );

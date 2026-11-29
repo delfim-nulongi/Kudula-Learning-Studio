@@ -1,40 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BarChart3,
   Building2,
+  Camera,
   Check,
   ChevronDown,
   Columns2,
+  CreditCard,
+  Eye,
+  EyeOff,
+  Layers,
   LogIn,
   LogOut,
   Menu,
   Monitor,
   Moon,
   PanelRight,
+  ReceiptText,
   RotateCcw,
+  Settings,
   Sun,
   Upload,
-  User,
 } from 'lucide-react';
+import { useCommercial } from '@/src/lib/commercial/commercialContext';
+import { pickLocale } from '@/src/lib/i18n';
+import { useKudu } from '@/src/lib/kudu/kuduContext';
 import { useApp } from '@/src/stores/appContext';
 import type { RouteId, ThemeMode } from '@/src/types/contracts';
+import { AvatarEditorModal } from '../profile/AvatarEditorModal';
+import { UserAvatar } from '../profile/UserAvatar';
 import { Button } from '../ui/Button';
-
-const ROUTE_TITLES: Record<RouteId, { section: string; page: string }> = {
-  onboarding: { section: 'Onboarding', page: 'Calibração Inicial' },
-  home: { section: 'Kudula Workspace', page: 'Início' },
-  library: { section: 'Smart Library', page: 'Biblioteca Pessoal' },
-  import: { section: 'Smart Library', page: 'Importação de Fontes' },
-  studio: { section: 'Aprendizagem', page: 'Estúdio de Aprendizagem' },
-  career: { section: 'Arquitectura F7', page: 'Career Hub — Base Estratégica' },
-  settings: { section: 'Plataforma', page: 'Configurações' },
-  'theme-validator': { section: 'Validação DS v2.0', page: 'Comparador Light/Dark (SCR-210)' },
-};
-
-const THEME_OPTIONS: Array<{ mode: ThemeMode; label: string; icon: React.ReactNode }> = [
-  { mode: 'light', label: 'Canónico Claro (Daylight)', icon: <Sun className="h-3.5 w-3.5" /> },
-  { mode: 'dark', label: 'Obsidian Navy (Escuro)', icon: <Moon className="h-3.5 w-3.5" /> },
-  { mode: 'system', label: 'Sincronizar SO', icon: <Monitor className="h-3.5 w-3.5" /> },
-];
+import { LanguageConfirmPicker } from '../ui/LanguageConfirmPicker';
 
 export function AppHeader() {
   const {
@@ -54,12 +50,19 @@ export function AppHeader() {
     signInFoundation,
     signOut,
     navigate,
+    openSettingsAtSection,
     replaySplash,
+    locale,
+    t,
   } = useApp();
+
+  const { snapshot: kuduSnapshot, updateKuduPreferences } = useKudu();
+  const { currentPlan, openSubscriptionArea } = useCommercial();
 
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [wsMenuOpen, setWsMenuOpen] = useState(false);
+  const [avatarModalOpen, setAvatarModalOpen] = useState(false);
 
   const headerRef = useRef<HTMLElement | null>(null);
 
@@ -75,7 +78,52 @@ export function AppHeader() {
     return () => document.removeEventListener('mousedown', onOutsideClick);
   }, []);
 
-  const routeInfo = ROUTE_TITLES[activeRoute];
+  const L = <T,>(map: { pt: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  const routeInfoMap: Record<RouteId, { section: string; page: string }> = {
+    onboarding: {
+      section: L({ pt: 'Onboarding', en: 'Onboarding', fr: 'Intégration' }),
+      page: L({ pt: 'Calibração Inicial', en: 'Initial Calibration', fr: 'Calibration Initiale' }),
+    },
+    home: { section: 'Kudula Workspace', page: t('nav.home') },
+    library: { section: 'Smart Library', page: t('nav.library') },
+    import: { section: 'Smart Library', page: t('shell.importSource') },
+    studio: { section: 'Learning Studio', page: t('nav.studio') },
+    career: { section: 'Kudula', page: t('nav.career') },
+    settings: { section: 'Kudula', page: t('nav.settings') },
+    'theme-validator': {
+      section: L({ pt: 'Design System', en: 'Design System', fr: 'Design System' }),
+      page: t('nav.themeValidator'),
+    },
+  };
+
+  const themeOptions: Array<{ mode: ThemeMode; label: string; icon: React.ReactNode }> = [
+    {
+      mode: 'light',
+      label: L({
+        pt: 'Canónico Claro (Daylight)',
+        en: 'Epistemic Daylight (Light)',
+        fr: 'Clair Canonique (Daylight)',
+      }),
+      icon: <Sun className="h-3.5 w-3.5" />,
+    },
+    {
+      mode: 'dark',
+      label: L({
+        pt: 'Obsidian Navy (Escuro)',
+        en: 'Obsidian Navy (Dark)',
+        fr: 'Obsidian Navy (Sombre)',
+      }),
+      icon: <Moon className="h-3.5 w-3.5" />,
+    },
+    {
+      mode: 'system',
+      label: L({ pt: 'Sincronizar SO', en: 'Sync with OS', fr: 'Synchroniser OS' }),
+      icon: <Monitor className="h-3.5 w-3.5" />,
+    },
+  ];
+
+  const routeInfo = routeInfoMap[activeRoute];
   const initials = user
     ? user.name
         .split(' ')
@@ -84,6 +132,15 @@ export function AppHeader() {
         .slice(0, 2)
         .toUpperCase()
     : 'KD';
+
+  const profileLabel =
+    user?.profileType === 'general_education'
+      ? t('auth.profile.general')
+      : user?.profileType === 'autodidact'
+        ? t('auth.profile.autodidact')
+        : user?.profileType === 'professional'
+          ? t('auth.profile.professional')
+          : t('auth.profile.university');
 
   return (
     <header
@@ -94,14 +151,14 @@ export function AppHeader() {
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
-          aria-label="Abrir navegação"
+          aria-label={t('nav.openMenu')}
           onClick={() => setMobileNavOpen(true)}
           className="inline-flex md:hidden h-8 w-8 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
         >
           <Menu className="h-4 w-4" />
         </button>
 
-        <nav aria-label="Caminho actual" className="flex min-w-0 items-center gap-2 text-sm">
+        <nav aria-label={t('nav.mainNav')} className="flex min-w-0 items-center gap-2 text-sm">
           <span className="hidden sm:inline font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] whitespace-nowrap">
             {routeInfo.section}
           </span>
@@ -136,7 +193,7 @@ export function AppHeader() {
             {wsMenuOpen && (
               <div className="absolute left-0 top-10 z-40 w-60 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] p-1.5 shadow-lg">
                 <p className="px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  Workspaces
+                  {t('shell.selectWorkspace')}
                 </p>
                 {workspaces.map((ws) => (
                   <button
@@ -160,18 +217,21 @@ export function AppHeader() {
         )}
       </div>
 
-      {/* Right: Quick Import + Theme Switcher (+ SCR-210 Shortcut) + Tutor Dock + User Profile */}
+      {/* Right: Quick Import + Language Picker + Theme Switcher + Tutor Dock + User Profile */}
       <div className="flex shrink-0 items-center gap-2">
         {activeRoute !== 'import' && (
           <button
             type="button"
             onClick={() => navigate('import')}
-            className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--color-bg-subtle)] px-2.5 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] transition-colors cursor-pointer"
+            className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--color-bg-subtle)] px-2.5 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] transition-colors cursor-pointer whitespace-nowrap"
           >
             <Upload className="h-3.5 w-3.5" />
-            <span>Importar</span>
+            <span>{t('shell.importSource')}</span>
           </button>
         )}
+
+        {/* Global Select-Then-Confirm Language Switcher */}
+        <LanguageConfirmPicker align="right" size="sm" />
 
         {/* Theme Selector Popover */}
         <div className="relative">
@@ -196,10 +256,10 @@ export function AppHeader() {
           >
             <span className="hidden sm:inline">
               {themeMode === 'system'
-                ? 'Sistema'
+                ? t('theme.system')
                 : themeMode === 'dark'
-                  ? 'Escuro'
-                  : 'Claro'}
+                  ? t('theme.dark')
+                  : t('theme.light')}
             </span>
           </Button>
 
@@ -209,9 +269,9 @@ export function AppHeader() {
               className="absolute right-0 top-10 z-40 w-64 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] p-1.5 shadow-lg"
             >
               <p className="px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                Tema Visual
+                {t('settings.visualMode')}
               </p>
-              {THEME_OPTIONS.map((opt) => (
+              {themeOptions.map((opt) => (
                 <button
                   key={opt.mode}
                   role="menuitemradio"
@@ -244,7 +304,7 @@ export function AppHeader() {
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--color-action-primary)] hover:bg-[var(--color-action-primary)]/10 cursor-pointer"
               >
                 <Columns2 className="h-3.5 w-3.5 shrink-0" />
-                <span>Validar Temas (SCR-210)</span>
+                <span>{t('nav.themeValidator')}</span>
               </button>
             </div>
           )}
@@ -254,20 +314,20 @@ export function AppHeader() {
         <Button
           variant={tutorDockState === 'expanded' ? 'primary' : 'ghost'}
           size="sm"
-          title="Alternar Tutor Kudu Dock"
+          title={t('shell.openTutor')}
           onClick={() =>
             setTutorDockState(tutorDockState === 'expanded' ? 'collapsed' : 'expanded')
           }
           leftIcon={<PanelRight className="h-3.5 w-3.5" />}
         >
-          <span className="hidden md:inline">Tutor Kudu</span>
+          <span className="hidden md:inline">{t('shell.openTutor')}</span>
         </Button>
 
         {/* User / Session Menu */}
         <div className="relative">
           <button
             type="button"
-            aria-label="Menu da conta e sessão"
+            aria-label={t('nav.accountMenu')}
             aria-expanded={profileMenuOpen}
             onClick={() => {
               setProfileMenuOpen((o) => !o);
@@ -286,43 +346,217 @@ export function AppHeader() {
                 </p>
               </div>
             )}
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--color-bg-navy)] font-mono text-[11px] font-semibold text-white">
-              {isAuthenticated ? initials : <User className="h-3.5 w-3.5" />}
-            </span>
+            <UserAvatar user={isAuthenticated ? user : null} size="xs" rounded="lg" />
           </button>
 
           {profileMenuOpen && (
-            <div className="absolute right-0 top-11 z-40 w-64 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] p-2 shadow-lg">
+            <div className="absolute right-0 top-11 z-40 w-72 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] p-2 shadow-lg">
               {isAuthenticated && user ? (
                 <>
-                  <div className="border-b border-[var(--color-border-default)] px-2.5 pb-2.5 pt-1">
-                    <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">
-                      {user.name}
-                    </p>
-                    <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
-                      {user.email}
-                    </p>
-                    <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-[var(--color-action-primary)]">
-                      {user.profileType === 'general_education'
-                        ? 'Estudante · Ensino Geral'
-                        : user.profileType === 'autodidact'
-                          ? 'Perfil Autodidata'
-                          : user.profileType === 'professional'
-                            ? 'Profissional / Formando'
-                            : 'Estudante Universitário'}
-                    </p>
+                  <div className="border-b border-[var(--color-border-default)] px-2.5 pb-3 pt-1.5">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          setAvatarModalOpen(true);
+                        }}
+                        title={L({
+                          pt: 'Alterar foto do perfil',
+                          en: 'Change profile photo',
+                          fr: 'Modifier la photo de profil',
+                        })}
+                        className="group relative shrink-0 rounded-xl cursor-pointer"
+                      >
+                        <UserAvatar user={user} size="md" rounded="xl" />
+                        <span className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full border border-[var(--color-bg-elevated)] bg-[var(--color-action-primary)] text-[var(--color-action-text)] shadow-xs">
+                          <Camera className="h-2.5 w-2.5" />
+                        </span>
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">
+                          {user.name}
+                        </p>
+                        <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
+                          {user.email}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--color-action-primary)]">
+                          {profileLabel}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setAvatarModalOpen(true);
+                      }}
+                      className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)]/50 hover:bg-[var(--color-bg-container)] transition-colors cursor-pointer"
+                    >
+                      <Camera className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                      <span>
+                        {L({
+                          pt: 'Alterar foto do avatar',
+                          en: 'Change avatar photo',
+                          fr: "Modifier la photo d'avatar",
+                        })}
+                      </span>
+                    </button>
                   </div>
+
+                  {/* Quick KUDU Mascot Show/Hide Toggle synced with Settings */}
+                  <div className="border-b border-[var(--color-border-default)] py-2 px-1">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={kuduSnapshot.preferences.visible}
+                      onClick={() =>
+                        void updateKuduPreferences({
+                          visible: !kuduSnapshot.preferences.visible,
+                        })
+                      }
+                      className="flex w-full items-center justify-between gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-[var(--color-bg-subtle)] transition-colors cursor-pointer"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        {kuduSnapshot.preferences.visible ? (
+                          <Eye className="h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
+                        ) : (
+                          <EyeOff className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">
+                            {L({
+                              pt: 'Mascote Tutor KUDU',
+                              en: 'KUDU Tutor Mascot',
+                              fr: 'Mascotte Tuteur KUDU',
+                            })}
+                          </p>
+                          <p className="truncate text-[10.5px] text-[var(--color-text-muted)]">
+                            {kuduSnapshot.preferences.visible
+                              ? L({
+                                  pt: 'Visível na plataforma',
+                                  en: 'Visible across platform',
+                                  fr: 'Visible sur la plateforme',
+                                })
+                              : L({
+                                  pt: 'Oculta (clique para mostrar)',
+                                  en: 'Hidden (click to show)',
+                                  fr: 'Masquée (cliquer pour afficher)',
+                                })}
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                          kuduSnapshot.preferences.visible
+                            ? 'bg-[var(--color-action-primary)]'
+                            : 'bg-[var(--color-border-strong)]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                            kuduSnapshot.preferences.visible ? 'translate-x-4.5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Plan & Subscription Quick Links */}
+                  <div className="border-b border-[var(--color-border-default)] py-1.5 space-y-0.5">
+                    <p className="px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                      {L({
+                        pt: 'Plano e Subscrição',
+                        en: 'Plan & Subscription',
+                        fr: 'Plan et Abonnement',
+                      })}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        openSubscriptionArea('my-plan');
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <CreditCard className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                        <span>{L({ pt: 'Meu plano', en: 'My plan', fr: 'Mon plan' })}</span>
+                      </span>
+                      <span className="font-mono text-[10px] font-semibold text-[var(--color-text-muted)]">
+                        {currentPlan.name}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        openSubscriptionArea('plans');
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                    >
+                      <Layers className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" />
+                      <span>
+                        {L({
+                          pt: 'Planos e preços',
+                          en: 'Plans & pricing',
+                          fr: 'Plans et tarifs',
+                        })}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        openSubscriptionArea('usage');
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                    >
+                      <BarChart3 className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" />
+                      <span>
+                        {L({
+                          pt: 'Consumo e créditos',
+                          en: 'Usage & credits',
+                          fr: 'Consommation et crédits',
+                        })}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        openSubscriptionArea('payments');
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                    >
+                      <ReceiptText className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" />
+                      <span>
+                        {L({
+                          pt: 'Histórico de pagamentos',
+                          en: 'Payment history',
+                          fr: 'Historique des paiements',
+                        })}
+                      </span>
+                    </button>
+                  </div>
+
                   <div className="pt-1.5 space-y-0.5">
                     <button
                       type="button"
                       onClick={() => {
                         setProfileMenuOpen(false);
-                        navigate('settings');
+                        openSettingsAtSection('profile');
                       }}
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
                     >
-                      <User className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" />
-                      <span>Perfil e Configurações (SCR-94)</span>
+                      <Settings className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" />
+                      <span>
+                        {L({
+                          pt: 'Definições da conta',
+                          en: 'Account settings',
+                          fr: 'Paramètres du compte',
+                        })}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -333,7 +567,7 @@ export function AppHeader() {
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" />
-                      <span>Rever Splash Screen (SCR-01)</span>
+                      <span>{t('nav.replaySplash')}</span>
                     </button>
                     <button
                       type="button"
@@ -344,14 +578,18 @@ export function AppHeader() {
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-status-error)] hover:bg-[var(--color-status-error)]/10 cursor-pointer"
                     >
                       <LogOut className="h-3.5 w-3.5" />
-                      <span>Terminar sessão</span>
+                      <span>{t('nav.signOut')}</span>
                     </button>
                   </div>
                 </>
               ) : (
                 <div className="p-2 text-center">
                   <p className="text-xs font-medium text-[var(--color-text-primary)]">
-                    Sessão não iniciada
+                    {L({
+                      pt: 'Sessão não iniciada',
+                      en: 'Not signed in',
+                      fr: 'Session non ouverte',
+                    })}
                   </p>
                   <Button
                     size="sm"
@@ -362,7 +600,7 @@ export function AppHeader() {
                       signInFoundation();
                     }}
                   >
-                    Iniciar sessão
+                    {t('auth.goLogin')}
                   </Button>
                 </div>
               )}
@@ -370,6 +608,7 @@ export function AppHeader() {
           )}
         </div>
       </div>
+      <AvatarEditorModal open={avatarModalOpen} onClose={() => setAvatarModalOpen(false)} />
     </header>
   );
 }

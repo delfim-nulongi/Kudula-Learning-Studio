@@ -30,6 +30,9 @@ export function requestContextMiddleware(req: Request, res: Response, next: Next
   res.setHeader('X-Request-ID', sanitizedId);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  }
   next();
 }
 

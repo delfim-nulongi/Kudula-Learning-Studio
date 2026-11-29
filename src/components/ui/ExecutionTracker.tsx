@@ -6,22 +6,21 @@ import {
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
+import { useApp } from '@/src/stores/appContext';
+import { pickLocale } from '@/src/lib/i18n';
 import type { AsyncTask, TaskExecutionState } from '@/src/types/contracts';
 import { StatusBadge, type OperationalStatus } from './Badge';
 import { Button } from './Button';
 
-const STATE_CONFIG: Record<
-  TaskExecutionState,
-  { label: string; badge: OperationalStatus }
-> = {
-  idle: { label: 'Em espera', badge: 'neutral' },
-  planning: { label: 'A planear', badge: 'processing' },
-  running: { label: 'Em execução', badge: 'processing' },
-  awaiting_approval: { label: 'A aguardar aprovação', badge: 'needs_review' },
-  validating: { label: 'A validar resultado', badge: 'processing' },
-  completed: { label: 'Concluída', badge: 'verified' },
-  failed: { label: 'Falhou', badge: 'failed' },
-  cancelled: { label: 'Cancelada', badge: 'pending' },
+const STATE_BADGE: Record<TaskExecutionState, OperationalStatus> = {
+  idle: 'neutral',
+  planning: 'processing',
+  running: 'processing',
+  awaiting_approval: 'needs_review',
+  validating: 'processing',
+  completed: 'verified',
+  failed: 'failed',
+  cancelled: 'pending',
 };
 
 export function ApprovalCard({
@@ -35,6 +34,7 @@ export function ApprovalCard({
   onCancel: () => void;
   busy?: boolean;
 }) {
+  const { locale } = useApp();
   return (
     <div className="rounded-lg border border-[var(--color-status-warning)]/35 bg-[var(--color-status-warning)]/10 p-3.5">
       <div className="flex items-start gap-2.5">
@@ -44,17 +44,29 @@ export function ApprovalCard({
         />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-[var(--color-text-primary)]">
-            Aprovação humana necessária
+            {pickLocale(locale, {
+              pt: 'Aprovação humana necessária',
+              en: 'Human approval required',
+              fr: 'Approbation humaine requise',
+            })}
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">
             {prompt}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button size="sm" variant="primary" loading={busy} onClick={onApprove}>
-              Aprovar e continuar
+              {pickLocale(locale, {
+                pt: 'Aprovar e continuar',
+                en: 'Approve and continue',
+                fr: 'Approuver et continuer',
+              })}
             </Button>
             <Button size="sm" variant="secondary" disabled={busy} onClick={onCancel}>
-              Cancelar execução
+              {pickLocale(locale, {
+                pt: 'Cancelar execução',
+                en: 'Cancel execution',
+                fr: "Annuler l'exécution",
+              })}
             </Button>
           </div>
         </div>
@@ -76,7 +88,27 @@ export function ExecutionTracker({
   busy?: boolean;
   className?: string;
 }) {
-  const meta = STATE_CONFIG[task.state];
+  const { locale, t } = useApp();
+  const stateLabels: Record<TaskExecutionState, string> = {
+    idle: pickLocale(locale, { pt: 'Em espera', en: 'Idle', fr: 'En attente' }),
+    planning: pickLocale(locale, { pt: 'A planear', en: 'Planning', fr: 'Planification' }),
+    running: pickLocale(locale, { pt: 'Em execução', en: 'Running', fr: 'En cours' }),
+    awaiting_approval: pickLocale(locale, {
+      pt: 'A aguardar aprovação',
+      en: 'Awaiting approval',
+      fr: "En attente d'approbation",
+    }),
+    validating: pickLocale(locale, {
+      pt: 'A validar resultado',
+      en: 'Validating output',
+      fr: 'Validation du résultat',
+    }),
+    completed: pickLocale(locale, { pt: 'Concluída', en: 'Completed', fr: 'Terminée' }),
+    failed: pickLocale(locale, { pt: 'Falhou', en: 'Failed', fr: 'Échec' }),
+    cancelled: pickLocale(locale, { pt: 'Cancelada', en: 'Cancelled', fr: 'Annulée' }),
+  };
+  const badge = STATE_BADGE[task.state];
+  const stateLabel = stateLabels[task.state];
   const isActive =
     task.state === 'planning' ||
     task.state === 'running' ||
@@ -95,10 +127,10 @@ export function ExecutionTracker({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <StatusBadge status={meta.badge} label={meta.label} />
+          <StatusBadge status={badge} label={stateLabel} />
           {isActive && onCancel && task.state !== 'awaiting_approval' && (
             <Button size="sm" variant="ghost" onClick={onCancel} disabled={busy}>
-              Cancelar
+              {t('common.cancel')}
             </Button>
           )}
         </div>
@@ -179,7 +211,11 @@ export function ExecutionTracker({
           <ApprovalCard
             prompt={
               task.approvalPrompt ??
-              'Confirme para prosseguir com a conclusão desta operação.'
+              pickLocale(locale, {
+                pt: 'Confirme para prosseguir com a conclusão desta operação.',
+                en: 'Confirm to proceed with completing this operation.',
+                fr: 'Confirmez pour poursuivre et terminer cette opération.',
+              })
             }
             onApprove={onApprove}
             onCancel={onCancel}

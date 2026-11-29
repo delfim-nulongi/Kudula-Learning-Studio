@@ -10,6 +10,14 @@ export interface AIGenerationRequest {
   prompt: string;
   systemInstruction?: string;
   maxOutputTokens?: number;
+  responseMimeType?: 'application/json' | 'text/plain';
+  timeoutMs?: number;
+}
+
+export interface AIStreamGenerationRequest extends AIGenerationRequest {
+  onDelta: (chunkText: string) => void;
+  onModelFallback?: (fromModel: string, toModel: string, reason: string) => void;
+  signal?: AbortSignal;
 }
 
 export interface AIPdfExtractionRequest {
@@ -17,6 +25,22 @@ export interface AIPdfExtractionRequest {
   pdfBuffer: Buffer;
   filename: string;
   maxOutputTokens?: number;
+  pageStart?: number;
+  pageEnd?: number;
+  totalPages?: number;
+  timeoutMs?: number;
+}
+
+export interface AIImagesExtractionRequest {
+  model: string;
+  images: Array<{
+    mimeType: string;
+    data: Buffer;
+    label?: string;
+  }>;
+  filename: string;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
 }
 
 export interface AIGenerationResponse {
@@ -58,7 +82,9 @@ export interface AIProviderInterface {
   describe(isDefault: boolean): AIProviderDescriptor;
   healthCheck(modelId?: string): Promise<AIHealthCheckResult>;
   generateText(request: AIGenerationRequest): Promise<AIGenerationResponse>;
+  generateTextStream?(request: AIStreamGenerationRequest): Promise<AIGenerationResponse>;
   extractPdfText?(request: AIPdfExtractionRequest): Promise<AIGenerationResponse>;
+  extractImagesText?(request: AIImagesExtractionRequest): Promise<AIGenerationResponse>;
   embedTexts?(texts: string[], model?: string): Promise<AIEmbeddingResponse>;
   synthesizeSpeech?(request: AISpeechRequest): Promise<AISpeechResponse>;
 }

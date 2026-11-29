@@ -1,0 +1,1685 @@
+<!DOCTYPE html>
+
+<html lang="pt"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_standard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "background": "#f8f9ff", "on-primary-container": "#7c839b", "surface-dim": "#cbdbf5", "on-secondary-fixed-variant": "#004c6e", "surface-container-highest": "#d3e4fe", "surface-tint": "#565e74", "surface-container": "#e5eeff", "primary-fixed": "#dae2fd", "on-tertiary": "#ffffff", "outline": "#76777d", "on-secondary-fixed": "#001e2f", "primary-fixed-dim": "#bec6e0", "error": "#ba1a1a", "on-secondary-container": "#004666", "primary-container": "#131b2e", "error-container": "#ffdad6", "on-tertiary-fixed-variant": "#2f2ebe", "surface-container-high": "#dce9ff", "surface-bright": "#f8f9ff", "on-surface-variant": "#45464d", "on-primary": "#ffffff", "on-primary-fixed": "#131b2e", "surface-container-lowest": "#ffffff", "on-tertiary-fixed": "#07006c", "tertiary-fixed-dim": "#c0c1ff", "on-error-container": "#93000a", "secondary-container": "#39b8fd", "tertiary": "#000000", "primary": "#000000", "inverse-surface": "#213145", "inverse-on-surface": "#eaf1ff", "surface": "#f8f9ff", "secondary-fixed": "#c9e6ff", "surface-container-low": "#eff4ff", "secondary-fixed-dim": "#89ceff", "secondary": "#006591", "tertiary-container": "#07006c", "on-primary-fixed-variant": "#3f465c", "on-error": "#ffffff", "surface-variant": "#d3e4fe", "on-secondary": "#ffffff", "on-background": "#0b1c30", "on-surface": "#0b1c30", "outline-variant": "#c6c6cd", "on-tertiary-container": "#7073ff", "inverse-primary": "#bec6e0", "tertiary-fixed": "#e1e0ff" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-sm": "0.5rem", "margin": "1rem", "space-xl": "1.5rem", "space-md": "0.75rem", "space-xs": "0.25rem", "space-lg": "1rem", "gutter": "1rem" }, "fontFamily": { "headline-sm": [ "Inter" ], "headline-lg": [ "Inter" ], "body-sm": [ "Inter" ], "body-lg": [ "Inter" ], "body-md": [ "Inter" ], "headline-lg-mobile": [ "Inter" ], "label-md": [ "JetBrains Mono" ], "label-sm": [ "JetBrains Mono" ], "label-lg": [ "JetBrains Mono" ], "display-lg": [ "Inter" ], "headline-md": [ "Inter" ] }, "fontSize": { "headline-sm": [ "1rem", { "lineHeight": "1.5rem", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "headline-lg": [ "1.75rem", { "lineHeight": "2.25rem", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "body-sm": [ "0.75rem", { "lineHeight": "1.125rem", "fontWeight": "400" } ], "body-lg": [ "1rem", { "lineHeight": "1.625rem", "fontWeight": "400" } ], "body-md": [ "0.875rem", { "lineHeight": "1.375rem", "fontWeight": "400" } ], "headline-lg-mobile": [ "1.5rem", { "lineHeight": "2rem", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "label-md": [ "0.75rem", { "lineHeight": "1rem", "letterSpacing": "0em", "fontWeight": "500" } ], "label-sm": [ "0.6875rem", { "lineHeight": "0.875rem", "letterSpacing": "0.02em", "fontWeight": "500" } ], "label-lg": [ "0.875rem", { "lineHeight": "1.25rem", "letterSpacing": "-0.01em", "fontWeight": "500" } ], "display-lg": [ "2.25rem", { "lineHeight": "2.75rem", "letterSpacing": "-0.025em", "fontWeight": "700" } ], "headline-md": [ "1.25rem", { "lineHeight": "1.75rem", "letterSpacing": "-0.015em", "fontWeight": "600" } ] } } } }</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><header class="fixed top-0 left-0 right-0 w-full z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 w-full px-8 max-w-7xl mx-auto flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-sm"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[24px]">hub</span><span class="font-headline-sm text-headline-sm tracking-tight text-on-surface">KUDULA</span></div><span class="px-space-xs py-0.5 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm tracking-wide uppercase">Cognitive Workspace</span></div><nav class="hidden xl:flex items-center gap-space-md" data-active-classes="text-on-surface font-headline-sm"><a aria-current="page" class="transition-colors text-on-surface font-headline-sm" data-path="landing-page" href="#">Produto</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="o-problema" href="#problema">O Problema</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="demonstracoes" href="#demonstracoes">Demonstrações</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="smart-library" href="#smart-library">Smart Library</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="tutor-kudu" href="#tutor-kudu">Tutor Kudu</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="cursos" href="#cursos">Cursos</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="beneficios" href="#beneficios">Benefícios</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="planos" href="#planos">Planos</a><a class="font-body-md text-body-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="perguntas-frequentes" href="#faq">FAQ</a></nav><div class="flex items-center gap-space-sm"><a class="hidden sm:inline-flex items-center px-space-md py-space-xs rounded-lg font-body-md text-body-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="login" href="#">Entrar</a><a class="inline-flex items-center justify-center px-space-md py-space-xs rounded-lg bg-primary-container text-on-primary font-headline-sm text-headline-sm shadow-[0_1px_8px_rgba(0,0,0,0.04)] hover:bg-primary hover:text-on-primary transition-all" data-path="registro" href="#">Começar Gratuitamente</a><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center ml-space-xs"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="w-full pt-16 bg-surface min-h-[calc(100vh-4rem)]"><div class="flex flex-col w-full text-on-surface">
+<!-- ===================================================================================
+       SECÇÃO 1 — HERO COM MOCKUP EM TEMPO REAL
+       =================================================================================== -->
+<section class="relative w-full overflow-hidden bg-primary-container text-on-primary py-space-xl lg:py-24">
+<!-- Atmospheric glows & lighting -->
+<div class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-secondary-container/20 blur-3xl pointer-events-none"></div>
+<div class="absolute top-1/2 right-0 w-[500px] h-[500px] rounded-full bg-tertiary-container/30 blur-3xl pointer-events-none"></div>
+<div class="relative w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+<!-- Left: Copy & Value Badges -->
+<div class="lg:col-span-6 flex flex-col items-start gap-space-lg">
+<div class="flex flex-wrap items-center gap-space-xs">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-highest/20 text-secondary-fixed text-label-sm font-label-sm tracking-wide">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span> Aprendizagem Personalizada
+            </span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-highest/20 text-primary-fixed text-label-sm font-label-sm tracking-wide">
+<span class="material-symbols-outlined text-[14px]">psychology</span> Inteligência Contextual
+            </span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container-highest/20 text-tertiary-fixed text-label-sm font-label-sm tracking-wide">
+<span class="material-symbols-outlined text-[14px]">school</span> Domínio Comprovado
+            </span>
+</div>
+<div class="flex flex-col gap-space-xs"><div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm uppercase tracking-wider w-fit font-bold shadow-sm"><span class="material-symbols-outlined text-[16px]">shield</span> A Primeira Bancada de Trabalho Cognitivo Soberano de Angola</div><h1 class="font-display-lg text-display-lg sm:text-[3rem] sm:leading-[3.5rem] font-bold text-on-primary tracking-tight mt-1">Aprenda melhor.<br/>Compreenda mais.<br/><span class="text-secondary-fixed">Vá mais longe.</span></h1></div>
+<p class="font-body-lg text-body-lg text-primary-fixed max-w-xl">
+            O conhecimento adapta-se a si. Uma nova forma de explorar matérias, sintetizar ficheiros densos e estruturar raciocínios com um tutor contextual socrático que respeita o seu tempo e o rigor das fontes.
+          </p>
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-space-md w-full sm:w-auto pt-space-xs">
+<a class="inline-flex items-center justify-center gap-2 px-space-lg py-3 rounded-xl bg-secondary hover:bg-secondary/90 text-on-secondary font-headline-sm text-headline-sm shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98]" href="#planos">
+<span>Começar gratuitamente</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</a>
+<a class="inline-flex items-center justify-center gap-2 px-space-lg py-3 rounded-xl bg-surface-container-highest/20 hover:bg-surface-container-highest/30 text-on-primary font-headline-sm text-headline-sm transition-all" href="#como-funciona">
+<span>Ver como funciona</span>
+<span class="material-symbols-outlined text-[18px]">arrow_downward</span>
+</a>
+</div>
+<div class="flex items-center gap-space-xs text-primary-fixed-dim font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[16px] text-secondary-fixed">verified</span>
+<span>Sem cartão de crédito · Experimente com os seus próprios documentos</span>
+</div>
+</div>
+<!-- Right: Interactive Platform Showcase Mockup -->
+<div class="lg:col-span-6 w-full">
+<div class="relative w-full rounded-2xl bg-inverse-surface/90 text-inverse-on-surface p-space-md shadow-2xl backdrop-blur-xl">
+<!-- Mockup Window Bar -->
+<div class="flex items-center justify-between pb-space-sm mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<div class="w-3 h-3 rounded-full bg-error"></div>
+<div class="w-3 h-3 rounded-full bg-secondary-container"></div>
+<div class="w-3 h-3 rounded-full bg-secondary"></div>
+<span class="ml-2 font-label-sm text-label-sm text-on-primary-container flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">menu_book</span> Fundamentos_Economia_TeoriaJogos.pdf
+                </span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="px-2 py-0.5 rounded bg-surface-container-highest/20 text-secondary-fixed font-label-sm text-label-sm">RAG Auditado</span>
+</div>
+</div>
+<!-- Workspace Split inside Mockup -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-sm text-on-surface">
+<!-- Left Mini Document Reader (5 cols) -->
+<div class="md:col-span-5 rounded-lg bg-surface-container-lowest p-space-sm flex flex-col gap-space-xs text-on-surface">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span>§ 3.2 Curvas de Demanda</span>
+<span class="text-secondary font-semibold">Pág. 48</span>
+</div>
+<p class="font-body-sm text-body-sm leading-relaxed text-on-surface-variant line-clamp-6">
+                  ...A variação do preço do próprio bem implica um movimento <em>ao longo</em> da curva existente de demanda. Em contrapartida, variações na renda dos consumidores, nas preferências ou no preço de bens substitutos provocam um <em>deslocamento estrutural da curva</em> inteira para a direita ou esquerda...
+                </p>
+<div class="mt-auto pt-space-xs flex items-center justify-between">
+<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-container text-secondary text-label-sm font-label-sm">
+<span class="material-symbols-outlined text-[12px]">bookmark</span> Doc 01, §3.2
+                  </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cosine: 0.94</span>
+</div>
+</div>
+<!-- Right Mini Tutor Conversation (7 cols) -->
+<div class="md:col-span-7 rounded-lg bg-surface-container-low p-space-sm flex flex-col gap-space-sm">
+<!-- User Question -->
+<div class="rounded-lg bg-surface-container-lowest p-space-xs text-right">
+<span class="font-label-sm text-label-sm text-on-surface-variant block">Pergunta do Estudante</span>
+<p class="font-body-sm text-body-sm text-on-surface font-medium">
+                    "Explica a diferença entre mover ao longo da curva e deslocar a curva?"
+                  </p>
+</div>
+<!-- Tutor Socratic Response -->
+<div class="rounded-lg bg-surface-container-high p-space-xs flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm font-semibold text-secondary">
+<span class="material-symbols-outlined text-[14px]">smart_toy</span> Tutor Kudu
+                    </span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest font-label-sm text-label-sm text-on-surface-variant">Doc 1, p. 48</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface leading-snug">
+                    Pense nisto: se a padaria aumenta o preço da carcaça de pão, você compra menos unidades hoje (move-se ao longo da mesma curva). Mas se toda a vizinhança ganha um aumento salarial geral, mais pessoas comprarão pão a qualquer preço (a curva inteira deslocou-se).
+                  </p>
+</div>
+<!-- Mini Interactive Exercise Widget -->
+<div class="rounded-lg bg-surface-container-lowest p-space-xs flex flex-col gap-1.5 shadow-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">Checagem Rápida FSRS</span>
+<span class="font-label-sm text-label-sm text-secondary font-bold">84.6% Retenção</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Se a taxa de câmbio encarece farinha importada, o que ocorre?</p>
+<div class="grid grid-cols-2 gap-1 pt-1">
+<button class="px-2 py-1 rounded bg-surface-container hover:bg-secondary-fixed text-on-surface font-label-sm text-label-sm text-center transition-colors" type="button">A. Desloca Curva</button>
+<button class="px-2 py-1 rounded bg-surface-container hover:bg-secondary-fixed text-on-surface font-label-sm text-label-sm text-center transition-colors" type="button">B. Move no Ponto</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Provenance Indicator Footer -->
+<div class="mt-space-sm pt-space-xs flex items-center justify-between text-label-sm font-label-sm text-on-primary-container">
+<span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-secondary"></span> Grounded: 3 chunks indexados</span>
+<span>Latência RAG: 284ms</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 2 — O PROBLEMA
+       =================================================================================== -->
+<section class="w-full bg-surface py-space-xl lg:py-24" id="problema">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="max-w-3xl mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Identificação Real</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg lg:leading-tight font-bold text-on-surface mt-space-xs">
+          Aprender nunca foi tão importante. Mas também nunca pareceu tão difícil.
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          A sobrecarga digital substituiu a curiosidade por exaustão cognitiva. A maioria das ferramentas atuais apenas acumula texto sem construir entendimento perene.
+        </p>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-lg">
+<!-- Problema 1 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[28px]">inventory_2</span>
+</div>
+<span class="font-label-md text-label-md text-secondary font-mono">01 · Excesso disperso</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Excesso de informação</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Encontrar apostilas, PDFs e pesquisas é fácil. Filtrar o ruído, estruturar premissas e reter o essencial antes dos exames é exaustivo.
+            </p>
+</div>
+<div class="mt-space-lg pt-space-xs text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-error">trending_down</span> Sobrecarga de abas abertas
+          </div>
+</div>
+<!-- Problema 2 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[28px]">format_align_left</span>
+</div>
+<span class="font-label-md text-label-md text-secondary font-mono">02 · Ausência de contexto</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Conteúdos genéricos</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Nem todos aprendem da mesma forma. Explicações padronizadas da internet ignoram o programa curricular e o seu vocabulário prévio.
+            </p>
+</div>
+<div class="mt-space-lg pt-space-xs text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-error">cancel</span> Respostas frias sem empatia
+          </div>
+</div>
+<!-- Problema 3 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[28px]">visibility_off</span>
+</div>
+<span class="font-label-md text-label-md text-secondary font-mono">03 · A ilusão de saber</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Aprendizagem passiva</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Sublinhar folhas ou assistir a videoaulas cria a falsa sensação de domínio. Sem autoavaliação ativa e aplicação, 70% é esquecido em 48 horas.
+            </p>
+</div>
+<div class="mt-space-lg pt-space-xs text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-error">hourglass_disabled</span> Curva de esquecimento rápida
+          </div>
+</div>
+<!-- Problema 4 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[28px]">explore_off</span>
+</div>
+<span class="font-label-md text-label-md text-secondary font-mono">04 · Desorientação</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Falta de orientação</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Saber qual é o próximo passo lógico para avançar na carreira ou consolidar uma nota exige mapa claro, não suposições aleatórias.
+            </p>
+</div>
+<div class="mt-space-lg pt-space-xs text-on-surface-variant font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px] text-error">navigation</span> Hesitação e perda de tempo
+          </div>
+</div>
+</div>
+</div>
+</section><!-- ===================================================================================
+       SECÇÃO: IMPACTO NACIONAL MENSURÁVEL (ÁREA 1)
+       =================================================================================== -->
+<section class="w-full bg-surface-container-low py-space-xl lg:py-24" id="impacto-nacional">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="text-center max-w-3xl mx-auto mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary font-semibold">Impacto Nacional Mensurável</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+        Construído para os Ambientes Mais Exigentes de Angola
+      </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+        Do estudante universitário no ISPTEC ao analista de risco de crédito no centro financeiro de Luanda.
+      </p>
+</div>
+<!-- 3 Cartões de Público-Alvo -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-lg items-stretch">
+<!-- Card 1: Estudantes & Universitários -->
+<div class="p-space-lg rounded-2xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm uppercase font-semibold">ISPTEC • UAN • UCAN</span>
+<span class="material-symbols-outlined text-secondary text-[24px]">school</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface mt-space-xs">Estudantes &amp; Universitários</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Aprovações de mérito com pautas acima de 17 valores, preparação para defesas orais de monografia e eliminação da ansiedade de exame por meio de duelos socráticos com o Kudu.
+          </p>
+<div class="flex flex-col gap-2 pt-space-xs">
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">check_circle</span>
+<span>Importação nativa de ementas Moodle</span>
+</div>
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">check_circle</span>
+<span>Simulação de arguição de tese de licenciatura</span>
+</div>
+</div>
+</div>
+<div class="mt-space-lg pt-space-sm">
+<div class="p-space-sm rounded-xl bg-surface-container-low flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-primary-container text-on-primary flex items-center justify-center font-bold text-label-md">
+              CS
+            </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold text-[14px]">Cláudia Silva</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Eng. Informática ISPTEC • Nota 19.4/20</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant italic mt-2">
+            "Usei a Kudula durante 3 meses na cadeira de Algoritmos Avançados. O Kudu não me deu respostas prontas, obrigou-me a deduzir as árvores B+. Fui contratada no BFA antes de terminar o curso."
+          </p>
+</div>
+</div>
+<!-- Card 2: Investigadores & Autodidatas -->
+<div class="p-space-lg rounded-2xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm uppercase font-semibold">PESQUISA &amp; LABORATÓRIOS</span>
+<span class="material-symbols-outlined text-secondary text-[24px]">science</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface mt-space-xs">Investigadores &amp; Autodidatas</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Navegação visual em grafos conceituais 3D livres, interligando publicações científicas, relatórios de dados macroeconómicos e acervos legais sem restrições de silos.
+          </p>
+<div class="flex flex-col gap-2 pt-space-xs">
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">check_circle</span>
+<span>Mapeamento de relações semânticas complexas</span>
+</div>
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">check_circle</span>
+<span>Exportação para LaTeX, Zotero e BibTeX</span>
+</div>
+</div>
+</div>
+<div class="mt-space-lg pt-space-sm">
+<div class="p-space-sm rounded-xl bg-surface-container-low flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-primary-container text-on-primary flex items-center justify-center font-bold text-label-md">
+              MK
+            </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold text-[14px]">Prof. Dr. Manuel Kiala</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Centro de Investigação Científica UAN</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant italic mt-2">
+            "Pela primeira vez temos um sistema que indexa teses em contexto angolano sem vazar os dados dos nossos laboratórios para servidores transfronteiriços sem garantias jurídicas."
+          </p>
+</div>
+</div>
+<!-- Card 3: Banca & Academias Corporativas -->
+<div class="p-space-lg rounded-2xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm uppercase font-semibold">BFA • BAI • BNA REGS</span>
+<span class="material-symbols-outlined text-secondary text-[24px]">account_balance</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface mt-space-xs">Banca &amp; Academias Corporativas</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Onboarding 4x mais rápido de quadros para mesas de câmbio, crédito e compliance. Garantia de conformidade contínua com os Avisos e Circulares do Banco Nacional de Angola.
+          </p>
+<div class="flex flex-col gap-2 pt-space-xs">
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">check_circle</span>
+<span>Auditoria forense de proveniência de cálculos</span>
+</div>
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[16px]">check_circle</span>
+<span>Avaliação de aptidão com selo W3C Verifiable</span>
+</div>
+</div>
+</div>
+<div class="mt-space-lg pt-space-sm">
+<div class="p-space-sm rounded-xl bg-surface-container-low flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold text-label-md">
+              HD
+            </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-semibold text-[14px]">Dr. Hélder Domingos</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Diretor de Risco &amp; Capital Humano</span>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant italic mt-2">
+            "Reduzimos o tempo de treino em regulamentação cambial de 8 semanas para 12 dias. A validação das credenciais pelo Heptágono IKC virou o nosso filtro primário de contratação."
+          </p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO: FORMULÁRIO DE ACESSO PRIORITÁRIO & WAITLIST VIP (ÁREA 2)
+       =================================================================================== -->
+<section class="w-full bg-surface py-space-xl lg:py-24" id="acesso-prioritario">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="mb-space-xl max-w-3xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary font-semibold">Cohort Beta Luanda &amp; Talatona</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+        Garanta o seu Acesso Prioritário à Kudula Workspace
+      </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+        Abertura gradual de 50 vagas semanais a partir de Talatona Tech Hub. Membros fundadores recebem 1 ano de armazenamento de grafos e acesso ao motor Tutor Kudu ilimitado.
+      </p>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
+<!-- Lado Esquerdo: Formulário com Seletor de Perfil Dinâmico -->
+<div class="lg:col-span-7 rounded-2xl bg-surface-container-low p-space-md sm:p-space-lg shadow-sm flex flex-col gap-space-md">
+<!-- Seletor de Perfil -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">Qual é o seu perfil de utilização principal?</span>
+<span class="text-[11px] font-label-sm text-secondary font-mono">1 de 4 selecionado</span>
+</div>
+<div aria-label="Perfil de Utilização" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1" id="waitlist-profile-selector" role="radiogroup">
+<button aria-checked="true" class="py-2.5 px-3 rounded-lg bg-primary-container text-on-primary ring-2 ring-secondary/50 font-label-sm text-label-sm font-semibold text-center shadow-md transition-all flex items-center justify-center gap-1.5" id="btn-profile-estudante" onclick="selectWaitlistProfile('estudante')" role="radio" type="button">
+<span class="material-symbols-outlined text-[15px] text-secondary-fixed">school</span>
+<span>Estudante</span>
+</button>
+<button aria-checked="false" class="py-2.5 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold text-center transition-all flex items-center justify-center gap-1.5" id="btn-profile-docente" onclick="selectWaitlistProfile('docente')" role="radio" type="button">
+<span class="material-symbols-outlined text-[15px] text-outline">history_edu</span>
+<span>Docente / Cientista</span>
+</button>
+<button aria-checked="false" class="py-2.5 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold text-center transition-all flex items-center justify-center gap-1.5" id="btn-profile-mercado" onclick="selectWaitlistProfile('mercado')" role="radio" type="button">
+<span class="material-symbols-outlined text-[15px] text-outline">account_balance</span>
+<span>Mercado Financeiro</span>
+</button>
+<button aria-checked="false" class="py-2.5 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold text-center transition-all flex items-center justify-center gap-1.5" id="btn-profile-autodidata" onclick="selectWaitlistProfile('autodidata')" role="radio" type="button">
+<span class="material-symbols-outlined text-[15px] text-outline">psychology</span>
+<span>Autodidata</span>
+</button>
+</div>
+<!-- Contextual Perk & Mode Badge -->
+<div class="mt-2 p-2.5 rounded-xl bg-surface-container flex items-center justify-between gap-2 border border-surface-container-highest transition-all duration-300" id="profile-context-box">
+<div class="flex items-center gap-2 text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[18px] shrink-0" id="profile-badge-icon">verified</span>
+<span class="font-label-sm text-label-sm font-medium" id="profile-helper-tag">Acesso Académico • Validação de Ementa &amp; Provas Orais</span>
+</div>
+<span class="hidden sm:inline-flex px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed text-[11px] font-label-sm font-semibold uppercase tracking-wider shrink-0" id="profile-speed-tag">Alta Prioridade</span>
+</div>
+</div>
+<!-- Campo 1: Nome Completo -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface font-semibold" for="waitlist-name-input">Nome Completo</label>
+<div class="flex items-center gap-space-xs px-space-md py-2.5 rounded-xl bg-surface-container-lowest shadow-sm focus-within:ring-2 focus-within:ring-secondary/40 transition-all">
+<span class="material-symbols-outlined text-outline text-[20px]">person</span>
+<input class="w-full bg-transparent font-body-md text-body-md text-on-surface focus:outline-none placeholder:text-on-surface-variant/70 transition-all" id="waitlist-name-input" placeholder="Ex: Adilson Manuel de Oliveira" type="text"/>
+</div>
+</div>
+<!-- Campo 2: E-mail Académico ou Profissional -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface font-semibold transition-all" for="waitlist-email-input" id="waitlist-email-label">E-mail Académico (.ao preferencial)</label>
+<div class="flex items-center gap-space-xs px-space-md py-2.5 rounded-xl bg-surface-container-lowest shadow-sm focus-within:ring-2 focus-within:ring-secondary/40 transition-all">
+<span class="material-symbols-outlined text-outline text-[20px]">mail</span>
+<input class="w-full bg-transparent font-body-md text-body-md text-on-surface focus:outline-none placeholder:text-on-surface-variant/70 transition-all" id="waitlist-email-input" placeholder="ex: nome@isptec.co.ao ou @uan.ao" type="email"/>
+</div>
+<!-- Contextual Perk Hint below email -->
+<div class="flex items-center gap-1.5 text-[11px] font-body-sm text-on-surface-variant pt-0.5">
+<span class="material-symbols-outlined text-secondary text-[14px]">info</span>
+<span id="profile-perk-hint">Vaga com aceleração imediata por e-mail universitário institucional.</span>
+</div>
+</div>
+<!-- Campo 3: WhatsApp / Telemóvel Angolano (+244) -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface font-semibold" for="waitlist-phone-input">WhatsApp / Telemóvel Angolano (+244)</label>
+<div class="flex items-center gap-space-xs px-space-md py-2.5 rounded-xl bg-surface-container-lowest shadow-sm focus-within:ring-2 focus-within:ring-secondary/40 transition-all">
+<span class="material-symbols-outlined text-outline text-[20px]">smartphone</span>
+<input class="w-full bg-transparent font-body-md text-body-md text-on-surface focus:outline-none placeholder:text-on-surface-variant/70" id="waitlist-phone-input" placeholder="+244 923 000 000" type="tel"/>
+</div>
+</div>
+<!-- Feedback Toast (Hidden by default) -->
+<div class="hidden p-3 rounded-xl bg-secondary/10 border border-secondary text-secondary font-label-sm text-label-sm items-center gap-2 animate-fade-in" id="waitlist-toast-success">
+<span class="material-symbols-outlined text-[18px]">task_alt</span>
+<span id="waitlist-toast-msg">Registo prioritário recebido com sucesso! Vaga preliminar reservada com nó Luanda.</span>
+</div>
+<!-- Botão Primário Largo com feedback dinâmico -->
+<div class="pt-space-xs">
+<button class="w-full py-3.5 px-space-lg rounded-xl bg-primary-container hover:bg-primary text-on-primary font-headline-sm text-headline-sm flex items-center justify-center gap-2 shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] group" id="btn-submit-waitlist" onclick="submitWaitlistForm()" type="button">
+<span class="material-symbols-outlined text-secondary-fixed text-[20px] group-hover:rotate-12 transition-transform" id="waitlist-btn-icon">how_to_reg</span>
+<span id="waitlist-btn-text">Confirmar Registo e Gerar Lugar na Fila</span>
+</button>
+</div>
+</div>
+<!-- Lado Direito: Inscrições ao Vivo & Garantia Notarial -->
+<div class="lg:col-span-5 flex flex-col gap-space-md">
+<!-- Inscrições Aprovadas Agora • Ao Vivo -->
+<div class="rounded-2xl bg-surface-container-low p-space-md sm:p-space-lg shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container-high">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary animate-ping"></span>
+              Inscrições Aprovadas Agora
+            </span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">Ao Vivo</span>
+</div>
+<!-- Lista de Entradas Recentes -->
+<div class="flex flex-col gap-2 pt-1">
+<div class="p-space-xs rounded-xl bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high text-secondary flex items-center justify-center font-bold text-label-sm">
+                  MK
+                </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-[13px] font-semibold">Mateus K. (UAN)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px]">Faculdade de Economia</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm font-semibold text-secondary block">Vaga #139</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[10px]">há 2 min</span>
+</div>
+</div>
+<div class="p-space-xs rounded-xl bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high text-secondary flex items-center justify-center font-bold text-label-sm">
+                  AF
+                </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-[13px] font-semibold">Ana Francisca (BFA)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px]">Risco Operacional</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm font-semibold text-secondary block">Vaga #140</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[10px]">há 6 min</span>
+</div>
+</div>
+<div class="p-space-xs rounded-xl bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high text-secondary flex items-center justify-center font-bold text-label-sm">
+                  JM
+                </div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface text-[13px] font-semibold">José Maria (ISPTEC)</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px]">Engenharia de Petróleos</span>
+</div>
+</div>
+<div class="text-right">
+<span class="font-label-sm text-label-sm font-semibold text-secondary block">Vaga #141</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[10px]">há 11 min</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Cartão Garantia Notarial e Académica -->
+<div class="rounded-2xl bg-surface-container-low p-space-md sm:p-space-lg shadow-sm flex flex-col gap-space-xs">
+<div class="flex items-center gap-2 text-secondary">
+<span class="material-symbols-outlined text-[20px]">verified</span>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">Garantia Notarial e Académica</h4>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Todos os registos confirmados recebem certificado W3C emitido por nó validador em Luanda. Sem custos ocultos, com compromisso perpétuo de soberania dos dados pessoais.
+          </p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 3 — A NOVA EXPERIÊNCIA DE APRENDIZAGEM (CICLO CENTRAL KUDULA)
+       =================================================================================== -->
+<section class="w-full bg-surface-container-lowest py-space-xl lg:py-24" id="como-funciona">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="text-center max-w-3xl mx-auto mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">O Ciclo Epistémico</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          Não é apenas uma plataforma para estudar.<br class="hidden sm:inline"/>
+          É um ecossistema para evoluir.
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          A Kudula unifica documento, diálogo socrático, repetição algorítmica e portfólio num circuito contínuo de cinco etapas interligadas.
+        </p>
+</div>
+<!-- 5-Step Continuum Grid -->
+<div class="grid grid-cols-1 md:grid-cols-5 gap-space-md relative">
+<!-- Step 1 -->
+<div class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm relative">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest text-secondary flex items-center justify-center font-label-md text-label-md font-bold">
+            01
+          </div>
+<span class="font-label-sm text-label-sm text-secondary uppercase font-semibold">Knowledge</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Explore informação</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Faça upload de livros, apostilas ou anotações. A plataforma indexa cada página e extrai premissas sem perdas.
+          </p>
+<div class="mt-auto text-secondary font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">file_open</span> Smart Indexing
+          </div>
+</div>
+<!-- Step 2 -->
+<div class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm relative">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest text-secondary flex items-center justify-center font-label-md text-label-md font-bold">
+            02
+          </div>
+<span class="font-label-sm text-label-sm text-secondary uppercase font-semibold">Understanding</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Compreenda conceitos</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            Converse com o Tutor Kudu para desconstruir equações, textos densos e teorias através de analogias intuitivas.
+          </p>
+<div class="mt-auto text-secondary font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">forum</span> Método Socrático
+          </div>
+</div>
+<!-- Step 3 -->
+<div class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm relative">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest text-secondary flex items-center justify-center font-label-md text-label-md font-bold">
+            03
+          </div>
+<span class="font-label-sm text-label-sm text-secondary uppercase font-semibold">Learning</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Aprenda fazendo</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            A plataforma formula perguntas reflexivas em tempo real para testar a sua capacidade de argumentação e dedução.
+          </p>
+<div class="mt-auto text-secondary font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">quiz</span> Quizzes Formativos
+          </div>
+</div>
+<!-- Step 4 -->
+<div class="p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm relative">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest text-secondary flex items-center justify-center font-label-md text-label-md font-bold">
+            04
+          </div>
+<span class="font-label-sm text-label-sm text-secondary uppercase font-semibold">Mastery</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Consolide memória</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            O algoritmo FSRS v4.5 programa revisões no intervalo exato de perda neural, garantindo retenção acima de 85%.
+          </p>
+<div class="mt-auto text-secondary font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">update</span> Repetição FSRS
+          </div>
+</div>
+<!-- Step 5 -->
+<div class="p-space-md rounded-xl bg-primary-container text-on-primary hover:bg-primary transition-all flex flex-col gap-space-sm relative">
+<div class="w-10 h-10 rounded-lg bg-secondary text-on-secondary flex items-center justify-center font-label-md text-label-md font-bold">
+            05
+          </div>
+<span class="font-label-sm text-label-sm text-secondary-fixed uppercase font-semibold">Application</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-primary">Aplique e cresça</h3>
+<p class="font-body-sm text-body-sm text-primary-fixed">
+            Transforme estudos consolidados em portfólio académico, créditos verificáveis e rotas de carreira claras.
+          </p>
+<div class="mt-auto text-secondary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">military_tech</span> Badges de Carreira
+          </div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 4 — PRODUCT SHOWCASE & DEMONSTRAÇÕES INTERATIVAS
+       =================================================================================== -->
+<section class="w-full bg-surface-container-low py-space-xl lg:py-24" id="demonstracoes">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="flex flex-col md:flex-row md:items-end justify-between mb-space-xl gap-space-md">
+<div>
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Demonstração ao Vivo</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+            Veja a Kudula em ação
+          </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-xs">
+            Vídeos e fluxos da interface real em cenários autênticos de estudo e pesquisa.
+          </p>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="px-3 py-1 rounded-full bg-surface-container-highest text-on-secondary-container font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-secondary"></span> 5 Demonstrações Disponíveis
+          </span>
+</div>
+</div>
+<!-- Interactive Tab & Video Showcase Container -->
+<div class="w-full rounded-2xl bg-surface-container-lowest p-space-md md:p-space-lg shadow-lg">
+<!-- Tab selector list -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-space-sm mb-space-lg border-b-0">
+<button class="px-space-md py-2 rounded-lg bg-primary-container text-on-primary font-headline-sm text-headline-sm whitespace-nowrap transition-colors" id="demo-tab-btn-1" onclick="switchDemoTab(1)" type="button">
+            01 · Conheça a Kudula (50s)
+          </button>
+<button class="px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-headline-sm text-headline-sm whitespace-nowrap transition-colors" id="demo-tab-btn-2" onclick="switchDemoTab(2)" type="button">
+            02 · Documentos em Conhecimento (40s)
+          </button>
+<button class="px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-headline-sm text-headline-sm whitespace-nowrap transition-colors" id="demo-tab-btn-3" onclick="switchDemoTab(3)" type="button">
+            03 · Tutor Kudu Contextual (35s)
+          </button>
+<button class="px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-headline-sm text-headline-sm whitespace-nowrap transition-colors" id="demo-tab-btn-4" onclick="switchDemoTab(4)" type="button">
+            04 · Aprendizagem Ativa (45s)
+          </button>
+<button class="px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-headline-sm text-headline-sm whitespace-nowrap transition-colors" id="demo-tab-btn-5" onclick="switchDemoTab(5)" type="button">
+            05 · Orientação de Competências (40s)
+          </button>
+</div>
+<!-- Video Player Simulation Pane -->
+<div class="relative w-full rounded-xl overflow-hidden bg-primary-container text-on-primary aspect-video flex flex-col justify-between p-space-md md:p-space-lg">
+<!-- Background image mockup inside the player -->
+<div class="absolute inset-0 bg-cover bg-center opacity-30" data-alt="A clean modern digital workspace interface featuring an open academic paper on macroeconomic policy with annotations, an AI sidebar chat analyzing data charts, and vector nodes floating subtly in the background with deep navy and electric cyan accents." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBVZvTCGiwxiCMelYdEOL4UA75oOTgdYO-D5yJNJmwS4rMy2xMXP_btnaK6NI7yNjCfVzeO-5DBkfxttojhHjI380WJ6-2QLS-SOKNBYVS8op51AFChjKU6lFRgBJp3GYzkG4xF_qwQWFFdMYEkmx_retVXCMOA8wyvbH9n1x4ph_4lolgyaLwaeT7PaPqNagTvXy1fUY2n3uBYJLwG3WernywwLOTelUcR9IJ__Hc')"></div>
+<!-- Top Bar inside video player -->
+<div class="relative z-10 flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="w-3 h-3 rounded-full bg-error animate-ping"></span>
+<span class="font-headline-sm text-headline-sm text-on-primary" id="demo-tab-title">01 — Conheça a Kudula: A Jornada do Conhecimento Ativo</span>
+</div>
+<span class="px-2 py-1 rounded bg-inverse-surface/80 text-secondary-fixed font-label-sm text-label-sm">HD 1080p · Áudio em Português</span>
+</div>
+<!-- Center Play Button with hover glow -->
+<div class="relative z-10 flex flex-col items-center justify-center self-center cursor-pointer group">
+<div class="w-20 h-20 rounded-full bg-secondary hover:bg-secondary/90 text-on-secondary flex items-center justify-center shadow-2xl transition-transform group-hover:scale-110">
+<span class="material-symbols-outlined text-[40px] ml-1">play_arrow</span>
+</div>
+<span class="mt-space-xs font-label-md text-label-md text-primary-fixed group-hover:text-on-primary transition-colors">Clique para reproduzir demonstração narrada</span>
+</div>
+<!-- Bottom Control Bar Simulation -->
+<div class="relative z-10 w-full rounded-lg bg-inverse-surface/90 p-space-xs flex flex-col gap-2 backdrop-blur-md">
+<!-- Progress Line with Chapter Nodes -->
+<div class="w-full bg-surface-container-highest/20 h-1.5 rounded-full overflow-hidden relative">
+<div class="bg-secondary-container h-full w-[38%] transition-all duration-300" id="demo-progress-fill"></div>
+</div>
+<!-- Action Icons -->
+<div class="flex items-center justify-between font-label-sm text-label-sm text-primary-fixed">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] cursor-pointer hover:text-on-primary">play_arrow</span>
+<span class="material-symbols-outlined text-[18px] cursor-pointer hover:text-on-primary">volume_up</span>
+<span id="demo-timecode">0:18 / 0:52</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-highest/20 text-on-primary text-[10px]">CC PT</span>
+<span class="material-symbols-outlined text-[18px] cursor-pointer hover:text-on-primary">settings</span>
+<span class="material-symbols-outlined text-[18px] cursor-pointer hover:text-on-primary">fullscreen</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Video Transcript / Summary snippet below player -->
+<div class="mt-space-md p-space-md rounded-xl bg-surface-container-low flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-sm" id="demo-tab-desc">
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">Capítulo 1: O problema do tempo e o ecossistema integrado</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Demonstração da união entre upload em massa de materiais da universidade e a geração imediata de uma árvore temática interativa.</p>
+</div>
+<a class="px-space-md py-1.5 rounded-lg bg-surface-container-highest hover:bg-surface-container text-on-surface font-headline-sm text-headline-sm whitespace-nowrap" href="#smart-library">Explorar funcionalidade →</a>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 5 — SMART LIBRARY
+       =================================================================================== -->
+<section class="w-full bg-surface py-space-xl lg:py-24" id="smart-library">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+<!-- Left: Informative Content -->
+<div class="lg:col-span-6 flex flex-col gap-space-md">
+<div>
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Smart Library Indexada</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+              Os seus documentos podem ser muito mais do que páginas estáticas para ler.
+            </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+              Importe livros densos, teses de mestrado, apontamentos manuscritos ou gravações de aulas. A Kudula não se limita a guardar ficheiros — ela compreende a arquitetura de cada argumento.
+            </p>
+</div>
+<!-- 3 Steps List -->
+<div class="flex flex-col gap-space-md mt-space-sm">
+<div class="flex items-start gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container text-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">upload_file</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">1. Importe qualquer ficheiro</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  Arraste PDFs, apresentações PPTX, fotos de quadros ou apontamentos de voz. Suporte multimodal com OCR avançado integrado.
+                </p>
+</div>
+</div>
+<div class="flex items-start gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container text-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">account_tree</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">2. Explore a árvore de ideias</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  A plataforma extrai automaticamente axiomas, definições-chave e constrói um índice relacional clicável.
+                </p>
+</div>
+</div>
+<div class="flex items-start gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container text-secondary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">style</span>
+</div>
+<div>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">3. Transforme em aprendizagem prática</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  Com um clique, gere cartões de revisão mnemónica, resumos executivos ou baterias de perguntas para exames.
+                </p>
+</div>
+</div>
+</div>
+<div class="pt-space-xs">
+<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface-container text-secondary font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[16px]">verified_user</span> Conformidade APD Lei n.º 22/11 · Documentos 100% privados
+            </span>
+</div>
+</div>
+<!-- Right: Visual Document Extraction Mockup -->
+<div class="lg:col-span-6">
+<div class="relative w-full rounded-2xl bg-surface-container-low p-space-lg flex flex-col gap-space-md shadow-xl">
+<!-- Floating Smart Cards around main preview -->
+<div class="flex items-center justify-between pb-space-xs">
+<span class="font-label-md text-label-md font-bold text-on-surface flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[20px]">library_books</span> Repositório Activo
+              </span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">18 Documentos Indexados</span>
+</div>
+<!-- Central Split Box -->
+<div class="rounded-xl bg-surface-container-lowest p-space-md flex flex-col gap-space-sm shadow-sm">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm font-semibold text-on-surface">Manual de Direito Constitucional.pdf</span>
+<span class="text-secondary font-label-sm text-label-sm">520 pág · Vetorizado</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                "O princípio da separação de poderes no ordenamento jurídico angolano estrutura a relação de cooperação e fiscalização mútua entre os órgãos de soberania..."
+              </p>
+<!-- Automatic Concept Pills -->
+<div class="pt-space-xs flex flex-wrap gap-1.5">
+<span class="px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">check</span> Órgãos de Soberania
+                </span>
+<span class="px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">check</span> Limites Constitucionais
+                </span>
+<span class="px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">check</span> Fiscalização Preventiva
+                </span>
+</div>
+</div>
+<!-- Flashcard generated dynamically -->
+<div class="rounded-xl bg-primary-container text-on-primary p-space-md flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary-fixed font-mono uppercase">Flashcard Gerado pelo Sistema</span>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">FSRS Retenção: 91%</span>
+</div>
+<h5 class="font-headline-sm text-headline-sm font-bold text-on-primary">Como se divide a iniciativa de revisão constitucional?</h5>
+<p class="font-body-sm text-body-sm text-primary-fixed">Pertence aos deputados da Assembleia Nacional ou ao Presidente da República, exigindo quórum qualificado.</p>
+<div class="flex items-center gap-space-xs pt-space-xs">
+<button class="px-3 py-1 rounded bg-surface-container-highest/20 hover:bg-surface-container-highest/40 text-on-primary font-label-sm text-label-sm transition-colors" type="button">Difícil (1 dia)</button>
+<button class="px-3 py-1 rounded bg-surface-container-highest/20 hover:bg-surface-container-highest/40 text-on-primary font-label-sm text-label-sm transition-colors" type="button">Bom (3 dias)</button>
+<button class="px-3 py-1 rounded bg-secondary text-on-secondary font-label-sm text-label-sm transition-colors" type="button">Fácil (7 dias)</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 6 — TUTOR KUDU (MODO SOCRÁTICO E DEMONSTRAÇÃO INTERATIVA AO VIVO)
+       =================================================================================== -->
+<section class="w-full bg-surface-container-lowest py-space-xl lg:py-24" id="tutor-kudu">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="text-center max-w-3xl mx-auto mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Tutor Kudu Contextual</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          Quando uma explicação não chega, experimente outra forma de compreender.
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          O Tutor Kudu não faz trabalhos por si nem cospe respostas prontas sem fontes. Ele guia o seu raciocínio, desfaz mal-entendidos e adapta a linguagem ao seu nível atual.
+        </p>
+</div>
+<!-- Functional Live Simulator Box -->
+<div class="max-w-4xl mx-auto rounded-2xl bg-surface-container-low p-space-md sm:p-space-lg shadow-xl">
+<!-- Live Chat Simulator Header -->
+<div class="flex items-center justify-between pb-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-secondary text-on-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">smart_toy</span>
+</div>
+<div>
+<div class="font-headline-sm text-headline-sm font-bold text-on-surface flex items-center gap-1.5">
+                Tutor Kudu
+                <span class="w-2 h-2 rounded-full bg-secondary"></span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Respondendo com ancoragem socrática e citações reais</span>
+</div>
+</div>
+<span class="hidden sm:inline-flex px-2.5 py-1 rounded bg-surface-container text-secondary font-label-sm text-label-sm">
+            Modo: Investigação Reflexiva
+          </span>
+</div>
+<!-- Chat History -->
+<div class="flex flex-col gap-space-md mb-space-lg">
+<!-- User Question Bubble -->
+<div class="flex justify-end">
+<div class="max-w-xl rounded-2xl rounded-tr-none bg-primary-container text-on-primary p-space-md shadow-sm">
+<span class="font-label-sm text-label-sm text-primary-fixed-dim block mb-1">Você</span>
+<p class="font-body-md text-body-md">
+                "Como funciona a inteligência artificial generativa? Explica de forma simples."
+              </p>
+</div>
+</div>
+<!-- Tutor Socratic Response Bubble with Dynamic Content Container -->
+<div class="flex justify-start">
+<div class="max-w-2xl rounded-2xl rounded-tl-none bg-surface-container-lowest text-on-surface p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm">
+<span class="font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">school</span> Tutor Kudu
+                </span>
+<span class="text-on-surface-variant font-mono">[Doc 04, Seção 2.1]</span>
+</div>
+<div class="font-body-md text-body-md leading-relaxed text-on-surface" id="tutor-dynamic-response">
+                Claro! Imagine que a inteligência artificial generativa é como um aprendiz extraordinário que leu milhões de livros e receitas. Em vez de decorar cada frase exata, ela aprendeu os <strong>padrões</strong> de como as palavras e ideias se combinam. Quando você pede um texto ou resposta, ela calcula qual é a próxima ideia mais coerente e útil para completar o raciocínio.
+              </div>
+<!-- Interactive Variation Controls -->
+<div class="pt-space-xs flex flex-wrap items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant mr-1">Mudar perspetiva:</span>
+<button class="px-3 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary hover:text-on-secondary text-label-sm font-label-sm transition-colors" id="btn-tutor-exemplos" onclick="setTutorExplanation('exemplos')" type="button">
+                  Exemplos da vida real
+                </button>
+<button class="px-3 py-1 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high text-label-sm font-label-sm transition-colors" id="btn-tutor-simples" onclick="setTutorExplanation('simples')" type="button">
+                  Ainda mais simples
+                </button>
+<button class="px-3 py-1 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high text-label-sm font-label-sm transition-colors" id="btn-tutor-passos" onclick="setTutorExplanation('passos')" type="button">
+                  Passo a passo técnico
+                </button>
+</div>
+</div>
+</div>
+</div>
+<!-- Chat Input Mockup -->
+<div class="rounded-xl bg-surface-container-lowest p-space-xs flex items-center gap-space-xs shadow-inner">
+<input class="w-full bg-transparent px-space-sm py-2 font-body-md text-body-md text-on-surface focus:outline-none placeholder:text-on-surface-variant" placeholder="Faça uma pergunta sobre a sua bibliografia..." readonly="" type="text" value="Qual é a diferença entre parâmetros e hiperparâmetros neste artigo?"/>
+<button class="w-10 h-10 rounded-lg bg-primary-container hover:bg-primary text-on-primary flex items-center justify-center shrink-0 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_upward</span>
+</button>
+</div>
+<div class="mt-space-sm text-center">
+<span class="font-label-sm text-label-sm text-on-surface-variant">
+            Benefício comprovado: <strong>Nunca mais fique bloqueado numa explicação puramente abstrata.</strong>
+</span>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 7 — LEARNING STUDIO & CURSOS
+       =================================================================================== -->
+<section class="w-full bg-surface py-space-xl lg:py-24" id="cursos">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="max-w-3xl mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Learning Studio</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          Não fique apenas a ler. Experimente, pratique e aplique.
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          Aprender não é absorção passiva. O Learning Studio transforma matrizes teóricas em ambientes práticos de verificação constante.
+        </p>
+</div>
+<!-- Bento Grid (6 Pillars) -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-lg">
+<!-- Pillar 1 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">checklist</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">1. Lições estruturadas passo a passo</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Matérias divididas em micropassos de 15 minutos com marcos claros de compreensão antes de passar ao próximo bloco.
+          </p>
+</div>
+<!-- Pillar 2 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">fact_check</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">2. Exercícios com feedback imediato</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Não espere semanas pela correção. Receba diagnóstico imediato do porquê de cada opção estar correta ou incorreta.
+          </p>
+</div>
+<!-- Pillar 3 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">lightbulb</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">3. Exemplos reais contextualizados</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Casos de estudo ancorados no mercado africano e lusófono, aplicando finanças, direito e tecnologia à realidade envolvente.
+          </p>
+</div>
+<!-- Pillar 4 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">headphones</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">4. Multimédia e áudio síncrono</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Ouça as sínteses das suas aulas no trânsito enquanto o texto sincronizado destaca as definições mais importantes no telemóvel.
+          </p>
+</div>
+<!-- Pillar 5 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">alt_route</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">5. Percursos adaptativos de estudo</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Se demonstrar domínio num tema, a plataforma avança autonomamente, poupando dezenas de horas de repetição inútil.
+          </p>
+</div>
+<!-- Pillar 6 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col gap-space-sm">
+<div class="w-12 h-12 rounded-xl bg-surface-container-highest text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">insights</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">6. Acompanhamento em tempo real</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Painel quantitativo de horas úteis de foco, taxa de retenção por disciplina e probabilidade estatística de aprovação em exames.
+          </p>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 8 — PERSONALIZED INTELLIGENCE (AS 4 DIMENSÕES)
+       =================================================================================== -->
+<section class="w-full bg-surface-container-lowest py-space-xl lg:py-24">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="text-center max-w-3xl mx-auto mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Inteligência Individualizada</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          A sua jornada não precisa de ser igual à de toda a gente.
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          A Kudula compreende os seus objetivos e hábitos prévios para moldar cadências e sugestões com base em 4 dimensões transparentes.
+        </p>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-lg">
+<!-- Dimensão 1 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low flex flex-col justify-between">
+<div>
+<span class="font-label-sm text-label-sm font-mono text-secondary">Dimensão I</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface mt-space-xs">O que pretende alcançar</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">
+              Defina se a sua meta é defender a tese em 3 meses, passar no exame da Ordem ou migrar para ciência de dados.
+            </p>
+</div>
+<div class="mt-space-lg p-space-xs rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">flag</span> Metas temporais explícitas
+          </div>
+</div>
+<!-- Dimensão 2 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low flex flex-col justify-between">
+<div>
+<span class="font-label-sm text-label-sm font-mono text-secondary">Dimensão II</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">O que já conhece</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">
+              O sistema mapeia o seu conhecimento preliminar sem avaliações punitivas, partindo do vocabulário que já domina.
+            </p>
+</div>
+<div class="mt-space-lg p-space-xs rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">check_circle</span> Sem testes frustrantes
+          </div>
+</div>
+<!-- Dimensão 3 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low flex flex-col justify-between">
+<div>
+<span class="font-label-sm text-label-sm font-mono text-secondary">Dimensão III</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Como prefere aprender</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">
+              Alguns retêm melhor com sínteses visuais em tabelas; outros com analogias conversadas ou resolução intensiva de problemas.
+            </p>
+</div>
+<div class="mt-space-lg p-space-xs rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">tune</span> Modalidade flexível
+          </div>
+</div>
+<!-- Dimensão 4 -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low flex flex-col justify-between">
+<div>
+<span class="font-label-sm text-label-sm font-mono text-secondary">Dimensão IV</span>
+<h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Onde precisa focar</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-space-xs">
+              Identificação cirúrgica de lacunas epistémicas ocultas antes que elas comprometam avaliações decisivas.
+            </p>
+</div>
+<div class="mt-space-lg p-space-xs rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">radar</span> Foco em pontos fracos
+          </div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 9 — CAREER & SKILLS
+       =================================================================================== -->
+<section class="w-full bg-surface py-space-xl lg:py-24">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-center">
+<!-- Left text & points -->
+<div class="lg:col-span-6 flex flex-col gap-space-md">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Carreira &amp; Habilidades</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface">
+            O conhecimento que adquire hoje pode abrir oportunidades amanhã.
+          </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant">
+            A Kudula conecta o rigor dos seus estudos académicos com as exigências concretas do mercado de trabalho global e regional.
+          </p>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md pt-space-xs">
+<div class="p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1">
+<span class="material-symbols-outlined text-secondary text-[24px]">explore</span>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">Explorar interesses</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Descubra que áreas de conhecimento têm alta valorização em Luanda e no exterior.</p>
+</div>
+<div class="p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1">
+<span class="material-symbols-outlined text-secondary text-[24px]">target</span>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">Habilidades críticas</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Identifique quais as competências analíticas indispensáveis para o seu cargo-alvo.</p>
+</div>
+<div class="p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1">
+<span class="material-symbols-outlined text-secondary text-[24px]">route</span>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">Trilhas de formação</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Recomendações curadas de artigos, livros e módulos práticos de alta densidade.</p>
+</div>
+<div class="p-space-sm rounded-xl bg-surface-container-low flex flex-col gap-1">
+<span class="material-symbols-outlined text-secondary text-[24px]">workspace_premium</span>
+<h4 class="font-headline-sm text-headline-sm font-bold text-on-surface">Badges auditáveis</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Gere credenciais comprovadas que provam domínio factual, não apenas presença.</p>
+</div>
+</div>
+</div>
+<!-- Right: Open Badge & Portfolio Visualization Mockup -->
+<div class="lg:col-span-6">
+<div class="rounded-2xl bg-primary-container text-on-primary p-space-lg shadow-2xl flex flex-col gap-space-md">
+<div class="flex items-center justify-between pb-space-sm border-b-0">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary-fixed text-[24px]">badge</span>
+<span class="font-headline-sm text-headline-sm text-on-primary">Passaporte de Competências Kudula</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-highest/20 text-secondary-fixed font-label-sm text-label-sm">Verificação Criptográfica</span>
+</div>
+<!-- Certified Skills List -->
+<div class="flex flex-col gap-space-sm">
+<div class="p-space-sm rounded-xl bg-inverse-surface/80 flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-secondary text-on-secondary flex items-center justify-center font-bold">
+                    EC
+                  </div>
+<div>
+<h5 class="font-headline-sm text-headline-sm text-on-primary">Microeconomia Aplicada &amp; Estruturas de Mercado</h5>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">Validado via 14 papers analisados · FSRS Retenção: 89%</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary-fixed">verified</span>
+</div>
+<div class="p-space-sm rounded-xl bg-inverse-surface/80 flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold">
+                    DC
+                  </div>
+<div>
+<h5 class="font-headline-sm text-headline-sm text-on-primary">Direito Corporativo &amp; Contratos Lusófonos</h5>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">Validado via Simulação Jurídica · FSRS Retenção: 92%</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary-fixed">verified</span>
+</div>
+<div class="p-space-sm rounded-xl bg-inverse-surface/80 flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-highest/30 text-on-primary flex items-center justify-center font-bold">
+                    IA
+                  </div>
+<div>
+<h5 class="font-headline-sm text-headline-sm text-on-primary">Auditoria de Dados &amp; Engenharia de Prompts RAG</h5>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">Módulo Prático Avançado · 100% Concluído</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary-fixed">verified</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-xs font-label-sm text-label-sm text-primary-fixed">
+<span>Hash de Auditoria: kd-98a4-2025</span>
+<a class="text-secondary-fixed hover:underline flex items-center gap-1" href="#planos">Adicionar ao LinkedIn / CV →</a>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 10 — BENEFÍCIOS REAIS (TRADUÇÃO TECNOLÓGICA EM VALOR)
+       =================================================================================== -->
+<section class="w-full bg-surface-container-low py-space-xl lg:py-24" id="beneficios">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="text-center max-w-3xl mx-auto mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Tradução em Valor Real</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          Mais clareza para aprender. Mais confiança para evoluir.
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          Não apresentamos apenas funcionalidades frias. Traduzimos inteligência computacional em resultados tangíveis para a sua rotina diária.
+        </p>
+</div>
+<!-- Comparative Table / Value Translation Matrix -->
+<div class="overflow-x-auto">
+<div class="min-w-[640px] rounded-2xl bg-surface-container-lowest p-space-md shadow-lg flex flex-col gap-space-xs">
+<!-- Table Header -->
+<div class="grid grid-cols-12 py-space-sm px-space-md rounded-lg bg-surface-container text-on-surface font-headline-sm text-headline-sm">
+<div class="col-span-4 font-bold">O Que a Kudula Faz</div>
+<div class="col-span-8 font-bold text-secondary">O Que Ganha Concretamente</div>
+</div>
+<!-- Row 1 -->
+<div class="grid grid-cols-12 py-space-md px-space-md rounded-lg hover:bg-surface-container-low transition-colors items-center">
+<div class="col-span-4 flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">smart_toy</span>
+              Explicações personalizadas
+            </div>
+<div class="col-span-8 font-body-md text-body-md text-on-surface-variant">
+              Compreenda assuntos que antes pareciam intransponíveis. Deixe de fingir que entendeu equações ou definições jurídicas e domine a raiz dos tópicos.
+            </div>
+</div>
+<!-- Row 2 -->
+<div class="grid grid-cols-12 py-space-md px-space-md rounded-lg hover:bg-surface-container-low transition-colors items-center bg-surface-container-low/40">
+<div class="col-span-4 flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">folder_special</span>
+              Smart Library Indexada
+            </div>
+<div class="col-span-8 font-body-md text-body-md text-on-surface-variant">
+              Aproveite livros e apostilas de 400 páginas esquecidos na gaveta. Encontre respostas imediatas com referências numeradas de página em segundos.
+            </div>
+</div>
+<!-- Row 3 -->
+<div class="grid grid-cols-12 py-space-md px-space-md rounded-lg hover:bg-surface-container-low transition-colors items-center">
+<div class="col-span-4 flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">psychology_alt</span>
+              Exercícios e quizzes reflexivos
+            </div>
+<div class="col-span-8 font-body-md text-body-md text-on-surface-variant">
+              Pratique ativamente em vez de consumir conteúdos sem retenção. Entre para os testes e defesas com a segurança de quem já foi testado no limite.
+            </div>
+</div>
+<!-- Row 4 -->
+<div class="grid grid-cols-12 py-space-md px-space-md rounded-lg hover:bg-surface-container-low transition-colors items-center bg-surface-container-low/40">
+<div class="col-span-4 flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">route</span>
+              Cursos e trilhas adaptativas
+            </div>
+<div class="col-span-8 font-body-md text-body-md text-on-surface-variant">
+              Desenvolva competências com foco claro. Elimine a indecisão diária de não saber por onde começar a estudar ao abrir o computador.
+            </div>
+</div>
+<!-- Row 5 -->
+<div class="grid grid-cols-12 py-space-md px-space-md rounded-lg hover:bg-surface-container-low transition-colors items-center">
+<div class="col-span-4 flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">analytics</span>
+              Acompanhamento FSRS contínuo
+            </div>
+<div class="col-span-8 font-body-md text-body-md text-on-surface-variant">
+              Saiba exatamente o que já está gravado na memória de longo prazo e o que precisa de revisão urgente nas próximas 24 horas.
+            </div>
+</div>
+<!-- Row 6 -->
+<div class="grid grid-cols-12 py-space-md px-space-md rounded-lg hover:bg-surface-container-low transition-colors items-center bg-surface-container-low/40">
+<div class="col-span-4 flex items-center gap-2 font-headline-sm text-headline-sm text-on-surface">
+<span class="material-symbols-outlined text-secondary text-[20px]">work</span>
+              Orientação profissional alinhada
+            </div>
+<div class="col-span-8 font-body-md text-body-md text-on-surface-variant">
+              Tome decisões de carreira com dados reais. Saiba quais são as exigências dos melhores escritórios, bancos e instituições de pesquisa.
+            </div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 11 — PLANOS E PREÇÁRIO (ESCOLHA COMO QUER EVOLUIR)
+       =================================================================================== -->
+<section class="w-full bg-surface py-space-xl lg:py-24" id="planos">
+<div class="w-full max-w-7xl mx-auto px-6 sm:px-8">
+<div class="text-center max-w-3xl mx-auto mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Investimento Transparente</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          Comece a sua evolução
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-sm">
+          Explore gratuitamente e escolha o plano ideal para acompanhar os seus objetivos de estudo, investigação ou docência.
+        </p>
+</div>
+<!-- 4 Plans Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-lg items-stretch">
+<!-- Plano 1: Free -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">Free</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Para conhecer a Kudula e iniciar a exploração básica.</p>
+<div class="my-space-sm">
+<span class="font-display-lg text-display-lg font-bold text-on-surface">0 Kz</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">/ para sempre</span>
+</div>
+<ul class="flex flex-col gap-space-xs font-body-sm text-body-sm text-on-surface">
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Até 3 documentos (PDF/DOCX)</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> 25 perguntas diárias ao Tutor Kudu</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Quizzes básicos de revisão</li>
+<li class="flex items-center gap-2 text-outline"><span class="material-symbols-outlined text-[18px]">close</span> Sem áudio síncrono</li>
+</ul>
+</div>
+<div class="pt-space-lg">
+<a class="w-full inline-flex items-center justify-center py-2.5 rounded-lg bg-surface-container-highest hover:bg-surface-container text-on-surface font-headline-sm text-headline-sm transition-colors" href="#">
+              Começar Gratuitamente
+            </a>
+</div>
+</div>
+<!-- Plano 2: Essential -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">Essential</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Para estudantes universitários com carga contínua de matérias.</p>
+<div class="my-space-sm">
+<span class="font-display-lg text-display-lg font-bold text-on-surface">5.000 Kz</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">/ mês</span>
+</div>
+<ul class="flex flex-col gap-space-xs font-body-sm text-body-sm text-on-surface">
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Até 25 documentos ativos</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Perguntas diárias ilimitadas ao Tutor</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Repetição FSRS programada</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Resumos e flashcards ilimitados</li>
+</ul>
+</div>
+<div class="pt-space-lg">
+<a class="w-full inline-flex items-center justify-center py-2.5 rounded-lg bg-surface-container-highest hover:bg-surface-container text-on-surface font-headline-sm text-headline-sm transition-colors" href="#">
+              Escolher Essential
+            </a>
+</div>
+</div>
+<!-- Plano 3: Pro (RECOMENDADO) -->
+<div class="p-space-lg rounded-2xl bg-primary-container text-on-primary shadow-2xl relative flex flex-col justify-between transform md:-translate-y-2">
+<div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm font-bold uppercase tracking-wider shadow-md">
+            Mais Escolhido
+          </div>
+<div class="flex flex-col gap-space-sm pt-2">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm font-bold text-on-primary">Pro</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-highest/20 text-secondary-fixed font-label-sm text-label-sm">Recomendado</span>
+</div>
+<p class="font-body-sm text-body-sm text-primary-fixed">Para quem procura máxima velocidade de preparação e retenção ativa.</p>
+<div class="my-space-sm">
+<span class="font-display-lg text-display-lg font-bold text-on-primary">10.000 Kz</span>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">/ mês</span>
+</div>
+<ul class="flex flex-col gap-space-xs font-body-sm text-body-sm text-on-primary">
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary-fixed text-[18px]">check</span> Smart Library de até 100 documentos</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary-fixed text-[18px]">check</span> Respostas com modelo RAG prioritário</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary-fixed text-[18px]">check</span> Transcrição e áudio síncrono de aulas</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary-fixed text-[18px]">check</span> Badges de competência verificáveis</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary-fixed text-[18px]">check</span> Suporte prioritário 24/7</li>
+</ul>
+</div>
+<div class="pt-space-lg">
+<a class="w-full inline-flex items-center justify-center py-3 rounded-xl bg-secondary hover:bg-secondary/90 text-on-secondary font-headline-sm text-headline-sm shadow-lg transition-transform hover:scale-105" href="#">
+              Escolher Plano Pro
+            </a>
+</div>
+</div>
+<!-- Plano 4: Premium -->
+<div class="p-space-lg rounded-2xl bg-surface-container-low hover:bg-surface-container transition-all flex flex-col justify-between">
+<div class="flex flex-col gap-space-sm">
+<span class="font-headline-sm text-headline-sm font-bold text-on-surface">Premium</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Para docentes, investigadores doutorandos e uso sem restrições.</p>
+<div class="my-space-sm">
+<span class="font-display-lg text-display-lg font-bold text-on-surface">14.900 Kz</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">/ mês</span>
+</div>
+<ul class="flex flex-col gap-space-xs font-body-sm text-body-sm text-on-surface">
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Documentos ilimitados</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Cluster RAG dedicado de alta velocidade</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Exportação completa para LaTeX/Word</li>
+<li class="flex items-center gap-2"><span class="material-symbols-outlined text-secondary text-[18px]">check</span> Gestão de grupos de pesquisa e turmas</li>
+</ul>
+</div>
+<div class="pt-space-lg">
+<a class="w-full inline-flex items-center justify-center py-2.5 rounded-lg bg-surface-container-highest hover:bg-surface-container text-on-surface font-headline-sm text-headline-sm transition-colors" href="#">
+              Escolher Premium
+            </a>
+</div>
+</div>
+</div>
+<!-- Transparency Note -->
+<div class="mt-space-lg text-center font-body-sm text-body-sm text-on-surface-variant">
+        Preços de referência em Kwanzas (AOA) com garantia de cancelamento a qualquer momento e teste sem cartão de crédito no plano Free.
+      </div>
+</div>
+</section>
+<!-- ===================================================================================
+       SECÇÃO 12 — PERGUNTAS FREQUENTES (FAQ) & CTA FINAL DE ALTA CONVERSÃO
+       =================================================================================== -->
+<section class="w-full bg-surface-container-lowest py-space-xl lg:py-24" id="faq">
+<div class="w-full max-w-4xl mx-auto px-6 sm:px-8">
+<div class="text-center mb-space-xl">
+<span class="font-label-md text-label-md uppercase tracking-wider text-secondary">Esclarecimentos Imediatos</span>
+<h2 class="font-headline-lg text-headline-lg lg:text-display-lg font-bold text-on-surface mt-space-xs">
+          Perguntas Frequentes
+        </h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-space-xs">
+          Respostas diretas sobre o funcionamento, privacidade e compatibilidade da Kudula.
+        </p>
+</div>
+<!-- FAQ Accordion -->
+<div class="flex flex-col gap-space-sm mb-space-xl">
+<!-- Item 1 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(1)" type="button">
+<span>1. O que é a Kudula?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-1">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-1">
+            A Kudula é um ecossistema cognitivo que combina biblioteca pessoal inteligente (Smart Library), tutor socrático contextualizado com inteligência artificial e motor de repetição espaçada FSRS para que você compreenda e retenha conhecimento de forma definitiva.
+          </div>
+</div>
+<!-- Item 2 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(2)" type="button">
+<span>2. A Kudula é gratuita?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-2">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-2">
+            Sim! O plano Free permite criar a sua conta, enviar os seus primeiros documentos e interagir com o Tutor Kudu diariamente sem qualquer custo ou necessidade de inserir dados de cartão de crédito.
+          </div>
+</div>
+<!-- Item 3 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(3)" type="button">
+<span>3. Preciso de conhecimentos técnicos para usar?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-3">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-3">
+            Não. A plataforma foi desenhada para ser tão simples como conversar por mensagem. Basta arrastar o seu ficheiro PDF ou documento e perguntar o que quiser em linguagem natural.
+          </div>
+</div>
+<!-- Item 4 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(4)" type="button">
+<span>4. Posso utilizar os meus próprios documentos e PDFs?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-4">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-4">
+            Absolutamente. Essa é a essência da Kudula: as respostas e exercícios são gerados diretamente com base no material que você fornece (apostilas, livros da sua universidade, notas de reunião ou artigos de pesquisa).
+          </div>
+</div>
+<!-- Item 5 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(5)" type="button">
+<span>5. A Kudula funciona em língua portuguesa?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-5">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-5">
+            Sim. A plataforma foi nativamente concebida para a língua portuguesa, compreendendo vocabulário técnico académico angolano, português europeu e internacional com precisão ortográfica e sintática.
+          </div>
+</div>
+<!-- Item 6 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(6)" type="button">
+<span>6. Posso utilizar a Kudula no telemóvel?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-6">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-6">
+            Sim, a aplicação web é totalmente responsiva. Pode rever flashcards, ouvir áudios síncronos e conversar com o Tutor Kudu no smartphone com a mesma fluidez do desktop.
+          </div>
+</div>
+<!-- Item 7 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(7)" type="button">
+<span>7. Como funciona a inteligência artificial sem inventar dados?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-7">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-7">
+            Utilizamos a arquitetura RAG (Retrieval-Augmented Generation) com proveniência estrita. O Tutor só formula afirmações baseando-se em parágrafos realmente presentes nos seus documentos, citando sempre a página de onde a informação foi extraída.
+          </div>
+</div>
+<!-- Item 8 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(8)" type="button">
+<span>8. Posso cancelar ou mudar de plano quando quiser?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-8">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-8">
+            Sim. Não há contratos de fidelização. Pode fazer upgrade, downgrade ou cancelamento direto nas definições do seu perfil a qualquer momento.
+          </div>
+</div>
+<!-- Item 9 -->
+<div class="rounded-xl bg-surface-container-low overflow-hidden">
+<button class="w-full p-space-md flex items-center justify-between text-left font-headline-sm text-headline-sm font-bold text-on-surface hover:text-secondary transition-colors" onclick="toggleFaq(9)" type="button">
+<span>9. Os meus documentos e dados pessoais estão protegidos?</span>
+<span class="material-symbols-outlined text-[20px] transition-transform" id="faq-icon-9">expand_more</span>
+</button>
+<div class="hidden px-space-md pb-space-md font-body-md text-body-md text-on-surface-variant" id="faq-answer-9">
+            A soberania epistémica é prioridade. Todos os ficheiros são encriptados e nunca são partilhados ou utilizados para treinar modelos públicos de IA, estando em rigorosa conformidade com a Lei de Proteção de Dados de Angola (APD Lei n.º 22/11).
+          </div>
+</div>
+</div>
+<!-- FINAL IMMERSIVE CALL TO ACTION BOX -->
+<div class="w-full rounded-3xl bg-primary-container text-on-primary p-space-lg sm:p-space-xl text-center relative overflow-hidden shadow-2xl">
+<div class="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-secondary-container/20 blur-3xl pointer-events-none"></div>
+<div class="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-tertiary-container/30 blur-3xl pointer-events-none"></div>
+<div class="relative z-10 max-w-2xl mx-auto flex flex-col items-center gap-space-md">
+<span class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-surface-container-highest/20 text-secondary-fixed font-label-sm text-label-sm uppercase tracking-wide">
+            Pronto para transformar os seus estudos?
+          </span>
+<h3 class="font-display-lg text-display-lg sm:text-[2.75rem] font-bold text-on-primary tracking-tight">
+            O próximo passo da sua aprendizagem começa aqui.
+          </h3>
+<p class="font-body-lg text-body-lg text-primary-fixed">
+            Descubra uma forma mais inteligente de aprender, compreender e desenvolver as suas competências com o Tutor Kudu.
+          </p>
+<div class="pt-space-xs flex flex-col sm:flex-row items-center gap-space-md w-full justify-center">
+<a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-space-xl py-3.5 rounded-xl bg-secondary hover:bg-secondary/90 text-on-secondary font-headline-sm text-headline-sm shadow-xl transition-transform hover:scale-105" href="#planos">
+<span>Começar Gratuitamente Agora</span>
+<span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+</a>
+</div>
+<div class="flex flex-wrap items-center justify-center gap-space-md text-primary-fixed-dim font-label-sm text-label-sm pt-space-xs">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-secondary-fixed">credit_card_off</span> Sem cartão de crédito</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-secondary-fixed">bolt</span> Ativação imediata</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[16px] text-secondary-fixed">cancel</span> Cancele quando quiser</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- Client-side vanilla interactive behaviors -->
+<script>
+  // 1. Dynamic Waitlist Profile Selector & Contextual Adaptation
+  const waitlistProfiles = {
+    estudante: {
+      badge: "Acesso Académico • Validação de Ementa & Provas Orais",
+      badgeIcon: "school",
+      speed: "Alta Prioridade",
+      namePlaceholder: "Ex: Adilson Manuel de Oliveira",
+      emailLabel: "E-mail Académico (.ao preferencial)",
+      emailPlaceholder: "ex: nome@isptec.co.ao ou @uan.ao",
+      perkHint: "Vaga com aceleração imediata por e-mail universitário institucional.",
+      btnText: "Confirmar Registo e Gerar Lugar na Fila (Estudante)",
+      icon: "school"
+    },
+    docente: {
+      badge: "Curadoria Epistémica & LTI 1.3 • Acesso a Manuais e RAG",
+      badgeIcon: "history_edu",
+      speed: "Fast-Track Docente",
+      namePlaceholder: "Ex: Prof. Dr. Manuel Kiala",
+      emailLabel: "E-mail Institucional Universitário",
+      emailPlaceholder: "ex: manuel.kiala@isptec.co.ao",
+      perkHint: "Inclui sandbox para homologação de turmas e curadoria de fontes canónicas.",
+      btnText: "Confirmar Registo Institucional (Docente / Cientista)",
+      icon: "history_edu"
+    },
+    mercado: {
+      badge: "Mesa Cambial, Risco & Modelos Quantitativos (BFA/BAI/BNA)",
+      badgeIcon: "account_balance",
+      speed: "Corporate Tier",
+      namePlaceholder: "Ex: Cláudia Silva ou Dr. Hélder Domingos",
+      emailLabel: "E-mail Corporativo Institucional",
+      emailPlaceholder: "ex: claudia.silva@bfa.ao",
+      perkHint: "Acesso prioritário a terminais de simulação de divisas e compliance BNA.",
+      btnText: "Reservar Vaga Corporativa (Mercado Financeiro)",
+      icon: "account_balance"
+    },
+    autodidata: {
+      badge: "Pesquisa Livre & Identidade Soberana Descentralizada (WebAuthn/LoRa)",
+      badgeIcon: "psychology",
+      speed: "Acesso Livre",
+      namePlaceholder: "Ex: Mauro Tavares",
+      emailLabel: "E-mail Pessoal ou Chave P2P",
+      emailPlaceholder: "ex: mauro.tavares@cazenga.mesh.ao ou gmail.com",
+      perkHint: "Sem necessidade de vínculo formal universitário ou corporativo.",
+      btnText: "Confirmar Registo Soberano (Autodidata)",
+      icon: "psychology"
+    }
+  };
+
+  let activeWaitlistProfile = 'estudante';
+
+  function selectWaitlistProfile(profileKey) {
+    activeWaitlistProfile = profileKey;
+    const config = waitlistProfiles[profileKey];
+    if (!config) return;
+
+    const keys = ['estudante', 'docente', 'mercado', 'autodidata'];
+    keys.forEach(k => {
+      const btn = document.getElementById(`btn-profile-${k}`);
+      if (btn) {
+        const iconSpan = btn.querySelector('.material-symbols-outlined');
+        if (k === profileKey) {
+          btn.className = "py-2.5 px-3 rounded-lg bg-primary-container text-on-primary ring-2 ring-secondary/50 font-label-sm text-label-sm font-semibold text-center shadow-md transition-all flex items-center justify-center gap-1.5";
+          btn.setAttribute('aria-checked', 'true');
+          if (iconSpan) iconSpan.className = "material-symbols-outlined text-[15px] text-secondary-fixed";
+        } else {
+          btn.className = "py-2.5 px-3 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm font-semibold text-center transition-all flex items-center justify-center gap-1.5";
+          btn.setAttribute('aria-checked', 'false');
+          if (iconSpan) iconSpan.className = "material-symbols-outlined text-[15px] text-outline";
+        }
+      }
+    });
+
+    // Update dynamically rendered texts & placeholders
+    const helperTag = document.getElementById('profile-helper-tag');
+    const badgeIcon = document.getElementById('profile-badge-icon');
+    const speedTag = document.getElementById('profile-speed-tag');
+    const nameInput = document.getElementById('waitlist-name-input');
+    const emailLabel = document.getElementById('waitlist-email-label');
+    const emailInput = document.getElementById('waitlist-email-input');
+    const perkHint = document.getElementById('profile-perk-hint');
+    const btnText = document.getElementById('waitlist-btn-text');
+    const btnIcon = document.getElementById('waitlist-btn-icon');
+
+    if (helperTag) helperTag.innerText = config.badge;
+    if (badgeIcon) badgeIcon.innerText = config.badgeIcon;
+    if (speedTag) speedTag.innerText = config.speed;
+    if (nameInput) nameInput.placeholder = config.namePlaceholder;
+    if (emailLabel) emailLabel.innerText = config.emailLabel;
+    if (emailInput) emailInput.placeholder = config.emailPlaceholder;
+    if (perkHint) perkHint.innerText = config.perkHint;
+    if (btnText) btnText.innerText = config.btnText;
+    if (btnIcon) btnIcon.innerText = config.badgeIcon;
+  }
+
+  function submitWaitlistForm() {
+    const nameInput = document.getElementById('waitlist-name-input');
+    const emailInput = document.getElementById('waitlist-email-input');
+    const toast = document.getElementById('waitlist-toast-success');
+    const toastMsg = document.getElementById('waitlist-toast-msg');
+    const btn = document.getElementById('btn-submit-waitlist');
+
+    const enteredName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'Membro Kudula';
+    const profileTitle = activeWaitlistProfile === 'estudante' ? 'Estudante' :
+                         activeWaitlistProfile === 'docente' ? 'Docente/Cientista' :
+                         activeWaitlistProfile === 'mercado' ? 'Mercado Financeiro' : 'Autodidata';
+
+    if (toast && toastMsg) {
+      toastMsg.innerHTML = `<strong>Sucesso, ${enteredName}!</strong> A sua pré-inscrição com perfil <em>${profileTitle}</em> foi registada com prioridade no cluster Talatona. Gerando chave W3C...`;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+    }
+
+    if (btn) {
+      btn.classList.add('bg-secondary');
+      const textSpan = document.getElementById('waitlist-btn-text');
+      if (textSpan) textSpan.innerText = 'Lugar Reservado (#142 na Fila)';
+      setTimeout(() => {
+        btn.classList.remove('bg-secondary');
+      }, 3500);
+    }
+  }
+
+  // 2. Interactive Demo Tabs Switcher
+  const demoData = {
+    1: {
+      title: "01 — Conheça a Kudula: A Jornada do Conhecimento Ativo",
+      desc: "Demonstração da união entre upload em massa de materiais da universidade e a geração imediata de uma árvore temática interativa.",
+      timecode: "0:18 / 0:52",
+      progress: "38%"
+    },
+    2: {
+      title: "02 — Transforme documentos em conhecimento estruturado",
+      desc: "Carregamento de um PDF denso com extração imediata de conceitos fundamentais, citações canónicas e glossário automático.",
+      timecode: "0:12 / 0:42",
+      progress: "25%"
+    },
+    3: {
+      title: "03 — Aprenda com o Tutor Kudu em Diálogo Contextual",
+      desc: "Perguntas complexas desconstruídas com analogias da realidade angolana e verificação rigorosa de fontes.",
+      timecode: "0:22 / 0:38",
+      progress: "55%"
+    },
+    4: {
+      title: "04 — Aprendizagem Ativa: Quizzes e Retenção FSRS",
+      desc: "Ciclo de resolução de exercícios, identificação de lapsos conceituais e agendamento algorítmico de revisões.",
+      timecode: "0:30 / 0:45",
+      progress: "66%"
+    },
+    5: {
+      title: "05 — Desenvolva as suas Competências e Carreira",
+      desc: "Visualização do passaporte de competências, badges com verificação criptográfica e conexão com oportunidades.",
+      timecode: "0:08 / 0:40",
+      progress: "20%"
+    }
+  };
+
+  function switchDemoTab(id) {
+    for (let i = 1; i <= 5; i++) {
+      const btn = document.getElementById(`demo-tab-btn-${i}`);
+      if (btn) {
+        if (i === id) {
+          btn.className = "px-space-md py-2 rounded-lg bg-primary-container text-on-primary font-headline-sm text-headline-sm whitespace-nowrap transition-colors";
+        } else {
+          btn.className = "px-space-md py-2 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant font-headline-sm text-headline-sm whitespace-nowrap transition-colors";
+        }
+      }
+    }
+    const info = demoData[id];
+    if (info) {
+      document.getElementById('demo-tab-title').innerText = info.title;
+      document.getElementById('demo-tab-desc').querySelector('p').innerText = info.desc;
+      document.getElementById('demo-timecode').innerText = info.timecode;
+      document.getElementById('demo-progress-fill').style.width = info.progress;
+    }
+  }
+
+  // 3. Interactive Tutor Kudu Live Explanation Variation Switcher
+  function setTutorExplanation(type) {
+    const box = document.getElementById('tutor-dynamic-response');
+    const bExemplos = document.getElementById('btn-tutor-exemplos');
+    const bSimples = document.getElementById('btn-tutor-simples');
+    const bPassos = document.getElementById('btn-tutor-passos');
+
+    const defaultBtnClass = "px-3 py-1 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high text-label-sm font-label-sm transition-colors";
+    const activeBtnClass = "px-3 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed hover:bg-secondary hover:text-on-secondary text-label-sm font-label-sm transition-colors";
+
+    bExemplos.className = defaultBtnClass;
+    bSimples.className = defaultBtnClass;
+    bPassos.className = defaultBtnClass;
+
+    if (type === 'exemplos') {
+      bExemplos.className = activeBtnClass;
+      box.innerHTML = '<strong>Exemplo do quotidiano:</strong> Pense num motorista de candongueiro em Luanda que conhece todas as ruas da cidade. Ele não decorou cada buraco novo de hoje, mas conhece a <em>lógica do tráfego</em>. A IA generativa funciona igual: ela conhece o mapa das ideias humanas e prevê com rigor o melhor caminho para responder à sua dúvida.';
+    } else if (type === 'simples') {
+      bSimples.className = activeBtnClass;
+      box.innerHTML = '<strong>Versão Essencial:</strong> É um preditor inteligente de ideias. Ele analisa a sua pergunta, pesquisa o conteúdo dos seus documentos e gera a continuação mais coerente para explicar a matéria de forma cristalina.';
+    } else if (type === 'passos') {
+      bPassos.className = activeBtnClass;
+      box.innerHTML = '<strong>Passo a passo:</strong><br/>1. <em>Indexação Vectorial:</em> O seu texto é transformado em matrizes numéricas (embeddings).<br/>2. <em>Retrieval Semântico:</em> O sistema encontra os fragmentos mais relevantes com base em similaridade por cosseno.<br/>3. <em>Síntese Fundamentada:</em> O modelo escreve a explicação citando explicitamente os fragmentos recuperados.';
+    }
+  }
+
+  // 4. FAQ Accordion Toggle
+  function toggleFaq(index) {
+    const answer = document.getElementById(`faq-answer-${index}`);
+    const icon = document.getElementById(`faq-icon-${index}`);
+    if (answer.classList.contains('hidden')) {
+      answer.classList.remove('hidden');
+      icon.innerText = 'expand_less';
+    } else {
+      answer.classList.add('hidden');
+      icon.innerText = 'expand_more';
+    }
+  }
+</script></main><footer class="w-full bg-surface-container-low shadow-[0_-1px_8px_rgba(0,0,0,0.02)]"><div class="w-full px-8 max-w-7xl mx-auto py-space-xl"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-space-lg mb-space-xl"><div class="lg:col-span-2 flex flex-col gap-space-sm pr-space-md"><div class="flex items-center gap-space-xs"><span class="material-symbols-outlined text-secondary text-[24px]">hub</span><span class="font-headline-sm text-headline-sm tracking-tight text-on-surface">KUDULA</span><span class="px-space-xs py-0.5 rounded-lg bg-secondary-fixed text-on-secondary-fixed font-label-sm text-label-sm uppercase">Soberania Epistémica</span></div><p class="font-body-sm text-body-sm text-on-surface-variant max-w-md">Ambiente analítico com inteligência contextual e proveniência RAG rigorosa. Infraestrutura dedicada a pesquisadores, estudantes de pós-graduação e corpo docente para preservação da soberania epistemológica institucional.</p><div class="inline-flex items-center gap-space-xs px-space-sm py-1 rounded bg-surface-container-highest text-on-secondary-container font-label-sm text-label-sm w-fit"><span class="material-symbols-outlined text-[16px]">verified_user</span><span>Conformidade APD Lei n.º 22/11 • Protecção de Dados de Angola</span></div></div><div class="flex flex-col gap-space-sm"><span class="font-label-lg text-label-lg text-on-surface">Arquitectura</span><ul class="flex flex-col gap-space-xs"><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Smart Library Indexada</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Tutor Kudu RAG Pipeline</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Vector Cosine Search</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Matriz Comparativa</li></ul></div><div class="flex flex-col gap-space-sm"><span class="font-label-lg text-label-lg text-on-surface">Institucional</span><ul class="flex flex-col gap-space-xs"><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Privacidade &amp; Soberania</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Normas Éticas de Pesquisa</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Auditoria e Proveniência</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Contacto Académico</li></ul></div><div class="flex flex-col gap-space-sm"><span class="font-label-lg text-label-lg text-on-surface">Ambiente</span><ul class="flex flex-col gap-space-xs"><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Status do Cluster RAG</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Planos Universitários</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Repositórios de Cursos</li><li class="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface cursor-pointer">Central de Ajuda</li></ul></div></div><div class="pt-space-md flex flex-col sm:flex-row items-center justify-between gap-space-sm bg-surface-container/50 px-space-md py-space-sm rounded-lg"><p class="font-label-sm text-label-sm text-on-surface-variant">© 2025 Kudula Cognitive Workspace. Todos os direitos reservados. Soberania epistémica e infraestrutura RAG auditável.</p><div class="flex items-center gap-space-md"><span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-secondary">lock</span>APD Lei n.º 22/11</span><span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-secondary">memory</span>RAG Grounded</span></div></div></div></footer></body></html>

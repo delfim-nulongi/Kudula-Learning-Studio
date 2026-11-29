@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useApp } from '@/src/stores/appContext';
+import { pickLocale } from '@/src/lib/i18n';
 
 const TONE_STYLES = {
   info: {
@@ -22,7 +23,7 @@ const TONE_STYLES = {
 };
 
 export function ToastContainer() {
-  const { toasts, dismissToast } = useApp();
+  const { toasts, dismissToast, locale } = useApp();
 
   if (toasts.length === 0) return null;
 
@@ -51,7 +52,11 @@ export function ToastContainer() {
             </div>
             <button
               type="button"
-              aria-label="Dispensar notificação"
+              aria-label={pickLocale(locale, {
+                pt: 'Dispensar notificação',
+                en: 'Dismiss notification',
+                fr: 'Fermer la notification',
+              })}
               onClick={() => dismissToast(toast.id)}
               className="rounded p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
             >

@@ -17,11 +17,29 @@ export type RouteId =
   | 'theme-validator'; // SCR-210 Validação Light/Dark
 
 export type AuthScreenId =
+  | 'landing' // Public Marketing Landing Page
   | 'login' // SCR-02
   | 'register' // SCR-03 & SCR-110
   | 'recovery-request' // SCR-04 / SCR-144
   | 'recovery-otp' // SCR-05 & SCR-152
   | 'recovery-reset'; // SCR-06
+
+export type WaitlistProfileId = 'estudante' | 'universitario' | 'profissional' | 'autodidata';
+
+export interface WaitlistEntry {
+  id: string;
+  queueNumber: number;
+  profile: WaitlistProfileId;
+  name: string;
+  initials: string;
+  affiliationLabel: string;
+  createdAt: string;
+}
+
+export interface WaitlistSummaryResponse {
+  entries: WaitlistEntry[];
+  nextQueueNumber: number;
+}
 
 export type AccountProfileType =
   | 'general_education'
@@ -155,6 +173,9 @@ export type StudioTabId =
   | 'semantic'
   | 'ontology'
   | 'program'
+  | 'courses'
+  | 'flashcards'
+  | 'quiz'
   | 'citations'
   | 'approvals'
   // Legacy F0/F1 tab IDs retained for backward compatibility with persisted workspaces
@@ -173,6 +194,9 @@ export type CanonicalStudioTabId =
   | 'semantic'
   | 'ontology'
   | 'program'
+  | 'courses'
+  | 'flashcards'
+  | 'quiz'
   | 'citations'
   | 'approvals';
 
@@ -190,7 +214,17 @@ export type TaskExecutionState =
   | 'failed'
   | 'cancelled';
 
-export type DocumentFormat = 'pdf' | 'txt';
+export type AppLocale = 'pt-AO' | 'pt-PT' | 'en-US' | 'fr-FR';
+
+export type ListenVoiceProfileId =
+  | 'nadia_pt_ao'
+  | 'ines_pt_pt'
+  | 'sofia_pt_br'
+  | 'clara_pt_br'
+  | 'mateus_pt_ao'
+  | 'lucas_pt_br';
+
+export type DocumentFormat = 'pdf' | 'txt' | 'xlsx' | 'pptx';
 
 export type DocumentProcessingStatus =
   | 'queued'
@@ -274,6 +308,9 @@ export interface UserPreferences {
   maxInterruptionsPerDoc: number;
   fsrsTargetRetention: number;
   dailyNewCards: number;
+  kuduMascotVisible?: boolean;
+  kuduAnimationMode?: 'full' | 'reduced' | 'static';
+  kuduSoundEffects?: boolean;
 }
 
 export interface UserProfile {
@@ -281,6 +318,8 @@ export interface UserProfile {
   name: string;
   email: string;
   phone?: string;
+  avatarUrl?: string | null;
+  emailAvatarUrl?: string;
   role: UserRole;
   profileType: AccountProfileType;
   institution: string;
@@ -289,6 +328,21 @@ export interface UserProfile {
   safetyProfile: SafetyProfile;
   onboarding: OnboardingState;
   createdAt: string;
+}
+
+export interface KuduVideoAssetItem {
+  stateId: string;
+  status: 'ready' | 'missing';
+  videoUrl: string | null;
+  mimeType: string | null;
+  fileSizeBytes: number | null;
+  updatedAt: string | null;
+}
+
+export interface KuduVideoCatalogResponse {
+  items: KuduVideoAssetItem[];
+  readyCount: number;
+  totalStates: number;
 }
 
 export interface AuthSession {
@@ -450,6 +504,102 @@ export type TutorActionKind =
   | 'exercise'
   | 'compare';
 
+export type TutorPedagogicalMode = 'normal' | 'socratic';
+
+export type SocraticIntent =
+  | 'standard'
+  | 'request_hint'
+  | 'request_direct_answer'
+  | 'formulate_conclusion';
+
+export type SocraticHintLevel = 0 | 1 | 2 | 3 | 4;
+
+export type SocraticPedagogicalMove =
+  | 'diagnose_and_question'
+  | 'deepen'
+  | 'request_justification'
+  | 'request_example'
+  | 'practical_scenario'
+  | 'challenge_assumption'
+  | 'correct_misconception'
+  | 'progressive_hint'
+  | 'direct_explanation'
+  | 'reflection_prompt'
+  | 'synthesis';
+
+export type SocraticAssessmentSignal =
+  | 'correct'
+  | 'partially_correct'
+  | 'incomplete'
+  | 'misconception'
+  | 'blocked'
+  | 'question'
+  | 'direct_request';
+
+export interface SocraticEngineConfig {
+  questionFirst: boolean;
+  directAnswerPolicy: 'on_request_or_block_or_pedagogical_need';
+  challengeIntensity: number; // 1-5 (initial MVP calibration: 3)
+  guidanceLevel: number; // 1-5 (initial MVP calibration: 3)
+  hintProgression: 'gradual';
+  counterargumentStyle: 'moderate_contextual';
+  reflectionPromptOnClose: boolean;
+  maxConsecutiveQuestions: number;
+  groundingRequiredWhenSourcesAvailable: boolean;
+}
+
+export interface SocraticMessageMeta {
+  mode: TutorPedagogicalMode;
+  oneOffSocratic?: boolean;
+  socraticSessionId?: string;
+  pedagogicalMove?: SocraticPedagogicalMove;
+  hintLevel?: SocraticHintLevel;
+  assessmentSignal?: SocraticAssessmentSignal;
+  isDirectExplanation?: boolean;
+  summaryId?: string;
+}
+
+export interface SocraticObservedEvidence {
+  concept: string;
+  /** Strictly distinguishes exposure and demonstrated understanding; never assigns consolidated mastery from a single session */
+  status: 'exposed' | 'demonstrated_understanding' | 'difficulty_observed';
+  evidenceExcerpt: string;
+  observedAt: string;
+}
+
+export interface SocraticLearningSynthesis {
+  id: string;
+  socraticSessionId: string;
+  workspaceId: string;
+  mainConcept: string;
+  demonstratedUnderstanding: string[];
+  observedEvidence: SocraticObservedEvidence[];
+  identifiedDifficulties: string[];
+  reasoningEvolution: string;
+  recommendedNextStep: string;
+  masteryNote: string;
+  turnCount: number;
+  hintsUsed: number;
+  directAnswersUsed: number;
+  linkedDocumentTitles: string[];
+  createdAt: string;
+}
+
+export interface SocraticSessionState {
+  mode: TutorPedagogicalMode;
+  activeSocraticSessionId: string | null;
+  startedAt: string | null;
+  topicHint: string | null;
+  turnCount: number;
+  consecutiveQuestionsCount: number;
+  currentHintLevel: SocraticHintLevel;
+  blockageSignals: number;
+  directAnswersCount: number;
+  awaitingConclusion: boolean;
+  lastAssessmentSignal?: SocraticAssessmentSignal;
+  updatedAt: string;
+}
+
 export interface StudioChatMessage {
   id: string;
   role: 'user' | 'tutor';
@@ -463,6 +613,7 @@ export interface StudioChatMessage {
   minorSafeModeApplied?: boolean;
   proposalId?: string;
   savedArtifactId?: string;
+  socraticMeta?: SocraticMessageMeta;
   createdAt: string;
 }
 
@@ -498,7 +649,7 @@ export interface StudyProgramModule {
 
 export interface StudioArtifact {
   id: string;
-  kind: 'summary' | 'note' | 'exercise' | 'program_snapshot';
+  kind: 'summary' | 'note' | 'exercise' | 'program_snapshot' | 'voice_summary' | 'socratic_summary';
   title: string;
   content: string;
   sourceDocumentIds: string[];
@@ -841,6 +992,7 @@ export interface StudioListenScript {
   documentTitle: string;
   mode: 'full' | 'essential';
   segments: ListenSegment[];
+  fullEstimatedSeconds?: number;
   generatedAt: string;
 }
 
@@ -872,6 +1024,9 @@ export interface StudioSession {
   artifacts: StudioArtifact[];
   approvals: StudioApprovalProposal[];
   intelligence?: StudioIntelligenceState;
+  voiceSessions?: KuduVoiceSessionRecord[];
+  socraticState?: SocraticSessionState;
+  socraticSummaries?: SocraticLearningSynthesis[];
   createdAt: string;
   updatedAt: string;
 }
@@ -880,6 +1035,12 @@ export interface TutorAskResponse {
   session: StudioSession;
   userMessage: StudioChatMessage;
   tutorMessage: StudioChatMessage;
+}
+
+export interface CompleteSocraticSessionResponse {
+  session: StudioSession;
+  summary: SocraticLearningSynthesis;
+  summaryMessage: StudioChatMessage;
 }
 
 export interface StudioProposalResponse {
@@ -1002,5 +1163,1208 @@ export interface CareerHubOverview {
   chainStages: CareerChainStage[];
   f7Screens: CareerRoadmapScreenSpec[];
 }
+
+// ============================================================================
+// Kudu Voice — Real-Time Conversational Voice Learning (V0, V1, V2 + V3–V5 Base)
+// ============================================================================
+
+/**
+ * Active modes in V0–V2:
+ * - tutor_contextual (V1): Pedagogical Tutor Kudu adapted to user profile, locale & safety rules
+ * - document_study (V2): Smart Library Voice grounded in linked workspace documents & visual aids
+ *
+ * Extensible contracts prepared for future phases (architecture ready, UI gated):
+ * - oral_assessment (V3 — Learning Voice)
+ * - career_coaching (V4 — Career Voice)
+ * - corporate_training (V5 — Corporate Voice)
+ */
+export type KuduVoiceMode =
+  | 'tutor_contextual'
+  | 'document_study'
+  | 'oral_assessment'
+  | 'career_coaching'
+  | 'corporate_training';
+
+export type KuduVoiceName = 'Zephyr' | 'Kore' | 'Puck' | 'Charon' | 'Fenrir';
+
+export type KuduVoiceConnectionState =
+  | 'idle'
+  | 'consent'
+  | 'connecting'
+  | 'listening'
+  | 'thinking'
+  | 'speaking'
+  | 'paused'
+  | 'reconnecting'
+  | 'error'
+  | 'ended';
+
+export interface KuduVoiceTranscriptTurn {
+  id: string;
+  role: 'user' | 'tutor';
+  text: string;
+  timestamp: string;
+  citations?: StudioCitation[];
+}
+
+export interface KuduVoiceVisualAid {
+  id: string;
+  kind: 'citation' | 'concept' | 'formula' | 'example';
+  title: string;
+  body: string;
+  subtitle?: string;
+  documentId?: string;
+  documentTitle?: string;
+  chunkId?: string;
+  pageNumber?: number;
+  sectionHeading?: string;
+  createdAt: string;
+}
+
+export interface KuduVoiceSessionSummary {
+  headline: string;
+  keyPoints: string[];
+  recommendations: string[];
+  nextSteps: string[];
+  generatedAt: string;
+}
+
+export type LearningVoiceActivityType =
+  | 'oral_practice'
+  | 'guided_exercise'
+  | 'oral_knowledge_check';
+
+/**
+ * Learning State integrity model:
+ * - exposure: student encountered or lightly touched the concept
+ * - demonstrated_understanding: student articulated/applied the concept with observable evidence in-session
+ * - consolidated_mastery: requires multi-moment, multi-context evidence (NEVER assigned from 1 isolated session)
+ */
+export type LearningVoiceMasteryState =
+  | 'exposure'
+  | 'demonstrated_understanding'
+  | 'consolidated_mastery';
+
+export type LearningVoiceSingleSessionState = 'exposure' | 'demonstrated_understanding';
+
+export type LearningVoiceCriterionStatus =
+  | 'demonstrated'
+  | 'partial'
+  | 'missing'
+  | 'misconception'
+  | 'insufficient_evidence';
+
+export interface LearningVoiceContextInput {
+  activityType: LearningVoiceActivityType;
+  topic?: string;
+  socraticEnabled?: boolean;
+  documentId?: string | null;
+  courseId?: string | null;
+  moduleId?: string | null;
+  lessonId?: string | null;
+  exerciseId?: string | null;
+}
+
+export interface LearningVoiceExercisePromptSeed {
+  id: string;
+  prompt: string;
+  concept?: string;
+}
+
+export interface LearningVoiceResolvedContext {
+  sourceKind: 'topic' | 'document' | 'course' | 'lesson' | 'exercise';
+  label: string;
+  topic: string;
+  subjectHint?: string;
+  documentId?: string | null;
+  documentTitle?: string | null;
+  courseId?: string | null;
+  courseTitle?: string | null;
+  moduleId?: string | null;
+  moduleTitle?: string | null;
+  lessonId?: string | null;
+  lessonTitle?: string | null;
+  exerciseId?: string | null;
+  exerciseTitle?: string | null;
+  exerciseType?: LearningExerciseType | null;
+  keyConcepts: string[];
+  learningObjectives: string[];
+  exercisePrompts: LearningVoiceExercisePromptSeed[];
+}
+
+export interface LearningVoiceRubricCriterion {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface LearningVoiceCriterionAssessment {
+  criterionId: string;
+  label: string;
+  status: LearningVoiceCriterionStatus;
+  observation: string;
+}
+
+export interface LearningVoiceEvaluation {
+  conceptualUnderstanding: string;
+  correctElements: string[];
+  missingElements: string[];
+  misconceptions: string[];
+  recommendedNextStep: string;
+  criteriaAssessments: LearningVoiceCriterionAssessment[];
+  /** Strictly capped to exposure or demonstrated_understanding for a single session */
+  learningState: LearningVoiceSingleSessionState;
+  masteryBoundaryNote: string;
+  insufficientEvidence: boolean;
+}
+
+export interface LearningVoiceEvidenceExcerpt {
+  concept: string;
+  excerpt: string;
+  state: 'exposure' | 'demonstrated_understanding' | 'difficulty_observed';
+}
+
+export interface LearningVoiceSessionSummary {
+  activityType: LearningVoiceActivityType;
+  topic: string;
+  sourceLabel: string;
+  conceptsDiscussed: string[];
+  demonstratedKnowledge: string[];
+  studentEvidence: LearningVoiceEvidenceExcerpt[];
+  difficultiesIdentified: string[];
+  hintsUsed: number;
+  directExplanationsUsed: number;
+  recommendedNextActivity: string;
+  learningState: LearningVoiceSingleSessionState;
+  masteryBoundaryNote: string;
+  completionStatus: 'completed' | 'partial' | 'insufficient_evidence';
+  generatedAt: string;
+}
+
+export interface LearningVoiceSessionData {
+  activityType: LearningVoiceActivityType;
+  socraticEnabled: boolean;
+  context: LearningVoiceResolvedContext;
+  rubricCriteria: LearningVoiceRubricCriterion[];
+  hintsUsed: number;
+  directExplanationsUsed: number;
+  retryCount: number;
+  studentResponseCount: number;
+  questionsAskedCount: number;
+  activityCompleted: boolean;
+  evaluation?: LearningVoiceEvaluation;
+  summary?: LearningVoiceSessionSummary;
+}
+
+export interface LearningVoiceAvailableContextsResponse {
+  documents: Array<{
+    id: string;
+    title: string;
+    format: string;
+    pageCount?: number;
+  }>;
+  courses: Array<{
+    id: string;
+    title: string;
+    topic: string;
+    difficultyLevel: CourseDifficultyLevel;
+    modules: Array<{
+      id: string;
+      title: string;
+      lessons: Array<{
+        id: string;
+        title: string;
+        pedagogicalObjective: string;
+        keyConcepts: string[];
+      }>;
+    }>;
+  }>;
+  exercises: Array<{
+    id: string;
+    title: string;
+    exerciseType: LearningExerciseType;
+    originTitle: string;
+    itemCount: number;
+    courseId: string | null;
+    lessonId: string | null;
+    difficultyLevel: CourseDifficultyLevel;
+  }>;
+}
+
+export interface KuduVoiceSessionRecord {
+  id: string;
+  workspaceId: string;
+  ownerId: string;
+  mode: KuduVoiceMode;
+  locale: AppLocale;
+  voiceName: KuduVoiceName;
+  provider: AIProviderId;
+  model: string;
+  linkedDocumentIds: string[];
+  activeDocumentId: string | null;
+  startedAt: string;
+  endedAt?: string;
+  durationSeconds: number;
+  turnCount: number;
+  transcript: KuduVoiceTranscriptTurn[];
+  visualAids: KuduVoiceVisualAid[];
+  citations: StudioCitation[];
+  summary?: KuduVoiceSessionSummary;
+  learningVoice?: LearningVoiceSessionData;
+  savedArtifactId?: string;
+  status: 'active' | 'completed' | 'fallback_text' | 'error';
+}
+
+export interface KuduVoiceUsageSummary {
+  totalSeconds: number;
+  totalMinutes: number;
+  sessionsCount: number;
+  activeMonthSeconds: number;
+  activeMonthMinutes: number;
+  lastSessionAt?: string;
+  byMode: Record<KuduVoiceMode, number>;
+}
+
+export interface KuduVoiceModeInfo {
+  id: KuduVoiceMode;
+  versionTag: 'V1' | 'V2' | 'V3' | 'V4' | 'V5';
+  title: string;
+  description: string;
+  status: 'active' | 'planned_future';
+  requiresDocuments: boolean;
+}
+
+export interface KuduVoiceVoicePreset {
+  id: KuduVoiceName;
+  label: string;
+  persona: string;
+  tone: string;
+}
+
+export interface KuduVoiceCapabilities {
+  provider: AIProviderId;
+  model: string;
+  configured: boolean;
+  voices: KuduVoiceVoicePreset[];
+  modes: KuduVoiceModeInfo[];
+  usage: KuduVoiceUsageSummary;
+}
+
+export interface KuduVoiceTicketResponse {
+  ticket: string;
+  voiceSessionId: string;
+  wsPath: string;
+  expiresAt: string;
+  provider: AIProviderId;
+  model: string;
+  configured: boolean;
+  mode: KuduVoiceMode;
+  voiceName: KuduVoiceName;
+  locale: AppLocale;
+  learningVoice?: LearningVoiceSessionData;
+}
+
+export interface KuduVoiceCompleteResponse {
+  voiceSession: KuduVoiceSessionRecord;
+  studioSession: StudioSession;
+  usage: KuduVoiceUsageSummary;
+}
+
+export interface KuduVoiceArtifactResponse {
+  voiceSession: KuduVoiceSessionRecord;
+  studioSession: StudioSession;
+  artifact: StudioArtifact;
+}
+
+// ============================================================================
+// Kudula User Intelligence (KUI — KUDULA-STR-005)
+// Active Scope: Phases 0, 1, and 2
+// Architecture Prepared: Phases 3, 4, 5, and 6 (Extensible Contracts Only)
+// ============================================================================
+
+/** Strict 4-state epistemic separation (KUDULA-STR-005 §6.3) */
+export type KuiEpistemicState = 'declared' | 'observed' | 'inferred' | 'validated';
+
+/** Canonical 10 learning preference dimensions (KUDULA-STR-005 §4.3) */
+export type KuiLearningFormatPreference =
+  | 'text'
+  | 'visual_diagrams'
+  | 'audio_voice'
+  | 'video'
+  | 'practical_examples'
+  | 'interactive_exercises'
+  | 'step_by_step'
+  | 'ai_conversation'
+  | 'projects'
+  | 'autonomous_exploration';
+
+export type KuiPreferredDepth = 'concise' | 'balanced' | 'deep';
+export type KuiPreferredPace = 'guided' | 'steady' | 'accelerated';
+
+/** Howard Gardner's 9 Multiple Intelligences dimensions (exploratory only, §4.4) */
+export type MultipleIntelligenceKey =
+  | 'linguistic'
+  | 'logical_mathematical'
+  | 'visual_spatial'
+  | 'musical'
+  | 'bodily_kinesthetic'
+  | 'interpersonal'
+  | 'intrapersonal'
+  | 'naturalistic'
+  | 'existential';
+
+/** John Holland's 6 RIASEC interest dimensions (exploratory only, §4.5) */
+export type RiasecKey = 'R' | 'I' | 'A' | 'S' | 'E' | 'C';
+
+export type KuiAssessmentKind = 'multiple_intelligences' | 'riasec';
+
+export interface KuiAssessmentItemOption {
+  value: number;
+  label: string;
+}
+
+export interface KuiAssessmentItemSpec {
+  id: string;
+  dimensionKey: MultipleIntelligenceKey | RiasecKey;
+  dimensionLabel: string;
+  prompt: string;
+  exampleHint: string;
+  colorToken?: string;
+}
+
+export interface KuiAssessmentDefinition {
+  kind: KuiAssessmentKind;
+  version: string;
+  title: string;
+  subtitle: string;
+  estimatedSeconds: number;
+  exploratoryDisclaimer: string;
+  items: KuiAssessmentItemSpec[];
+}
+
+export interface KuiDimensionScore {
+  key: string;
+  label: string;
+  score: number; // 0..100 normalized exploratory affinity
+  insight: string;
+}
+
+/** Stored in dedicated assessment repository (separated from account & telemetry) */
+export interface KuiAssessmentRecord {
+  id: string;
+  userId: string;
+  kind: KuiAssessmentKind;
+  assessmentVersion: string;
+  answers: Record<string, number>;
+  scores: KuiDimensionScore[];
+  topDimensions: KuiDimensionScore[];
+  /** Present for RIASEC (e.g. "I-A-E") */
+  riasecCode?: string;
+  summaryInsight: string;
+  epistemicState: 'declared';
+  completedAt: string;
+}
+
+/** Canonical behavioral telemetry event schema (KUDULA-STR-005 §6.4) */
+export type KuiBehavioralEventType =
+  | 'tutor_question'
+  | 'tutor_simplify'
+  | 'tutor_example'
+  | 'tutor_deepen'
+  | 'tutor_exercise'
+  | 'tutor_compare'
+  | 'format_selected'
+  | 'voice_session_completed'
+  | 'document_opened'
+  | 'artifact_saved'
+  | 'summary_generated'
+  | 'mindmap_generated'
+  | 'lesson_completed';
+
+export type KuiModuleName =
+  | 'onboarding'
+  | 'dashboard'
+  | 'library'
+  | 'studio'
+  | 'tutor_kudu'
+  | 'kudu_voice'
+  | 'career'
+  | 'settings';
+
+export interface KuiBehavioralEvent {
+  eventId: string;
+  userId: string;
+  eventType: KuiBehavioralEventType;
+  timestamp: string;
+  module: KuiModuleName;
+  activityId?: string;
+  contextId?: string;
+  sessionId?: string;
+  properties: Record<string, string | number | boolean>;
+  source: 'frontend' | 'backend';
+  consentContext: {
+    behavioralPersonalization: boolean;
+    minorEnhancedProtection: boolean;
+  };
+  schemaVersion: 'kui-event-v1';
+}
+
+export interface KuiDeclaredPreferences {
+  preferredFormats: KuiLearningFormatPreference[];
+  preferredDepth: KuiPreferredDepth;
+  preferredPace: KuiPreferredPace;
+  motivationFocus: string;
+  epistemicState: 'declared';
+  origin: 'onboarding' | 'settings' | 'default';
+  updatedAt: string;
+}
+
+export interface KuiObservedSummary {
+  epistemicState: 'observed';
+  totalSignals: number;
+  windowDays: number;
+  topUsedFormats: Array<{
+    format: string;
+    label: string;
+    count: number;
+  }>;
+  supportCounts: {
+    simplify: number;
+    example: number;
+    exercise: number;
+    compare: number;
+    voiceSessions: number;
+    summaries: number;
+    mindmaps: number;
+    artifacts: number;
+  };
+  lastEventAt?: string;
+}
+
+export type KuiInferenceKind =
+  | 'declared_vs_observed_format'
+  | 'recurring_support_style'
+  | 'voice_modality_affinity'
+  | 'structured_synthesis_affinity';
+
+/** Multi-signal hypothesis — NEVER generated from isolated single events (§5.3) */
+export interface KuiInferredHypothesis {
+  id: string;
+  userId: string;
+  kind: KuiInferenceKind;
+  title: string;
+  description: string;
+  epistemicState: 'inferred';
+  confidence: number; // 0.5..0.95
+  signalCount: number;
+  minSignalsRequired: number;
+  windowDays: number;
+  originSignals: string[];
+  declaredValue?: string;
+  observedValue?: string;
+  tutorAdaptationHint: string;
+  status: 'active' | 'accepted' | 'dismissed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Explicit consent & privacy record (KUDULA-STR-005 §7) */
+export interface KuiConsentRecord {
+  userId: string;
+  essentialLearningProfile: true;
+  behavioralPersonalization: boolean;
+  exploratoryAssessmentsConsent: boolean;
+  minorEnhancedProtection: boolean;
+  updatedAt: string;
+}
+
+/** Audit trail entry for transparency & governance (Fase 0) */
+export interface KuiProfileUpdateLogEntry {
+  id: string;
+  userId: string;
+  timestamp: string;
+  action:
+    | 'profile_initialized'
+    | 'preferences_updated'
+    | 'assessment_completed'
+    | 'inference_generated'
+    | 'inference_reviewed'
+    | 'consent_updated'
+    | 'behavioral_data_cleared';
+  actor: 'user' | 'system';
+  affectedLayer: 'declared' | 'observed' | 'inferred' | 'consent';
+  summary: string;
+}
+
+/** Immediate productive insight shown to the user during onboarding & dashboard */
+export interface KuiImmediateInsight {
+  headline: string;
+  summary: string;
+  tutorCalibrationBullets: string[];
+  exploratoryNote: string;
+  completionScore: number; // 0..100 for gentle progress indication
+  pendingExplorations: KuiAssessmentKind[];
+}
+
+// --- Phases 3, 4, 5 & 6 Extensible Architecture Contracts (Prepared, No Premature UI) ---
+
+/** Fase 3 — Learning Intelligence Integration (Mastery, Baseline, Gaps, Smart Revision) */
+export interface KuiKnowledgeBaselineRecord {
+  id: string;
+  userId: string;
+  domain: string;
+  levelLabel: string;
+  epistemicState: 'validated';
+  assessedAt: string;
+}
+
+export interface KuiDomainMasteryEvidence {
+  domain: string;
+  masteryScore: number; // 0..100 backed by validated assessments
+  evidenceCount: number;
+  lastValidatedAt: string;
+  epistemicState: 'validated';
+}
+
+export interface KuiLearningGapSignal {
+  id: string;
+  domain: string;
+  concept: string;
+  severity: 'low' | 'medium' | 'high';
+  recommendedRevisionAction: string;
+  detectedAt: string;
+}
+
+/** Fase 4 — Adaptive Learning & Course Personalization */
+export interface KuiAdaptiveInterventionPolicy {
+  policyVersion: string;
+  preferredExplanationOrder: ('example_first' | 'concept_first' | 'visual_first' | 'step_by_step')[];
+  difficultyAdjustmentMode: 'conservative' | 'balanced' | 'progressive';
+  minorSafeGuardrails: boolean;
+}
+
+export interface KuiInterventionEffectivenessRecord {
+  interventionId: string;
+  strategy: string;
+  outcome: 'improved' | 'neutral' | 'needs_retry';
+  recordedAt: string;
+}
+
+/** Fase 5 — Career Intelligence & Voice Integration */
+export interface KuiCareerCompetencyBridgeContract {
+  riasecCode?: string;
+  suggestedCareerTracks: string[];
+  ikcReady: boolean;
+  mickReady: boolean;
+  voiceOralSignalsReady: boolean;
+}
+
+/** Fase 6 — Institutional & Corporate Intelligence with Strict Privacy Firewall */
+export interface KuiOrganizationTenantScope {
+  organizationId: string;
+  cohortId?: string;
+  anonymityKThreshold: number; // minimum cohort size before any aggregate metric can be exposed
+}
+
+export interface KuiAggregatedInstitutionalMetricContract {
+  organizationId: string;
+  cohortSize: number;
+  privacyFirewallApplied: true;
+  individualProfilesExposed: false;
+  privateConversationsExposed: false;
+  aggregatedFormatDistribution: Record<string, number>;
+  generatedAt: string;
+}
+
+export interface KuiFuturePhaseReadiness {
+  phase3LearningIntelligence: {
+    status: 'architecture_ready';
+    validatedEvidenceCount: number;
+    baselineCount: number;
+    gapSignalsCount: number;
+  };
+  phase4AdaptiveLearning: {
+    status: 'architecture_ready';
+    activePolicyPreview: KuiAdaptiveInterventionPolicy;
+  };
+  phase5CareerAndVoice: {
+    status: 'architecture_ready';
+    bridge: KuiCareerCompetencyBridgeContract;
+  };
+  phase6InstitutionalFirewall: {
+    status: 'architecture_ready';
+    privacyFirewallEnforced: true;
+    minAnonymityCohortSize: number;
+  };
+}
+
+/** Complete KUI API Payload */
+export interface UserIntelligenceProfile {
+  userId: string;
+  schemaVersion: 'kui-v1';
+  declared: {
+    preferences: KuiDeclaredPreferences;
+    multipleIntelligences: KuiAssessmentRecord | null;
+    riasec: KuiAssessmentRecord | null;
+  };
+  observed: KuiObservedSummary;
+  inferred: KuiInferredHypothesis[];
+  /** Reserved for Phase 3 validated mastery & diagnostic evidence */
+  validated: KuiDomainMasteryEvidence[];
+  consent: KuiConsentRecord;
+  immediateInsight: KuiImmediateInsight;
+  silentTutorAdaptationActive: boolean;
+  recentAuditLog: KuiProfileUpdateLogEntry[];
+  futurePhaseReadiness: KuiFuturePhaseReadiness;
+  updatedAt: string;
+}
+
+export interface KuiOverviewResponse {
+  profile: UserIntelligenceProfile;
+  catalog: {
+    learningFormats: Array<{
+      id: KuiLearningFormatPreference;
+      label: string;
+      shortDesc: string;
+      tutorEffect: string;
+    }>;
+    assessments: Record<KuiAssessmentKind, KuiAssessmentDefinition>;
+  };
+}
+
+// --- Sprint S9: SCR-24 Courses / AI Course Builder Básico ---
+
+export type CourseStatus = 'draft' | 'generating' | 'ready_for_review' | 'approved';
+
+export type CourseDifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
+
+export type CourseAudienceProfile =
+  | 'general_education'
+  | 'university'
+  | 'professional'
+  | 'autodidact';
+
+export interface CourseSourceReference {
+  documentId: string;
+  documentTitle: string;
+  pageNumbers?: number[];
+  chunkIds?: string[];
+  note?: string;
+}
+
+/** Table: courses */
+export interface CourseRecord {
+  id: string;
+  ownerId: string;
+  workspaceId: string | null;
+  title: string;
+  description: string;
+  topic: string;
+  targetAudience: CourseAudienceProfile;
+  difficultyLevel: CourseDifficultyLevel;
+  learningObjectives: string[];
+  sourceDocumentIds: string[];
+  sourceGaps: string[];
+  status: CourseStatus;
+  locale: AppLocale;
+  modelUsed?: string;
+  approvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Table: course_modules */
+export interface CourseModuleRecord {
+  id: string;
+  courseId: string;
+  title: string;
+  description: string;
+  objectives: string[];
+  bloomFocus?: string;
+  estimatedMinutes?: number;
+  orderIndex: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Table: course_lessons */
+export interface CourseLessonRecord {
+  id: string;
+  moduleId: string;
+  courseId: string;
+  title: string;
+  description: string;
+  pedagogicalObjective: string;
+  keyConcepts: string[];
+  sourceReferences: CourseSourceReference[];
+  practicalActivity?: string;
+  estimatedMinutes?: number;
+  orderIndex: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CourseModuleWithLessons extends CourseModuleRecord {
+  lessons: CourseLessonRecord[];
+}
+
+export interface CourseDetail {
+  course: CourseRecord;
+  modules: CourseModuleWithLessons[];
+}
+
+export interface CourseSummary {
+  id: string;
+  ownerId: string;
+  workspaceId: string | null;
+  title: string;
+  description: string;
+  topic: string;
+  targetAudience: CourseAudienceProfile;
+  difficultyLevel: CourseDifficultyLevel;
+  status: CourseStatus;
+  locale: AppLocale;
+  sourceCount: number;
+  moduleCount: number;
+  lessonCount: number;
+  approvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SuggestCourseObjectivesRequest {
+  sourceDocumentIds: string[];
+  title?: string;
+  description?: string;
+  topic?: string;
+  targetAudience?: CourseAudienceProfile;
+  difficultyLevel?: CourseDifficultyLevel;
+}
+
+export interface SuggestCourseObjectivesResponse {
+  suggestedTitle: string;
+  suggestedDescription: string;
+  suggestedTopic: string;
+  learningObjectives: string[];
+  detectedConcepts: string[];
+  sourceGaps: string[];
+  sourceCoverageWarning?: string;
+  locale: AppLocale;
+  modelUsed: string;
+}
+
+export interface GenerateCourseRequest {
+  workspaceId?: string | null;
+  sourceDocumentIds: string[];
+  title?: string;
+  description?: string;
+  topic?: string;
+  targetAudience: CourseAudienceProfile;
+  difficultyLevel: CourseDifficultyLevel;
+  learningObjectives: string[];
+}
+
+export interface GenerateCourseResponse {
+  proposal: CourseDetail;
+  sourceCoverageWarning?: string;
+  modelUsed: string;
+  latencyMs: number;
+}
+
+export interface SaveCourseModuleInput {
+  id?: string;
+  title: string;
+  description: string;
+  objectives: string[];
+  bloomFocus?: string;
+  estimatedMinutes?: number;
+  lessons: Array<{
+    id?: string;
+    title: string;
+    description: string;
+    pedagogicalObjective: string;
+    keyConcepts: string[];
+    sourceReferences: CourseSourceReference[];
+    practicalActivity?: string;
+    estimatedMinutes?: number;
+  }>;
+}
+
+export interface SaveCoursePayload {
+  workspaceId?: string | null;
+  title: string;
+  description: string;
+  topic: string;
+  targetAudience: CourseAudienceProfile;
+  difficultyLevel: CourseDifficultyLevel;
+  learningObjectives: string[];
+  sourceDocumentIds: string[];
+  sourceGaps?: string[];
+  status?: Exclude<CourseStatus, 'generating'>;
+  locale?: AppLocale;
+  modelUsed?: string;
+  modules: SaveCourseModuleInput[];
+}
+
+// ============================================================================
+// Sprint S10: SCR-35 Flashcards, SCR-36 Multiple Choice Quiz,
+// SCR-37 Justified Answers & Socratic Feedback, Lesson Progress & Telemetry
+// ============================================================================
+
+export type LearningExerciseType = 'flashcards' | 'multiple_choice_quiz';
+
+export type LearningExerciseOriginType = 'lesson' | 'module' | 'course' | 'document';
+
+export type LearningExerciseStatus = 'ready' | 'archived';
+
+export type FlashcardKnowledgeFocus =
+  | 'mixed'
+  | 'definitions'
+  | 'concepts'
+  | 'relationships'
+  | 'application';
+
+export type FlashcardRecallRating = 'known' | 'needs_review';
+
+export type QuizOptionId = 'A' | 'B' | 'C' | 'D';
+
+export type QuizConfidenceLevel = 'certain' | 'fairly_sure' | 'guessing';
+
+export type LessonProgressStatus = 'no_activities' | 'not_started' | 'in_progress' | 'completed';
+
+export type LearningTelemetryEventType =
+  | 'exercise_opened'
+  | 'exercise_started'
+  | 'question_presented'
+  | 'answer_selected'
+  | 'answer_submitted'
+  | 'answer_correct'
+  | 'answer_incorrect'
+  | 'feedback_viewed'
+  | 'flashcard_revealed'
+  | 'flashcard_known'
+  | 'flashcard_needs_review'
+  | 'exercise_completed'
+  | 'lesson_progress_updated'
+  | 'socratic_mode_enabled'
+  | 'socratic_mode_disabled'
+  | 'socratic_session_started'
+  | 'socratic_question_asked'
+  | 'socratic_answer_submitted'
+  | 'socratic_hint_requested'
+  | 'socratic_direct_answer_requested'
+  | 'socratic_feedback_generated'
+  | 'socratic_session_completed'
+  | 'socratic_summary_generated'
+  | 'learning_voice_session_started'
+  | 'learning_voice_activity_selected'
+  | 'learning_voice_student_response'
+  | 'learning_voice_hint_requested'
+  | 'learning_voice_direct_explanation_requested'
+  | 'learning_voice_feedback_generated'
+  | 'learning_voice_activity_completed'
+  | 'learning_voice_session_ended';
+
+export interface FlashcardItem {
+  id: string;
+  orderIndex: number;
+  front: string;
+  back: string;
+  briefExplanation?: string;
+  simpleExample?: string;
+  conceptTag: string;
+  difficultyLevel: CourseDifficultyLevel;
+  sourceReference?: CourseSourceReference;
+  /** Prepared for future spaced repetition integration without implementing FSRS in S10 */
+  spacedRepetitionMeta?: {
+    intervalDays?: number;
+    reviewCount: number;
+    lastRating?: FlashcardRecallRating;
+  };
+}
+
+export interface QuizOptionItem {
+  id: QuizOptionId;
+  text: string;
+}
+
+/**
+ * Full server-side quiz question with private answer key & SCR-37 validation proof.
+ * NEVER sent directly to the browser for unanswered questions.
+ */
+export interface QuizQuestionServerRecord {
+  id: string;
+  orderIndex: number;
+  prompt: string;
+  options: [QuizOptionItem, QuizOptionItem, QuizOptionItem, QuizOptionItem];
+  correctOptionId: QuizOptionId;
+  correctJustification: string;
+  optionExplanations: Record<QuizOptionId, string>;
+  evaluatedConcept: string;
+  difficultyLevel: CourseDifficultyLevel;
+  socraticPrompt?: string;
+  sourceReference?: CourseSourceReference;
+  answerKeyValidated: true;
+  validationNote?: string;
+}
+
+/**
+ * Safe client-side representation of a quiz question BEFORE submission.
+ * Intentionally omits correctOptionId, correctJustification, and optionExplanations.
+ */
+export interface QuizQuestionPublicView {
+  id: string;
+  orderIndex: number;
+  prompt: string;
+  options: [QuizOptionItem, QuizOptionItem, QuizOptionItem, QuizOptionItem];
+  evaluatedConcept: string;
+  difficultyLevel: CourseDifficultyLevel;
+  sourceReference?: CourseSourceReference;
+  answerKeyValidated: true;
+}
+
+/**
+ * SCR-37 Pedagogical Feedback returned by server AFTER a question is submitted.
+ */
+export interface QuizQuestionFeedback {
+  questionId: string;
+  selectedOptionId: QuizOptionId;
+  correctOptionId: QuizOptionId;
+  isCorrect: boolean;
+  confidenceLevel?: QuizConfidenceLevel;
+  correctJustification: string;
+  selectedOptionExplanation: string;
+  optionExplanations: Record<QuizOptionId, string>;
+  evaluatedConcept: string;
+  conceptStatus: 'demonstrated' | 'needs_review';
+  socraticPrompt?: string;
+  nextRecommendedAction: string;
+  sourceReference?: CourseSourceReference;
+  answeredAt: string;
+  responseTimeMs?: number;
+}
+
+export interface QuizValidationSummary {
+  totalGenerated: number;
+  validatedCount: number;
+  rejectedCount: number;
+  regeneratedAttempts: number;
+  verifierModel?: string;
+}
+
+/** Table: learning_exercises (server-side authoritative record) */
+export interface LearningExerciseRecord {
+  id: string;
+  ownerId: string;
+  workspaceId: string | null;
+  courseId: string | null;
+  moduleId: string | null;
+  lessonId: string | null;
+  sourceDocumentIds: string[];
+  originType: LearningExerciseOriginType;
+  originTitle: string;
+  exerciseType: LearningExerciseType;
+  title: string;
+  description: string;
+  difficultyLevel: CourseDifficultyLevel;
+  locale: AppLocale;
+  knowledgeFocus?: FlashcardKnowledgeFocus;
+  requiredForCompletion: boolean;
+  status: LearningExerciseStatus;
+  modelUsed?: string;
+  sourceGaps: string[];
+  sourceCoverageWarning?: string;
+  validationSummary?: QuizValidationSummary;
+  flashcards?: FlashcardItem[];
+  quizQuestions?: QuizQuestionServerRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Client-safe view of a learning exercise (never leaks unsubmitted quiz answer keys) */
+export interface LearningExerciseClientView
+  extends Omit<LearningExerciseRecord, 'quizQuestions'> {
+  itemCount: number;
+  quizQuestions?: QuizQuestionPublicView[];
+  /** Previously submitted feedback for the active/latest attempt of this user */
+  latestAttempt?: LearningExerciseAttemptRecord | null;
+  attemptCount: number;
+  completedAttemptCount: number;
+  bestScorePercent: number | null;
+}
+
+export interface QuizAnswerSubmissionRecord {
+  questionId: string;
+  selectedOptionId: QuizOptionId;
+  correctOptionId: QuizOptionId;
+  isCorrect: boolean;
+  confidenceLevel?: QuizConfidenceLevel;
+  answeredAt: string;
+  responseTimeMs?: number;
+  feedback: QuizQuestionFeedback;
+}
+
+export interface FlashcardReviewRecord {
+  cardId: string;
+  rating: FlashcardRecallRating;
+  reviewedAt: string;
+  responseTimeMs?: number;
+}
+
+/** Table: learning_exercise_attempts (separated from exercise definition to preserve attempt history) */
+export interface LearningExerciseAttemptRecord {
+  id: string;
+  exerciseId: string;
+  ownerId: string;
+  courseId: string | null;
+  moduleId: string | null;
+  lessonId: string | null;
+  exerciseType: LearningExerciseType;
+  attemptNumber: number;
+  status: 'in_progress' | 'completed';
+  startedAt: string;
+  completedAt: string | null;
+  durationSeconds: number;
+  totalItems: number;
+  answeredItems: number;
+  correctItems: number;
+  scorePercent: number;
+  needsReviewItemIds: string[];
+  quizAnswers: QuizAnswerSubmissionRecord[];
+  flashcardReviews: FlashcardReviewRecord[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Table: lesson_progress (computed authoritatively on the server) */
+export interface LessonProgressRecord {
+  id: string;
+  ownerId: string;
+  courseId: string;
+  moduleId: string;
+  lessonId: string;
+  completedRequiredExerciseIds: string[];
+  requiredExercisesCompleted: number;
+  totalRequiredExercises: number;
+  progressPercent: number;
+  status: LessonProgressStatus;
+  bestQuizScorePercent: number | null;
+  flashcardMasteryPercent: number | null;
+  completedAt: string | null;
+  updatedAt: string;
+}
+
+/** Table: learning_telemetry_events (basic Sprint S10 learning telemetry) */
+export interface LearningTelemetryEventRecord {
+  id: string;
+  userId: string;
+  courseId: string | null;
+  moduleId: string | null;
+  lessonId: string | null;
+  exerciseId: string | null;
+  eventType: LearningTelemetryEventType;
+  result?: string;
+  durationMs?: number;
+  timestamp: string;
+}
+
+// --- Sprint S10 API Request / Response Contracts ---
+
+export interface GenerateFlashcardsRequest {
+  workspaceId?: string | null;
+  originType: LearningExerciseOriginType;
+  courseId?: string | null;
+  moduleId?: string | null;
+  lessonId?: string | null;
+  sourceDocumentIds?: string[];
+  cardCount: number;
+  difficultyLevel: CourseDifficultyLevel;
+  locale?: AppLocale;
+  knowledgeFocus?: FlashcardKnowledgeFocus;
+  requiredForCompletion?: boolean;
+}
+
+export interface GenerateQuizRequest {
+  workspaceId?: string | null;
+  originType: LearningExerciseOriginType;
+  courseId?: string | null;
+  moduleId?: string | null;
+  lessonId?: string | null;
+  sourceDocumentIds?: string[];
+  questionCount: number;
+  difficultyLevel: CourseDifficultyLevel;
+  locale?: AppLocale;
+  requiredForCompletion?: boolean;
+}
+
+export interface SubmitQuizAnswerRequest {
+  attemptId?: string;
+  questionId: string;
+  selectedOptionId: QuizOptionId;
+  confidenceLevel?: QuizConfidenceLevel;
+  responseTimeMs?: number;
+}
+
+export interface SubmitQuizAnswerResponse {
+  attempt: LearningExerciseAttemptRecord;
+  feedback: QuizQuestionFeedback;
+  lessonProgress: LessonProgressRecord | null;
+}
+
+export interface CompleteQuizAttemptRequest {
+  attemptId: string;
+  durationSeconds?: number;
+}
+
+export interface CompleteQuizAttemptResponse {
+  attempt: LearningExerciseAttemptRecord;
+  conceptsDemonstrated: string[];
+  conceptsToReview: string[];
+  lessonProgress: LessonProgressRecord | null;
+}
+
+export interface RecordFlashcardReviewRequest {
+  attemptId?: string;
+  cardId: string;
+  rating: FlashcardRecallRating;
+  responseTimeMs?: number;
+}
+
+export interface RecordFlashcardReviewResponse {
+  attempt: LearningExerciseAttemptRecord;
+  lessonProgress: LessonProgressRecord | null;
+}
+
+export interface CompleteFlashcardSessionRequest {
+  attemptId: string;
+  durationSeconds?: number;
+}
+
+export interface CompleteFlashcardSessionResponse {
+  attempt: LearningExerciseAttemptRecord;
+  lessonProgress: LessonProgressRecord | null;
+}
+
+export interface RecordLearningTelemetryRequest {
+  courseId?: string | null;
+  moduleId?: string | null;
+  lessonId?: string | null;
+  exerciseId?: string | null;
+  eventType: LearningTelemetryEventType;
+  result?: string;
+  durationMs?: number;
+}
+
+export interface CourseProgressOverviewResponse {
+  courseId: string;
+  lessons: LessonProgressRecord[];
+  overallProgressPercent: number;
+  completedLessonsCount: number;
+  totalLessonsWithActivities: number;
+}
+
+
+
+
 
 

@@ -11,6 +11,26 @@ import type {
   AccountProfileType,
   AsyncTask,
   CareerFoundationProfile,
+  CourseDetail,
+  CourseLessonRecord,
+  CourseModuleRecord,
+  CourseRecord,
+  CourseSummary,
+  KuduVoiceMode,
+  KuduVoiceSessionRecord,
+  KuduVoiceUsageSummary,
+  KuiAssessmentKind,
+  KuiAssessmentRecord,
+  KuiBehavioralEvent,
+  KuiConsentRecord,
+  KuiDeclaredPreferences,
+  KuiInferredHypothesis,
+  KuiProfileUpdateLogEntry,
+  LearningExerciseAttemptRecord,
+  LearningExerciseRecord,
+  LearningExerciseType,
+  LearningTelemetryEventRecord,
+  LessonProgressRecord,
   LibraryDocument,
   OnboardingExecutiveContext,
   OnboardingSchoolContext,
@@ -218,6 +238,7 @@ export interface UserRepository {
     }>,
   ): UserProfile | undefined;
   updatePreferences(id: string, prefs: Partial<UserPreferences>): UserProfile | undefined;
+  updateAvatar(id: string, avatarUrl: string | null): UserProfile | undefined;
   updateOnboarding(id: string, patch: OnboardingUpdatePayload): UserProfile | undefined;
 }
 
@@ -279,6 +300,104 @@ export interface CareerProfileRepository {
   save(profile: CareerFoundationProfile): CareerFoundationProfile;
 }
 
+export interface VoiceSessionRepository {
+  findById(id: string): KuduVoiceSessionRecord | undefined;
+  listByOwner(ownerId: string): KuduVoiceSessionRecord[];
+  listByWorkspace(workspaceId: string, ownerId: string): KuduVoiceSessionRecord[];
+  save(record: KuduVoiceSessionRecord): KuduVoiceSessionRecord;
+  getUsageSummaryByOwner(ownerId: string): KuduVoiceUsageSummary;
+}
+
+export interface StoredKuiDeclaredPreferences extends KuiDeclaredPreferences {
+  userId: string;
+}
+
+export interface KuiDeclaredPrefsRepository {
+  findByUser(userId: string): StoredKuiDeclaredPreferences | undefined;
+  save(record: StoredKuiDeclaredPreferences): StoredKuiDeclaredPreferences;
+}
+
+export interface KuiAssessmentRepository {
+  listByUser(userId: string): KuiAssessmentRecord[];
+  findLatestByUserAndKind(userId: string, kind: KuiAssessmentKind): KuiAssessmentRecord | undefined;
+  save(record: KuiAssessmentRecord): KuiAssessmentRecord;
+}
+
+export interface KuiBehavioralEventRepository {
+  listByUser(userId: string): KuiBehavioralEvent[];
+  append(event: KuiBehavioralEvent): KuiBehavioralEvent;
+  clearByUser(userId: string): number;
+}
+
+export interface KuiInferenceRepository {
+  listByUser(userId: string): KuiInferredHypothesis[];
+  findById(id: string): KuiInferredHypothesis | undefined;
+  save(record: KuiInferredHypothesis): KuiInferredHypothesis;
+  clearByUser(userId: string): number;
+}
+
+export interface KuiConsentRepository {
+  findByUser(userId: string): KuiConsentRecord | undefined;
+  save(record: KuiConsentRecord): KuiConsentRecord;
+}
+
+export interface KuiAuditLogRepository {
+  listByUser(userId: string, limit?: number): KuiProfileUpdateLogEntry[];
+  append(entry: KuiProfileUpdateLogEntry): KuiProfileUpdateLogEntry;
+}
+
+export interface CourseRepository {
+  listByOwner(ownerId: string, workspaceId?: string | null): CourseSummary[];
+  findCourseById(courseId: string): CourseRecord | undefined;
+  findDetailById(courseId: string): CourseDetail | undefined;
+  listModulesByCourse(courseId: string): CourseModuleRecord[];
+  listLessonsByCourse(courseId: string): CourseLessonRecord[];
+  saveHierarchyTransactional(
+    course: CourseRecord,
+    modules: CourseModuleRecord[],
+    lessons: CourseLessonRecord[],
+  ): CourseDetail;
+  deleteCourseCascade(courseId: string, ownerId: string): CourseRecord | undefined;
+}
+
+export interface LearningExerciseRepository {
+  listByOwner(
+    ownerId: string,
+    filters?: {
+      workspaceId?: string | null;
+      courseId?: string | null;
+      moduleId?: string | null;
+      lessonId?: string | null;
+      exerciseType?: LearningExerciseType;
+    },
+  ): LearningExerciseRecord[];
+  findById(exerciseId: string): LearningExerciseRecord | undefined;
+  save(exercise: LearningExerciseRecord): LearningExerciseRecord;
+  deleteCascade(exerciseId: string, ownerId: string): LearningExerciseRecord | undefined;
+}
+
+export interface ExerciseAttemptRepository {
+  listByExercise(exerciseId: string, ownerId: string): LearningExerciseAttemptRecord[];
+  listByLesson(lessonId: string, ownerId: string): LearningExerciseAttemptRecord[];
+  findById(attemptId: string): LearningExerciseAttemptRecord | undefined;
+  findActiveInProgress(exerciseId: string, ownerId: string): LearningExerciseAttemptRecord | undefined;
+  save(attempt: LearningExerciseAttemptRecord): LearningExerciseAttemptRecord;
+}
+
+export interface LessonProgressRepository {
+  findByOwnerAndLesson(ownerId: string, lessonId: string): LessonProgressRecord | undefined;
+  listByOwnerAndCourse(ownerId: string, courseId: string): LessonProgressRecord[];
+  save(record: LessonProgressRecord): LessonProgressRecord;
+}
+
+export interface LearningTelemetryRepository {
+  listByUser(
+    userId: string,
+    filters?: { exerciseId?: string; lessonId?: string; limit?: number },
+  ): LearningTelemetryEventRecord[];
+  append(event: LearningTelemetryEventRecord): LearningTelemetryEventRecord;
+}
+
 interface PersistedSnapshot {
   users: UserProfile[];
   credentials: StoredCredential[];
@@ -286,10 +405,33 @@ interface PersistedSnapshot {
   documents: StoredDocument[];
   studioSessions?: StudioSession[];
   careerProfiles?: CareerFoundationProfile[];
+  voiceSessions?: KuduVoiceSessionRecord[];
+  kuiDeclaredPrefs?: StoredKuiDeclaredPreferences[];
+  kuiAssessments?: KuiAssessmentRecord[];
+  kuiEvents?: KuiBehavioralEvent[];
+  kuiInferences?: KuiInferredHypothesis[];
+  kuiConsents?: KuiConsentRecord[];
+  kuiAuditLogs?: KuiProfileUpdateLogEntry[];
+  // Sprint S9 normalized course tables
+  courses?: CourseRecord[];
+  course_modules?: CourseModuleRecord[];
+  course_lessons?: CourseLessonRecord[];
+  // Sprint S10 normalized active learning tables
+  learning_exercises?: LearningExerciseRecord[];
+  learning_exercise_attempts?: LearningExerciseAttemptRecord[];
+  lesson_progress?: LessonProgressRecord[];
+  learning_telemetry_events?: LearningTelemetryEventRecord[];
 }
 
 function normalizePhone(raw: string): string {
   return raw.replace(/[^\d+]/g, '');
+}
+
+function computeEmailAvatarUrl(email: string | undefined): string | undefined {
+  const normalized = (email ?? '').trim().toLowerCase();
+  if (!normalized || !normalized.includes('@')) return undefined;
+  const hash = crypto.createHash('md5').update(normalized).digest('hex');
+  return `https://www.gravatar.com/avatar/${hash}?s=160&d=404`;
 }
 
 function normalizeUser(user: UserProfile): UserProfile {
@@ -297,6 +439,8 @@ function normalizeUser(user: UserProfile): UserProfile {
   const existingSafety = (user as Partial<UserProfile>).safetyProfile;
   return {
     ...user,
+    avatarUrl: user.avatarUrl ?? null,
+    emailAvatarUrl: computeEmailAvatarUrl(user.email),
     preferences: {
       ...DEFAULT_USER_PREFERENCES,
       ...(user.preferences ?? {}),
@@ -319,6 +463,23 @@ class LocalFoundationStore {
   private tasks = new Map<string, StoredTask>();
   private studioSessions = new Map<string, StudioSession>();
   private careerProfiles = new Map<string, CareerFoundationProfile>();
+  private voiceSessions = new Map<string, KuduVoiceSessionRecord>();
+  // KUI strictly separated data layers (KUDULA-STR-005 §6.1-6.3)
+  private kuiDeclaredPrefs = new Map<string, StoredKuiDeclaredPreferences>();
+  private kuiAssessments = new Map<string, KuiAssessmentRecord>();
+  private kuiEvents: KuiBehavioralEvent[] = [];
+  private kuiInferences = new Map<string, KuiInferredHypothesis>();
+  private kuiConsents = new Map<string, KuiConsentRecord>();
+  private kuiAuditLogs: KuiProfileUpdateLogEntry[] = [];
+  // Sprint S9: Normalized 3-table course storage (courses, course_modules, course_lessons)
+  private courses = new Map<string, CourseRecord>();
+  private courseModules = new Map<string, CourseModuleRecord>();
+  private courseLessons = new Map<string, CourseLessonRecord>();
+  // Sprint S10: Normalized active learning storage
+  private learningExercises = new Map<string, LearningExerciseRecord>();
+  private exerciseAttempts = new Map<string, LearningExerciseAttemptRecord>();
+  private lessonProgress = new Map<string, LessonProgressRecord>();
+  private learningTelemetryEvents: LearningTelemetryEventRecord[] = [];
 
   private readonly dataDir = path.resolve(process.cwd(), '.kudula-data');
   private readonly snapshotPath = path.join(this.dataDir, 'store.json');
@@ -351,6 +512,52 @@ class LocalFoundationStore {
       for (const career of parsed.careerProfiles ?? []) {
         this.careerProfiles.set(career.ownerId, career);
       }
+      for (const voiceSession of parsed.voiceSessions ?? []) {
+        this.voiceSessions.set(voiceSession.id, voiceSession);
+      }
+      for (const pref of parsed.kuiDeclaredPrefs ?? []) {
+        this.kuiDeclaredPrefs.set(pref.userId, pref);
+      }
+      for (const assessment of parsed.kuiAssessments ?? []) {
+        this.kuiAssessments.set(assessment.id, assessment);
+      }
+      this.kuiEvents = Array.isArray(parsed.kuiEvents) ? parsed.kuiEvents : [];
+      for (const inference of parsed.kuiInferences ?? []) {
+        this.kuiInferences.set(inference.id, inference);
+      }
+      for (const consent of parsed.kuiConsents ?? []) {
+        this.kuiConsents.set(consent.userId, consent);
+      }
+      this.kuiAuditLogs = Array.isArray(parsed.kuiAuditLogs) ? parsed.kuiAuditLogs : [];
+      for (const course of parsed.courses ?? []) {
+        this.courses.set(course.id, course);
+      }
+      for (const mod of parsed.course_modules ?? []) {
+        if (this.courses.has(mod.courseId)) {
+          this.courseModules.set(mod.id, mod);
+        }
+      }
+      for (const lesson of parsed.course_lessons ?? []) {
+        if (this.courses.has(lesson.courseId) && this.courseModules.has(lesson.moduleId)) {
+          this.courseLessons.set(lesson.id, lesson);
+        }
+      }
+      for (const ex of parsed.learning_exercises ?? []) {
+        this.learningExercises.set(ex.id, ex);
+      }
+      for (const att of parsed.learning_exercise_attempts ?? []) {
+        if (this.learningExercises.has(att.exerciseId)) {
+          this.exerciseAttempts.set(att.id, att);
+        }
+      }
+      for (const prog of parsed.lesson_progress ?? []) {
+        if (this.courses.has(prog.courseId) && this.courseLessons.has(prog.lessonId)) {
+          this.lessonProgress.set(`${prog.ownerId}:${prog.lessonId}`, prog);
+        }
+      }
+      this.learningTelemetryEvents = Array.isArray(parsed.learning_telemetry_events)
+        ? parsed.learning_telemetry_events
+        : [];
     } catch {
       // Fall back to fresh store if snapshot file is unreadable
     }
@@ -366,8 +573,24 @@ class LocalFoundationStore {
         documents: Array.from(this.documents.values()),
         studioSessions: Array.from(this.studioSessions.values()),
         careerProfiles: Array.from(this.careerProfiles.values()),
+        voiceSessions: Array.from(this.voiceSessions.values()),
+        kuiDeclaredPrefs: Array.from(this.kuiDeclaredPrefs.values()),
+        kuiAssessments: Array.from(this.kuiAssessments.values()),
+        kuiEvents: this.kuiEvents,
+        kuiInferences: Array.from(this.kuiInferences.values()),
+        kuiConsents: Array.from(this.kuiConsents.values()),
+        kuiAuditLogs: this.kuiAuditLogs,
+        courses: Array.from(this.courses.values()),
+        course_modules: Array.from(this.courseModules.values()),
+        course_lessons: Array.from(this.courseLessons.values()),
+        learning_exercises: Array.from(this.learningExercises.values()),
+        learning_exercise_attempts: Array.from(this.exerciseAttempts.values()),
+        lesson_progress: Array.from(this.lessonProgress.values()),
+        learning_telemetry_events: this.learningTelemetryEvents,
       };
-      fs.writeFileSync(this.snapshotPath, JSON.stringify(snapshot, null, 2), 'utf8');
+      const tmpPath = `${this.snapshotPath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(snapshot), 'utf8');
+      fs.renameSync(tmpPath, this.snapshotPath);
     } catch {
       // Non-fatal in read-only containers; in-memory state remains authoritative
     }
@@ -494,6 +717,18 @@ class LocalFoundationStore {
       const updated: UserProfile = {
         ...existing,
         preferences: { ...DEFAULT_USER_PREFERENCES, ...existing.preferences, ...prefs },
+      };
+      this.users.set(id, updated);
+      this.persistToDisk();
+      return updated;
+    },
+    updateAvatar: (id, avatarUrl) => {
+      const existing = this.users.get(id);
+      if (!existing) return undefined;
+      const updated: UserProfile = {
+        ...existing,
+        avatarUrl,
+        emailAvatarUrl: computeEmailAvatarUrl(existing.email),
       };
       this.users.set(id, updated);
       this.persistToDisk();
@@ -744,6 +979,430 @@ class LocalFoundationStore {
       this.careerProfiles.set(profile.ownerId, profile);
       this.persistToDisk();
       return profile;
+    },
+  };
+
+  public readonly voiceSessionRepo: VoiceSessionRepository = {
+    findById: (id) => this.voiceSessions.get(id),
+    listByOwner: (ownerId) =>
+      Array.from(this.voiceSessions.values())
+        .filter((s) => s.ownerId === ownerId)
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+    listByWorkspace: (workspaceId, ownerId) =>
+      Array.from(this.voiceSessions.values())
+        .filter((s) => s.workspaceId === workspaceId && s.ownerId === ownerId)
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
+    save: (record) => {
+      this.voiceSessions.set(record.id, record);
+      this.persistToDisk();
+      return record;
+    },
+    getUsageSummaryByOwner: (ownerId) => {
+      const records = Array.from(this.voiceSessions.values()).filter((s) => s.ownerId === ownerId);
+      const now = new Date();
+      const monthPrefix = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+      const byMode: Record<KuduVoiceMode, number> = {
+        tutor_contextual: 0,
+        document_study: 0,
+        oral_assessment: 0,
+        career_coaching: 0,
+        corporate_training: 0,
+      };
+      let totalSeconds = 0;
+      let activeMonthSeconds = 0;
+      let lastSessionAt: string | undefined;
+
+      for (const rec of records) {
+        const secs = Math.max(0, Math.round(rec.durationSeconds || 0));
+        totalSeconds += secs;
+        byMode[rec.mode] = (byMode[rec.mode] ?? 0) + secs;
+        if (rec.startedAt.startsWith(monthPrefix)) {
+          activeMonthSeconds += secs;
+        }
+        if (!lastSessionAt || rec.startedAt > lastSessionAt) {
+          lastSessionAt = rec.startedAt;
+        }
+      }
+
+      return {
+        totalSeconds,
+        totalMinutes: Number((totalSeconds / 60).toFixed(1)),
+        sessionsCount: records.length,
+        activeMonthSeconds,
+        activeMonthMinutes: Number((activeMonthSeconds / 60).toFixed(1)),
+        lastSessionAt,
+        byMode,
+      };
+    },
+  };
+
+  public readonly kuiPrefsRepo: KuiDeclaredPrefsRepository = {
+    findByUser: (userId) => this.kuiDeclaredPrefs.get(userId),
+    save: (record) => {
+      this.kuiDeclaredPrefs.set(record.userId, record);
+      this.persistToDisk();
+      return record;
+    },
+  };
+
+  public readonly kuiAssessmentRepo: KuiAssessmentRepository = {
+    listByUser: (userId) =>
+      Array.from(this.kuiAssessments.values())
+        .filter((a) => a.userId === userId)
+        .sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
+    findLatestByUserAndKind: (userId, kind) =>
+      Array.from(this.kuiAssessments.values())
+        .filter((a) => a.userId === userId && a.kind === kind)
+        .sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0],
+    save: (record) => {
+      this.kuiAssessments.set(record.id, record);
+      this.persistToDisk();
+      return record;
+    },
+  };
+
+  public readonly kuiEventRepo: KuiBehavioralEventRepository = {
+    listByUser: (userId) =>
+      this.kuiEvents
+        .filter((e) => e.userId === userId)
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+    append: (event) => {
+      this.kuiEvents.push(event);
+      // Bounded ring buffer: max 250 events per user to keep storage lightweight
+      const userEvents = this.kuiEvents.filter((e) => e.userId === event.userId);
+      if (userEvents.length > 250) {
+        const overflow = userEvents.length - 250;
+        const dropIds = new Set(userEvents.slice(0, overflow).map((e) => e.eventId));
+        this.kuiEvents = this.kuiEvents.filter((e) => !dropIds.has(e.eventId));
+      }
+      this.persistToDisk();
+      return event;
+    },
+    clearByUser: (userId) => {
+      const before = this.kuiEvents.length;
+      this.kuiEvents = this.kuiEvents.filter((e) => e.userId !== userId);
+      const removed = before - this.kuiEvents.length;
+      if (removed > 0) this.persistToDisk();
+      return removed;
+    },
+  };
+
+  public readonly kuiInferenceRepo: KuiInferenceRepository = {
+    listByUser: (userId) =>
+      Array.from(this.kuiInferences.values())
+        .filter((i) => i.userId === userId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    findById: (id) => this.kuiInferences.get(id),
+    save: (record) => {
+      this.kuiInferences.set(record.id, record);
+      this.persistToDisk();
+      return record;
+    },
+    clearByUser: (userId) => {
+      let removed = 0;
+      for (const [id, item] of this.kuiInferences.entries()) {
+        if (item.userId === userId) {
+          this.kuiInferences.delete(id);
+          removed++;
+        }
+      }
+      if (removed > 0) this.persistToDisk();
+      return removed;
+    },
+  };
+
+  public readonly kuiConsentRepo: KuiConsentRepository = {
+    findByUser: (userId) => this.kuiConsents.get(userId),
+    save: (record) => {
+      this.kuiConsents.set(record.userId, record);
+      this.persistToDisk();
+      return record;
+    },
+  };
+
+  public readonly kuiAuditRepo: KuiAuditLogRepository = {
+    listByUser: (userId, limit = 25) =>
+      this.kuiAuditLogs
+        .filter((l) => l.userId === userId)
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+        .slice(0, limit),
+    append: (entry) => {
+      this.kuiAuditLogs.push(entry);
+      const userLogs = this.kuiAuditLogs.filter((l) => l.userId === entry.userId);
+      if (userLogs.length > 100) {
+        const overflow = userLogs.length - 100;
+        const dropIds = new Set(userLogs.slice(0, overflow).map((l) => l.id));
+        this.kuiAuditLogs = this.kuiAuditLogs.filter((l) => !dropIds.has(l.id));
+      }
+      this.persistToDisk();
+      return entry;
+    },
+  };
+
+  public readonly courseRepo: CourseRepository = {
+    listByOwner: (ownerId, workspaceId) => {
+      const owned = Array.from(this.courses.values())
+        .filter((c) => c.ownerId === ownerId)
+        .filter((c) => (workspaceId ? c.workspaceId === workspaceId || c.workspaceId === null : true))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+      return owned.map((course) => {
+        const modCount = Array.from(this.courseModules.values()).filter(
+          (m) => m.courseId === course.id,
+        ).length;
+        const lessonCount = Array.from(this.courseLessons.values()).filter(
+          (l) => l.courseId === course.id,
+        ).length;
+        return {
+          id: course.id,
+          ownerId: course.ownerId,
+          workspaceId: course.workspaceId,
+          title: course.title,
+          description: course.description,
+          topic: course.topic,
+          targetAudience: course.targetAudience,
+          difficultyLevel: course.difficultyLevel,
+          status: course.status,
+          locale: course.locale,
+          sourceCount: course.sourceDocumentIds.length,
+          moduleCount: modCount,
+          lessonCount,
+          approvedAt: course.approvedAt ?? null,
+          createdAt: course.createdAt,
+          updatedAt: course.updatedAt,
+        };
+      });
+    },
+
+    findCourseById: (courseId) => this.courses.get(courseId),
+
+    listModulesByCourse: (courseId) =>
+      Array.from(this.courseModules.values())
+        .filter((m) => m.courseId === courseId)
+        .sort((a, b) => a.orderIndex - b.orderIndex),
+
+    listLessonsByCourse: (courseId) =>
+      Array.from(this.courseLessons.values())
+        .filter((l) => l.courseId === courseId)
+        .sort((a, b) => a.orderIndex - b.orderIndex),
+
+    findDetailById: (courseId) => {
+      const course = this.courses.get(courseId);
+      if (!course) return undefined;
+      const modules = Array.from(this.courseModules.values())
+        .filter((m) => m.courseId === courseId)
+        .sort((a, b) => a.orderIndex - b.orderIndex);
+      const lessons = Array.from(this.courseLessons.values()).filter(
+        (l) => l.courseId === courseId,
+      );
+      const lessonsByModule = new Map<string, CourseLessonRecord[]>();
+      for (const lesson of lessons) {
+        const bucket = lessonsByModule.get(lesson.moduleId) ?? [];
+        bucket.push(lesson);
+        lessonsByModule.set(lesson.moduleId, bucket);
+      }
+      return {
+        course,
+        modules: modules.map((mod) => ({
+          ...mod,
+          lessons: (lessonsByModule.get(mod.id) ?? []).sort(
+            (a, b) => a.orderIndex - b.orderIndex,
+          ),
+        })),
+      };
+    },
+
+    saveHierarchyTransactional: (course, modules, lessons) => {
+      // 1. Validate referential integrity before mutating any state (prevents partial/orphan writes)
+      const moduleIds = new Set<string>();
+      for (const mod of modules) {
+        if (mod.courseId !== course.id) {
+          throw new Error(
+            `Course module "${mod.id}" references wrong courseId "${mod.courseId}" (expected "${course.id}").`,
+          );
+        }
+        if (moduleIds.has(mod.id)) {
+          throw new Error(`Duplicate course module id "${mod.id}".`);
+        }
+        moduleIds.add(mod.id);
+      }
+      const lessonIds = new Set<string>();
+      for (const lesson of lessons) {
+        if (lesson.courseId !== course.id) {
+          throw new Error(
+            `Course lesson "${lesson.id}" references wrong courseId "${lesson.courseId}" (expected "${course.id}").`,
+          );
+        }
+        if (!moduleIds.has(lesson.moduleId)) {
+          throw new Error(
+            `Orphan course lesson "${lesson.id}" references missing moduleId "${lesson.moduleId}".`,
+          );
+        }
+        if (lessonIds.has(lesson.id)) {
+          throw new Error(`Duplicate course lesson id "${lesson.id}".`);
+        }
+        lessonIds.add(lesson.id);
+      }
+
+      // 2. Capture rollback snapshot of existing records for this course
+      const prevCourse = this.courses.get(course.id);
+      const prevModules = Array.from(this.courseModules.values()).filter(
+        (m) => m.courseId === course.id,
+      );
+      const prevLessons = Array.from(this.courseLessons.values()).filter(
+        (l) => l.courseId === course.id,
+      );
+
+      try {
+        // 3. Remove previous children so zero orphans remain, then write normalized records
+        for (const oldMod of prevModules) {
+          this.courseModules.delete(oldMod.id);
+        }
+        for (const oldLesson of prevLessons) {
+          this.courseLessons.delete(oldLesson.id);
+        }
+
+        this.courses.set(course.id, course);
+        for (const mod of modules) {
+          this.courseModules.set(mod.id, mod);
+        }
+        for (const lesson of lessons) {
+          this.courseLessons.set(lesson.id, lesson);
+        }
+
+        // 4. Atomic disk snapshot (tmp file + renameSync)
+        this.persistToDisk();
+
+        const detail = this.courseRepo.findDetailById(course.id);
+        if (!detail) {
+          throw new Error('Failed to reload persisted course hierarchy.');
+        }
+        return detail;
+      } catch (err) {
+        // 5. Rollback memory state cleanly on any failure
+        for (const mod of modules) this.courseModules.delete(mod.id);
+        for (const lesson of lessons) this.courseLessons.delete(lesson.id);
+        if (prevCourse) {
+          this.courses.set(prevCourse.id, prevCourse);
+        } else {
+          this.courses.delete(course.id);
+        }
+        for (const oldMod of prevModules) this.courseModules.set(oldMod.id, oldMod);
+        for (const oldLesson of prevLessons) this.courseLessons.set(oldLesson.id, oldLesson);
+        throw err;
+      }
+    },
+
+    deleteCourseCascade: (courseId, ownerId) => {
+      const existing = this.courses.get(courseId);
+      if (!existing || existing.ownerId !== ownerId) return undefined;
+      this.courses.delete(courseId);
+      for (const [id, mod] of this.courseModules.entries()) {
+        if (mod.courseId === courseId) this.courseModules.delete(id);
+      }
+      for (const [id, lesson] of this.courseLessons.entries()) {
+        if (lesson.courseId === courseId) this.courseLessons.delete(id);
+      }
+      for (const [id, ex] of this.learningExercises.entries()) {
+        if (ex.courseId === courseId) this.learningExercises.delete(id);
+      }
+      for (const [id, att] of this.exerciseAttempts.entries()) {
+        if (att.courseId === courseId) this.exerciseAttempts.delete(id);
+      }
+      for (const [key, prog] of this.lessonProgress.entries()) {
+        if (prog.courseId === courseId) this.lessonProgress.delete(key);
+      }
+      this.persistToDisk();
+      return existing;
+    },
+  };
+
+  public readonly learningExerciseRepo: LearningExerciseRepository = {
+    listByOwner: (ownerId, filters) =>
+      Array.from(this.learningExercises.values())
+        .filter((ex) => ex.ownerId === ownerId && ex.status !== 'archived')
+        .filter((ex) =>
+          filters?.workspaceId ? ex.workspaceId === filters.workspaceId || ex.workspaceId === null : true,
+        )
+        .filter((ex) => (filters?.courseId ? ex.courseId === filters.courseId : true))
+        .filter((ex) => (filters?.moduleId ? ex.moduleId === filters.moduleId : true))
+        .filter((ex) => (filters?.lessonId ? ex.lessonId === filters.lessonId : true))
+        .filter((ex) => (filters?.exerciseType ? ex.exerciseType === filters.exerciseType : true))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    findById: (exerciseId) => this.learningExercises.get(exerciseId),
+    save: (exercise) => {
+      this.learningExercises.set(exercise.id, exercise);
+      this.persistToDisk();
+      return exercise;
+    },
+    deleteCascade: (exerciseId, ownerId) => {
+      const existing = this.learningExercises.get(exerciseId);
+      if (!existing || existing.ownerId !== ownerId) return undefined;
+      this.learningExercises.delete(exerciseId);
+      for (const [id, att] of this.exerciseAttempts.entries()) {
+        if (att.exerciseId === exerciseId) this.exerciseAttempts.delete(id);
+      }
+      this.persistToDisk();
+      return existing;
+    },
+  };
+
+  public readonly exerciseAttemptRepo: ExerciseAttemptRepository = {
+    listByExercise: (exerciseId, ownerId) =>
+      Array.from(this.exerciseAttempts.values())
+        .filter((a) => a.exerciseId === exerciseId && a.ownerId === ownerId)
+        .sort((a, b) => b.attemptNumber - a.attemptNumber),
+    listByLesson: (lessonId, ownerId) =>
+      Array.from(this.exerciseAttempts.values())
+        .filter((a) => a.lessonId === lessonId && a.ownerId === ownerId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    findById: (attemptId) => this.exerciseAttempts.get(attemptId),
+    findActiveInProgress: (exerciseId, ownerId) =>
+      Array.from(this.exerciseAttempts.values())
+        .filter((a) => a.exerciseId === exerciseId && a.ownerId === ownerId && a.status === 'in_progress')
+        .sort((a, b) => b.attemptNumber - a.attemptNumber)[0],
+    save: (attempt) => {
+      this.exerciseAttempts.set(attempt.id, attempt);
+      this.persistToDisk();
+      return attempt;
+    },
+  };
+
+  public readonly lessonProgressRepo: LessonProgressRepository = {
+    findByOwnerAndLesson: (ownerId, lessonId) =>
+      this.lessonProgress.get(`${ownerId}:${lessonId}`),
+    listByOwnerAndCourse: (ownerId, courseId) =>
+      Array.from(this.lessonProgress.values())
+        .filter((p) => p.ownerId === ownerId && p.courseId === courseId)
+        .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
+    save: (record) => {
+      this.lessonProgress.set(`${record.ownerId}:${record.lessonId}`, record);
+      this.persistToDisk();
+      return record;
+    },
+  };
+
+  public readonly learningTelemetryRepo: LearningTelemetryRepository = {
+    listByUser: (userId, filters) => {
+      const limit = filters?.limit ?? 100;
+      return this.learningTelemetryEvents
+        .filter((e) => e.userId === userId)
+        .filter((e) => (filters?.exerciseId ? e.exerciseId === filters.exerciseId : true))
+        .filter((e) => (filters?.lessonId ? e.lessonId === filters.lessonId : true))
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+        .slice(0, limit);
+    },
+    append: (event) => {
+      this.learningTelemetryEvents.push(event);
+      // Bounded ring buffer: max 1000 telemetry events per user to prevent unbounded growth
+      const userEvents = this.learningTelemetryEvents.filter((e) => e.userId === event.userId);
+      if (userEvents.length > 1000) {
+        const overflow = userEvents.length - 1000;
+        const dropIds = new Set(userEvents.slice(0, overflow).map((e) => e.id));
+        this.learningTelemetryEvents = this.learningTelemetryEvents.filter((e) => !dropIds.has(e.id));
+      }
+      this.persistToDisk();
+      return event;
     },
   };
 }

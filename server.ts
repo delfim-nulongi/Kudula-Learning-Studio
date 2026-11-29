@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { notFoundApiHandler, rfc9457ErrorHandler } from './server/middleware/errorHandler.ts';
 import { requestContextMiddleware } from './server/middleware/requestContext.ts';
 import { createV1Router } from './server/routes/v1.ts';
+import { attachKuduVoiceWebSocketServer } from './server/services/voice/voiceWebSocketServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,7 +17,7 @@ async function startServer(): Promise<void> {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
   app.use(requestContextMiddleware);
 
   // Versioned REST + SSE API
@@ -46,9 +47,17 @@ async function startServer(): Promise<void> {
 
   app.use(rfc9457ErrorHandler);
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[Kudula Web] Servidor activo em http://0.0.0.0:${PORT} (${isProduction ? 'prod' : 'dev'})`);
   });
+
+  // Mount authenticated Kudu Voice WebSocket relay (/api/v1/voice/live)
+  attachKuduVoiceWebSocketServer(server);
+
+  // Align Node HTTP timeouts above Cloud Run / reverse-proxy idle timeouts to avoid premature connection resets
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
+  server.requestTimeout = 180_000;
 }
 
 startServer().catch((err) => {

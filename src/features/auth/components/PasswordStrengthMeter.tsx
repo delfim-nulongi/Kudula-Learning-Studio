@@ -1,5 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
+import { pickLocale, type AppLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 
 interface PasswordStrengthMeterProps {
   password: string;
@@ -7,7 +9,12 @@ interface PasswordStrengthMeterProps {
   mode?: 'register' | 'reset';
 }
 
-export function evaluatePasswordPolicy(password: string, mode: 'register' | 'reset') {
+export function evaluatePasswordPolicy(
+  password: string,
+  mode: 'register' | 'reset',
+  locale: AppLocale = 'pt-AO',
+) {
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
   const minLength = mode === 'reset' ? 10 : 8;
   const hasMinLen = password.length >= minLength;
   const hasUpper = /[A-Z]/.test(password);
@@ -26,16 +33,28 @@ export function evaluatePasswordPolicy(password: string, mode: 'register' | 'res
       isValid: hasMinLen && hasUpper && hasNumOrSymbol,
       label:
         password.length === 0
-          ? 'Sem palavra-passe'
+          ? L({ pt: 'Sem palavra-passe', en: 'No password', fr: 'Aucun mot de passe' })
           : score <= 1
-            ? 'Fraca'
+            ? L({ pt: 'Fraca', en: 'Weak', fr: 'Faible' })
             : score === 2
-              ? 'Média'
-              : 'Forte e Segura',
+              ? L({ pt: 'Média', en: 'Medium', fr: 'Moyen' })
+              : L({ pt: 'Forte e Segura', en: 'Strong & Secure', fr: 'Fort et sécurisé' }),
       rules: [
-        { id: 'len', label: '8+ caracteres', passed: hasMinLen },
-        { id: 'upper', label: 'Maiúscula', passed: hasUpper },
-        { id: 'numsym', label: 'Número / Símbolo', passed: hasNumOrSymbol },
+        {
+          id: 'len',
+          label: L({ pt: '8+ caracteres', en: '8+ characters', fr: '8+ caractères' }),
+          passed: hasMinLen,
+        },
+        {
+          id: 'upper',
+          label: L({ pt: 'Maiúscula', en: 'Uppercase', fr: 'Majuscule' }),
+          passed: hasUpper,
+        },
+        {
+          id: 'numsym',
+          label: L({ pt: 'Número / Símbolo', en: 'Number / Symbol', fr: 'Chiffre / Symbole' }),
+          passed: hasNumOrSymbol,
+        },
       ],
     };
   }
@@ -52,19 +71,55 @@ export function evaluatePasswordPolicy(password: string, mode: 'register' | 'res
     isValid: hasMinLen && hasUpperAndLower && hasNumAndSymbol,
     label:
       password.length === 0
-        ? 'Introduza uma nova palavra-passe'
+        ? L({
+            pt: 'Introduza uma nova palavra-passe',
+            en: 'Enter a new password',
+            fr: 'Saisissez un nouveau mot de passe',
+          })
         : score <= 1
-          ? 'Fraca'
+          ? L({ pt: 'Fraca', en: 'Weak', fr: 'Faible' })
           : score === 2
-            ? 'Razoável'
+            ? L({ pt: 'Razoável', en: 'Fair', fr: 'Passable' })
             : score === 3
-              ? 'Boa'
-              : 'Forte e Segura',
+              ? L({ pt: 'Boa', en: 'Good', fr: 'Bon' })
+              : L({ pt: 'Forte e Segura', en: 'Strong & Secure', fr: 'Fort et sécurisé' }),
     rules: [
-      { id: 'len', label: 'Mínimo de 10 caracteres', passed: hasMinLen },
-      { id: 'case', label: 'Maiúsculas e minúsculas', passed: hasUpperAndLower },
-      { id: 'numsym', label: 'Número e símbolo especial', passed: hasNumAndSymbol },
-      { id: 'unique', label: 'Inédita nas últimas 3 senhas', passed: hasMinLen && hasNumAndSymbol },
+      {
+        id: 'len',
+        label: L({
+          pt: 'Mínimo de 10 caracteres',
+          en: 'Minimum 10 characters',
+          fr: 'Minimum 10 caractères',
+        }),
+        passed: hasMinLen,
+      },
+      {
+        id: 'case',
+        label: L({
+          pt: 'Maiúsculas e minúsculas',
+          en: 'Uppercase and lowercase',
+          fr: 'Majuscules et minuscules',
+        }),
+        passed: hasUpperAndLower,
+      },
+      {
+        id: 'numsym',
+        label: L({
+          pt: 'Número e símbolo especial',
+          en: 'Number and special symbol',
+          fr: 'Chiffre et symbole spécial',
+        }),
+        passed: hasNumAndSymbol,
+      },
+      {
+        id: 'unique',
+        label: L({
+          pt: 'Inédita nas últimas 3 senhas',
+          en: 'Unused in last 3 passwords',
+          fr: 'Inédit sur les 3 derniers',
+        }),
+        passed: hasMinLen && hasNumAndSymbol,
+      },
     ],
   };
 }
@@ -73,7 +128,9 @@ export function PasswordStrengthMeter({
   password,
   mode = 'register',
 }: PasswordStrengthMeterProps) {
-  const result = evaluatePasswordPolicy(password, mode);
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+  const result = evaluatePasswordPolicy(password, mode, locale);
 
   const toneColor =
     password.length === 0
@@ -95,7 +152,11 @@ export function PasswordStrengthMeter({
     <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 p-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="font-medium text-[var(--color-text-secondary)]">
-          Força da palavra-passe
+          {L({
+            pt: 'Força da palavra-passe',
+            en: 'Password strength',
+            fr: 'Force du mot de passe',
+          })}
         </span>
         <span className={`font-mono font-semibold ${toneColor}`}>{result.label}</span>
       </div>

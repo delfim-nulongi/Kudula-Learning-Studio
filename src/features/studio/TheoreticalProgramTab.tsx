@@ -8,6 +8,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { pickLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 import type {
   LibraryDocument,
   StudioCitation,
@@ -42,6 +44,9 @@ export function TheoreticalProgramTab({
   onOpenApprovals,
   onOpenAddSources,
 }: TheoreticalProgramTabProps) {
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
   const [focusPrompt, setFocusPrompt] = useState('');
   const [addingModule, setAddingModule] = useState(false);
   const [newModuleTitle, setNewModuleTitle] = useState('');
@@ -70,7 +75,10 @@ export function TheoreticalProgramTab({
         ...mod,
         lessons: mod.lessons.map((l) =>
           l.id === lessonId
-            ? { ...l, status: l.status === 'completed' ? ('approved' as const) : ('completed' as const) }
+            ? {
+                ...l,
+                status: l.status === 'completed' ? ('approved' as const) : ('completed' as const),
+              }
             : l,
         ),
       };
@@ -87,15 +95,34 @@ export function TheoreticalProgramTab({
       index: nextIdx,
       title: newModuleTitle.trim(),
       durationLabel: '1h',
-      bloomLevel: 'Compreender e Aplicar',
+      bloomLevel: L({
+        pt: 'Compreender e Aplicar',
+        en: 'Understand & Apply',
+        fr: 'Comprendre et appliquer',
+      }),
       lessons: [
         {
           id: `les_manual_${Date.now()}`,
           title: newLessonTitle.trim(),
-          objectives: ['Consolidar o conceito principal'],
+          objectives: [
+            L({
+              pt: 'Consolidar o conceito principal',
+              en: 'Consolidate the core concept',
+              fr: 'Consolider le concept principal',
+            }),
+          ],
           summary:
-            newLessonSummary.trim() || 'Tópico adicionado manualmente ao plano de estudo do workspace.',
-          practiceActivity: 'Rever a passagem correspondente no Leitor Activo e registar 1 nota.',
+            newLessonSummary.trim() ||
+            L({
+              pt: 'Tópico adicionado manualmente ao plano de estudo do workspace.',
+              en: 'Topic added manually to the workspace study plan.',
+              fr: "Sujet ajouté manuellement au plan d'étude de l'espace.",
+            }),
+          practiceActivity: L({
+            pt: 'Rever a passagem correspondente no Leitor Activo e registar 1 nota.',
+            en: 'Review the corresponding passage in the Active Reader and record 1 note.',
+            fr: 'Relire le passage correspondant dans le lecteur actif et noter 1 remarque.',
+          }),
           citationIds: [],
           status: 'approved',
         },
@@ -108,6 +135,8 @@ export function TheoreticalProgramTab({
     setAddingModule(false);
   };
 
+  const pageAbbrev = L({ pt: 'Pág.', en: 'p.', fr: 'p.' });
+
   return (
     <div className="h-full overflow-y-auto px-5 py-6 sm:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -115,16 +144,25 @@ export function TheoreticalProgramTab({
         <section className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-default)] pb-5">
           <div className="min-w-0">
             <p className="font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
-              Programa Teórico · {session.programModules.length} módulo
-              {session.programModules.length === 1 ? '' : 's'} · {completedLessons}/{totalLessons}{' '}
-              lições concluídas
+              {L({
+                pt: `Programa Teórico · ${session.programModules.length} ${session.programModules.length === 1 ? 'módulo' : 'módulos'} · ${completedLessons}/${totalLessons} lições concluídas`,
+                en: `Theoretical Program · ${session.programModules.length} ${session.programModules.length === 1 ? 'module' : 'modules'} · ${completedLessons}/${totalLessons} lessons completed`,
+                fr: `Programme théorique · ${session.programModules.length} ${session.programModules.length === 1 ? 'module' : 'modules'} · ${completedLessons}/${totalLessons} leçons terminées`,
+              })}
             </p>
             <h2 className="mt-1 text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
-              Estrutura de Estudo e Lições
+              {L({
+                pt: 'Estrutura de Estudo e Lições',
+                en: 'Study Structure & Lessons',
+                fr: "Structure d'étude et leçons",
+              })}
             </h2>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-              Gere ou refine um plano modular ancorado nas suas fontes — toda a proposta do Tutor
-              Kudu passa pela sua revisão em Aprovação (SCR-98).
+              {L({
+                pt: 'Gere ou refine um plano modular ancorado nas suas fontes — toda a proposta do Tutor Kudu passa pela sua revisão em Aprovação (SCR-98).',
+                en: 'Generate or refine a modular plan grounded in your sources — every Tutor Kudu proposal passes through your Approval review (SCR-98).',
+                fr: 'Générez ou affinez un plan modulaire ancré dans vos sources — chaque proposition du Tuteur Kudu passe par votre validation dans Approbation (SCR-98).',
+              })}
             </p>
           </div>
 
@@ -135,7 +173,7 @@ export function TheoreticalProgramTab({
               leftIcon={<Plus className="h-3.5 w-3.5" />}
               onClick={() => setAddingModule((v) => !v)}
             >
-              Adicionar módulo
+              {L({ pt: 'Adicionar módulo', en: 'Add module', fr: 'Ajouter un module' })}
             </Button>
             <Button
               size="sm"
@@ -146,8 +184,16 @@ export function TheoreticalProgramTab({
               onClick={() => onGenerateProgram(focusPrompt.trim() || undefined)}
             >
               {session.programModules.length > 0
-                ? 'Propor refinamento com Tutor'
-                : 'Gerar Programa com Tutor'}
+                ? L({
+                    pt: 'Propor refinamento com Tutor',
+                    en: 'Propose refinement with Tutor',
+                    fr: 'Proposer un ajustement avec le Tuteur',
+                  })
+                : L({
+                    pt: 'Gerar Programa com Tutor',
+                    en: 'Generate Program with Tutor',
+                    fr: 'Générer le programme avec le Tuteur',
+                  })}
             </Button>
           </div>
         </section>
@@ -159,7 +205,11 @@ export function TheoreticalProgramTab({
               type="text"
               value={focusPrompt}
               onChange={(e) => setFocusPrompt(e.target.value)}
-              placeholder="Opcional: indique um foco específico (ex: preparar prova trimestral, focar no capítulo 2...)"
+              placeholder={L({
+                pt: 'Opcional: indique um foco específico (ex: preparar prova trimestral, focar no capítulo 2...)',
+                en: 'Optional: specify a focus (e.g., prepare for term exam, focus on chapter 2...)',
+                fr: 'Facultatif : indiquez un objectif précis (ex. : préparer l’examen trimestriel, cibler le chapitre 2...)',
+              })}
               className="h-9 flex-1 min-w-[220px] rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
             />
             <Button
@@ -168,7 +218,11 @@ export function TheoreticalProgramTab({
               loading={isGeneratingProgram}
               onClick={() => onGenerateProgram(focusPrompt.trim() || undefined)}
             >
-              Gerar proposta (SCR-98)
+              {L({
+                pt: 'Gerar proposta (SCR-98)',
+                en: 'Generate proposal (SCR-98)',
+                fr: 'Générer la proposition (SCR-98)',
+              })}
             </Button>
           </div>
         )}
@@ -177,7 +231,13 @@ export function TheoreticalProgramTab({
         {pendingProgramProposals.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-action-primary)]/40 bg-[var(--color-bg-subtle)] px-4 py-3">
             <div className="text-xs text-[var(--color-text-primary)]">
-              <strong>Nova proposta de Programa Teórico pronta para aprovação:</strong>{' '}
+              <strong>
+                {L({
+                  pt: 'Nova proposta de Programa Teórico pronta para aprovação:',
+                  en: 'New Theoretical Program proposal ready for approval:',
+                  fr: 'Nouvelle proposition de programme théorique prête pour approbation :',
+                })}
+              </strong>{' '}
               {pendingProgramProposals[0].title}
             </div>
             <Button
@@ -186,7 +246,11 @@ export function TheoreticalProgramTab({
               onClick={onOpenApprovals}
               rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
             >
-              Abrir Aprovação (SCR-98)
+              {L({
+                pt: 'Abrir Aprovação (SCR-98)',
+                en: 'Open Approval (SCR-98)',
+                fr: 'Ouvrir Approbation (SCR-98)',
+              })}
             </Button>
           </div>
         )}
@@ -198,7 +262,7 @@ export function TheoreticalProgramTab({
             className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] p-5 space-y-3"
           >
             <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Novo módulo manual
+              {L({ pt: 'Novo módulo manual', en: 'New manual module', fr: 'Nouveau module manuel' })}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
@@ -206,7 +270,11 @@ export function TheoreticalProgramTab({
                 required
                 value={newModuleTitle}
                 onChange={(e) => setNewModuleTitle(e.target.value)}
-                placeholder="Título do módulo (ex: Módulo 1: Fundamentos)"
+                placeholder={L({
+                  pt: 'Título do módulo (ex: Módulo 1: Fundamentos)',
+                  en: 'Module title (e.g., Module 1: Fundamentals)',
+                  fr: 'Titre du module (ex. : Module 1 : Fondamentaux)',
+                })}
                 className="h-9 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
               />
               <input
@@ -214,7 +282,11 @@ export function TheoreticalProgramTab({
                 required
                 value={newLessonTitle}
                 onChange={(e) => setNewLessonTitle(e.target.value)}
-                placeholder="Primeira lição (ex: 1.1 Conceito base)"
+                placeholder={L({
+                  pt: 'Primeira lição (ex: 1.1 Conceito base)',
+                  en: 'First lesson (e.g., 1.1 Core concept)',
+                  fr: 'Première leçon (ex. : 1.1 Concept clé)',
+                })}
                 className="h-9 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
               />
             </div>
@@ -222,15 +294,19 @@ export function TheoreticalProgramTab({
               rows={2}
               value={newLessonSummary}
               onChange={(e) => setNewLessonSummary(e.target.value)}
-              placeholder="Descrição curta da lição..."
+              placeholder={L({
+                pt: 'Descrição curta da lição...',
+                en: 'Short lesson description...',
+                fr: 'Brève description de la leçon...',
+              })}
               className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 py-2 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
             />
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={() => setAddingModule(false)}>
-                Cancelar
+                {L({ pt: 'Cancelar', en: 'Cancel', fr: 'Annuler' })}
               </Button>
               <Button size="sm" variant="primary" type="submit">
-                Guardar módulo
+                {L({ pt: 'Guardar módulo', en: 'Save module', fr: 'Enregistrer le module' })}
               </Button>
             </div>
           </form>
@@ -241,17 +317,29 @@ export function TheoreticalProgramTab({
           <div className="rounded-2xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] p-8 text-center">
             <BookOpen className="mx-auto h-8 w-8 text-[var(--color-action-primary)]" />
             <h3 className="mt-3 text-base font-bold text-[var(--color-text-primary)]">
-              Ainda não existe um Programa Teórico aprovado
+              {L({
+                pt: 'Ainda não existe um Programa Teórico aprovado',
+                en: 'No approved Theoretical Program yet',
+                fr: 'Aucun programme théorique approuvé pour le moment',
+              })}
             </h3>
             <p className="mt-1.5 mx-auto max-w-lg text-xs leading-relaxed text-[var(--color-text-secondary)]">
               {linkedDocuments.length > 0
-                ? 'Peça ao Tutor Kudu para estruturar módulos e lições a partir dos seus documentos vinculados. Poderá rever e aprovar o resultado antes de o guardar.'
-                : 'Vincule pelo menos um documento PDF ou TXT da Smart Library para gerar um plano de estudo ancorado nas suas fontes.'}
+                ? L({
+                    pt: 'Peça ao Tutor Kudu para estruturar módulos e lições a partir dos seus documentos vinculados. Poderá rever e aprovar o resultado antes de o guardar.',
+                    en: 'Ask Tutor Kudu to structure modules and lessons from your linked documents. You can review and approve the result before saving it.',
+                    fr: 'Demandez au Tuteur Kudu de structurer des modules et des leçons à partir de vos documents liés. Vous pourrez examiner et approuver le résultat avant de l’enregistrer.',
+                  })
+                : L({
+                    pt: 'Vincule pelo menos um documento PDF ou TXT da Smart Library para gerar um plano de estudo ancorado nas suas fontes.',
+                    en: 'Link at least one PDF or TXT document from Smart Library to generate a study plan grounded in your sources.',
+                    fr: 'Associez au moins un document PDF ou TXT de la Smart Library pour générer un plan d’étude ancré dans vos sources.',
+                  })}
             </p>
             <div className="mt-4 flex justify-center gap-2">
               {linkedDocuments.length === 0 ? (
                 <Button size="sm" variant="primary" onClick={onOpenAddSources}>
-                  Adicionar Fontes
+                  {L({ pt: 'Adicionar Fontes', en: 'Add Sources', fr: 'Ajouter des sources' })}
                 </Button>
               ) : (
                 <Button
@@ -261,7 +349,11 @@ export function TheoreticalProgramTab({
                   leftIcon={<Sparkles className="h-3.5 w-3.5" />}
                   onClick={() => onGenerateProgram()}
                 >
-                  Gerar Programa Teórico agora
+                  {L({
+                    pt: 'Gerar Programa Teórico agora',
+                    en: 'Generate Theoretical Program now',
+                    fr: 'Générer le programme théorique maintenant',
+                  })}
                 </Button>
               )}
             </div>
@@ -283,8 +375,11 @@ export function TheoreticalProgramTab({
                         {mod.title}
                       </h3>
                       <p className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                        {mod.lessons.length} liç{mod.lessons.length === 1 ? 'ão' : 'ões'} ·{' '}
-                        {mod.durationLabel} · Bloom: {mod.bloomLevel}
+                        {L({
+                          pt: `${mod.lessons.length} ${mod.lessons.length === 1 ? 'lição' : 'lições'} · ${mod.durationLabel} · Bloom: ${mod.bloomLevel}`,
+                          en: `${mod.lessons.length} ${mod.lessons.length === 1 ? 'lesson' : 'lessons'} · ${mod.durationLabel} · Bloom: ${mod.bloomLevel}`,
+                          fr: `${mod.lessons.length} ${mod.lessons.length === 1 ? 'leçon' : 'leçons'} · ${mod.durationLabel} · Bloom : ${mod.bloomLevel}`,
+                        })}
                       </p>
                     </div>
                   </div>
@@ -322,13 +417,16 @@ export function TheoreticalProgramTab({
                           </button>
 
                           <span className="shrink-0 font-mono text-[11px] text-[var(--color-text-muted)]">
-                            {isDone ? 'Concluída' : 'Aprovada'}
+                            {isDone
+                              ? L({ pt: 'Concluída', en: 'Completed', fr: 'Terminée' })
+                              : L({ pt: 'Aprovada', en: 'Approved', fr: 'Approuvée' })}
                           </span>
                         </div>
 
                         {lesson.objectives.length > 0 && (
                           <p className="text-xs text-[var(--color-text-muted)]">
-                            Objectivos: {lesson.objectives.join(' · ')}
+                            {L({ pt: 'Objectivos:', en: 'Objectives:', fr: 'Objectifs :' })}{' '}
+                            {lesson.objectives.join(' · ')}
                           </p>
                         )}
 
@@ -339,7 +437,11 @@ export function TheoreticalProgramTab({
                         {lesson.practiceActivity && (
                           <div className="rounded-xl bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--color-text-secondary)]">
                             <strong className="text-[var(--color-text-primary)]">
-                              Actividade prática:
+                              {L({
+                                pt: 'Actividade prática:',
+                                en: 'Practice activity:',
+                                fr: 'Activité pratique :',
+                              })}
                             </strong>{' '}
                             {lesson.practiceActivity}
                           </div>
@@ -357,7 +459,7 @@ export function TheoreticalProgramTab({
                                 <BookOpen className="h-3 w-3" />
                                 <span className="truncate max-w-[180px]">{cit.documentTitle}</span>
                                 <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                                  Pág. {cit.pageNumber}
+                                  {pageAbbrev} {cit.pageNumber}
                                 </span>
                               </button>
                             ))}

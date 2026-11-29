@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import type { ProblemDetails } from '../../src/types/contracts.ts';
+import { pickServerLocale } from '../services/ai/localePrompt.ts';
 
 export class ApiProblemError extends Error {
   public readonly status: number;
@@ -31,12 +32,21 @@ export class ApiProblemError extends Error {
 }
 
 export function notFoundApiHandler(req: Request, _res: Response, next: NextFunction): void {
+  const reqLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
   next(
     new ApiProblemError({
       status: 404,
       code: 'RESOURCE_NOT_FOUND',
-      title: 'Recurso não encontrado',
-      detail: `O endpoint ${req.method} ${req.path} não existe nesta versão da API.`,
+      title: pickServerLocale(reqLocale, {
+        pt: 'Recurso não encontrado',
+        en: 'Resource not found',
+        fr: 'Ressource introuvable',
+      }),
+      detail: pickServerLocale(reqLocale, {
+        pt: `O endpoint ${req.method} ${req.path} não existe nesta versão da API.`,
+        en: `The endpoint ${req.method} ${req.path} does not exist in this API version.`,
+        fr: `Le point de terminaison ${req.method} ${req.path} n’existe pas dans cette version de l’API.`,
+      }),
     }),
   );
 }
@@ -48,13 +58,22 @@ export function rfc9457ErrorHandler(
   _next: NextFunction,
 ): void {
   const requestId = req.requestId ?? 'req_unknown';
+  const reqLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
 
   if (err instanceof ZodError) {
     const body: ProblemDetails = {
       type: 'https://kudula.ao/problems/validation_error',
-      title: 'Dados de entrada inválidos',
+      title: pickServerLocale(reqLocale, {
+        pt: 'Dados de entrada inválidos',
+        en: 'Invalid input data',
+        fr: 'Données d’entrée invalides',
+      }),
       status: 422,
-      detail: 'Um ou mais campos enviados não cumprem o contrato esperado.',
+      detail: pickServerLocale(reqLocale, {
+        pt: 'Um ou mais campos enviados não cumprem o contrato esperado.',
+        en: 'One or more submitted fields do not match the expected contract.',
+        fr: 'Un ou plusieurs champs envoyés ne respectent pas le format attendu.',
+      }),
       instance: req.originalUrl,
       code: 'VALIDATION_ERROR',
       requestId,
@@ -87,9 +106,17 @@ export function rfc9457ErrorHandler(
   console.error(`[Kudula API Error] requestId=${requestId}`, err);
   const fallback: ProblemDetails = {
     type: 'https://kudula.ao/problems/internal_error',
-    title: 'Erro interno do servidor',
+    title: pickServerLocale(reqLocale, {
+      pt: 'Erro interno do servidor',
+      en: 'Internal server error',
+      fr: 'Erreur interne du serveur',
+    }),
     status: 500,
-    detail: 'Ocorreu um erro inesperado ao processar o pedido. Tente novamente ou contacte o suporte.',
+    detail: pickServerLocale(reqLocale, {
+      pt: 'Ocorreu um erro inesperado ao processar o pedido. Tente novamente ou contacte o suporte.',
+      en: 'An unexpected error occurred while processing your request. Please try again or contact support.',
+      fr: 'Une erreur inattendue est survenue lors du traitement de votre requête. Veuillez réessayer ou contacter le support.',
+    }),
     instance: req.originalUrl,
     code: 'INTERNAL_ERROR',
     requestId,

@@ -1,5 +1,7 @@
 import React from 'react';
 import { AlertCircle, Inbox, RefreshCw } from 'lucide-react';
+import { useApp } from '@/src/stores/appContext';
+import { pickLocale } from '@/src/lib/i18n';
 import type { ProblemDetails } from '@/src/types/contracts';
 import { Button } from './Button';
 
@@ -39,10 +41,11 @@ export function LoadingSkeleton({
   rows?: number;
   className?: string;
 }) {
+  const { t } = useApp();
   return (
     <div
       role="status"
-      aria-label="A carregar conteúdo"
+      aria-label={t('common.loading')}
       className={`space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 ${className}`}
     >
       <div className="h-4 w-40 animate-pulse rounded bg-[var(--color-bg-subtle)]" />
@@ -65,7 +68,7 @@ export function LoadingSkeleton({
 }
 
 export function ErrorState({
-  title = 'Não foi possível concluir o pedido',
+  title,
   description,
   problem,
   onRetry,
@@ -77,9 +80,23 @@ export function ErrorState({
   onRetry?: () => void;
   className?: string;
 }) {
-  const effectiveTitle = problem?.title ?? title;
+  const { t, locale } = useApp();
+  const effectiveTitle =
+    problem?.title ??
+    title ??
+    pickLocale(locale, {
+      pt: 'Não foi possível concluir o pedido',
+      en: 'Unable to complete the request',
+      fr: 'Impossible de terminer la requête',
+    });
   const effectiveDescription =
-    problem?.detail ?? description ?? 'Ocorreu uma falha inesperada. Tente novamente.';
+    problem?.detail ??
+    description ??
+    pickLocale(locale, {
+      pt: 'Ocorreu uma falha inesperada. Tente novamente.',
+      en: 'An unexpected error occurred. Please try again.',
+      fr: "Une erreur inattendue s'est produite. Veuillez réessayer.",
+    });
 
   return (
     <div
@@ -132,7 +149,7 @@ export function ErrorState({
                 leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                 onClick={onRetry}
               >
-                Tentar novamente
+                {t('common.retry')}
               </Button>
             )}
           </div>

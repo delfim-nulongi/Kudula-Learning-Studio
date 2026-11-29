@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useApp } from '@/src/stores/appContext';
 import { Button } from './Button';
 
 interface ModalProps {
@@ -27,6 +28,7 @@ export function Modal({
   footer,
   size = 'md',
 }: ModalProps) {
+  const { t } = useApp();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -62,7 +64,7 @@ export function Modal({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Fechar janela"
+            aria-label={t('common.close')}
             onClick={onClose}
           >
             <X className="h-4 w-4" />

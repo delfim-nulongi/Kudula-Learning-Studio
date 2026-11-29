@@ -1,5 +1,9 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, Moon, Sun } from 'lucide-react';
+import { KuduCompanion } from '@/src/components/kudu/KuduCompanion';
+import { LanguageConfirmPicker } from '@/src/components/ui/LanguageConfirmPicker';
+import { pickLocale } from '@/src/lib/i18n';
+import { emitKuduEvent } from '@/src/lib/kudu/kuduEventBus';
 import { useApp } from '@/src/stores/appContext';
 
 export interface OnboardingStepDescriptor {
@@ -39,7 +43,17 @@ export function OnboardingShell({
   footerRight,
   variant = 'default',
 }: OnboardingShellProps) {
-  const { resolvedTheme, setThemeMode } = useApp();
+  const { locale, resolvedTheme, setThemeMode } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  useEffect(() => {
+    if (activeStep === 1) {
+      emitKuduEvent({
+        type: 'onboarding_started',
+        source: 'OnboardingShell',
+      });
+    }
+  }, [activeStep]);
 
   const totalSteps = steps?.length ?? 1;
   const readinessPct = Math.round((activeStep / Math.max(1, totalSteps)) * 100);
@@ -67,20 +81,34 @@ export function OnboardingShell({
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-mono tabular-nums">
-                  Passo {activeStep} de {totalSteps} ({readinessPct}%)
+                  {L({
+                    pt: `Passo ${activeStep} de ${totalSteps} (${readinessPct}%)`,
+                    en: `Step ${activeStep} of ${totalSteps} (${readinessPct}%)`,
+                    fr: `Étape ${activeStep} sur ${totalSteps} (${readinessPct}%)`,
+                  })}
                 </span>
               </>
             )}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            <LanguageConfirmPicker size="sm" align="right" />
+
             <button
               type="button"
               onClick={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
               aria-label={
                 resolvedTheme === 'dark'
-                  ? 'Mudar para Canónico Claro'
-                  : 'Mudar para Obsidian Navy'
+                  ? L({
+                      pt: 'Mudar para Canónico Claro',
+                      en: 'Switch to Light theme',
+                      fr: 'Passer au thème Clair',
+                    })
+                  : L({
+                      pt: 'Mudar para Obsidian Navy',
+                      en: 'Switch to Obsidian Navy',
+                      fr: 'Passer à Obsidian Navy',
+                    })
               }
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
             >
@@ -97,7 +125,11 @@ export function OnboardingShell({
               disabled={saving}
               className="h-10 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
             >
-              Configurar Mais Tarde
+              {L({
+                pt: 'Configurar Mais Tarde',
+                en: 'Set Up Later',
+                fr: 'Configurer Plus Tard',
+              })}
             </button>
           </div>
         </div>
@@ -105,11 +137,21 @@ export function OnboardingShell({
 
       {/* Main Centered Container */}
       <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 py-8 sm:px-6 lg:px-8 space-y-7">
-        {/* Optional 4-Step Editorial Stepper */}
+        {/* Optional Editorial Stepper */}
         {steps && steps.length > 0 && (
           <nav
-            aria-label="Etapas do onboarding"
-            className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+            aria-label={L({
+              pt: 'Etapas do onboarding',
+              en: 'Onboarding steps',
+              fr: "Étapes d'intégration",
+            })}
+            className={`grid gap-3 ${
+              steps.length === 5
+                ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                : steps.length === 2
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : 'grid-cols-2 lg:grid-cols-4'
+            }`}
           >
             {steps.map((item) => {
               const isActive = item.step === activeStep;
@@ -137,7 +179,12 @@ export function OnboardingShell({
                             : 'text-[var(--color-text-muted)]'
                       }`}
                     >
-                      0{item.step}. {isActive ? 'Activo' : isCompleted ? 'Concluído' : 'Pendente'}
+                      0{item.step}.{' '}
+                      {isActive
+                        ? L({ pt: 'Activo', en: 'Active', fr: 'Actif' })
+                        : isCompleted
+                          ? L({ pt: 'Concluído', en: 'Done', fr: 'Terminé' })
+                          : L({ pt: 'Pendente', en: 'Pending', fr: 'À venir' })}
                     </span>
                     {isCompleted && (
                       <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-status-success)]/15 text-[var(--color-status-success)]">
@@ -157,7 +204,7 @@ export function OnboardingShell({
           </nav>
         )}
 
-        {/* Editorial Hero Header */}
+        {/* Editorial Hero Header with Calm Official KUDU Welcome Companion */}
         <section
           className={
             variant === 'university'
@@ -165,27 +212,40 @@ export function OnboardingShell({
               : 'space-y-2'
           }
         >
-          <p
-            className={`text-xs font-medium ${
-              variant === 'university' ? 'text-[#7DD3FC]' : 'text-[var(--color-action-primary)]'
-            }`}
-          >
-            {userLine}
-          </p>
-          <h1
-            className={`mt-1.5 max-w-3xl text-2xl sm:text-3xl font-bold tracking-tight text-balance ${
-              variant === 'university' ? 'text-white' : 'text-[var(--color-text-primary)]'
-            }`}
-          >
-            {title}
-          </h1>
-          <p
-            className={`mt-2 max-w-2xl text-sm leading-relaxed ${
-              variant === 'university' ? 'text-slate-300' : 'text-[var(--color-text-secondary)]'
-            }`}
-          >
-            {subtitle}
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5">
+            <KuduCompanion
+              size="lg"
+              stateOverride={activeStep === 1 ? 'WELCOME' : undefined}
+              surface="onboarding_hero"
+            />
+            <div className="min-w-0 flex-1">
+              <p
+                className={`text-xs font-medium ${
+                  variant === 'university' ? 'text-[#7DD3FC]' : 'text-[var(--color-action-primary)]'
+                }`}
+              >
+                {userLine}
+              </p>
+              {title && (
+                <h1
+                  className={`mt-1.5 max-w-3xl text-2xl sm:text-3xl font-bold tracking-tight text-balance ${
+                    variant === 'university' ? 'text-white' : 'text-[var(--color-text-primary)]'
+                  }`}
+                >
+                  {title}
+                </h1>
+              )}
+              {subtitle && (
+                <p
+                  className={`mt-2 max-w-2xl text-sm leading-relaxed ${
+                    variant === 'university' ? 'text-slate-300' : 'text-[var(--color-text-secondary)]'
+                  }`}
+                >
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          </div>
         </section>
 
         {/* Active Step Content */}
@@ -198,7 +258,11 @@ export function OnboardingShell({
             <div className="flex flex-wrap items-center justify-end gap-3">
               {saving && (
                 <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                  A guardar progresso...
+                  {L({
+                    pt: 'A guardar progresso...',
+                    en: 'Saving progress...',
+                    fr: 'Enregistrement...',
+                  })}
                 </span>
               )}
               {footerRight}
@@ -208,7 +272,11 @@ export function OnboardingShell({
 
         {/* Quiet Legal Footer */}
         <p className="pb-4 text-center text-xs text-[var(--color-text-muted)]">
-          Kudula · Nulongi · Dados privados isolados por conta · Lei n.º 22/11 (APD Angola)
+          {L({
+            pt: 'Kudula · Nulongi · Dados privados isolados por conta · Lei n.º 22/11 (APD Angola)',
+            en: 'Kudula · Nulongi · Private per-account data isolation · Law No. 22/11 (APD Angola)',
+            fr: 'Kudula · Nulongi · Données privées isolées par compte · Loi n° 22/11 (APD Angola)',
+          })}
         </p>
       </main>
     </div>

@@ -1,5 +1,7 @@
 import React from 'react';
 import { BookOpen, ExternalLink, FileText } from 'lucide-react';
+import { useApp } from '@/src/stores/appContext';
+import { pickLocale } from '@/src/lib/i18n';
 import { StatusBadge, type OperationalStatus } from './Badge';
 
 export interface SourceCardProps {
@@ -21,10 +23,19 @@ export function SourceCard({
   origin,
   status,
   statusLabel,
-  documentType = 'Documento Académico',
+  documentType,
   onInspect,
   className = '',
 }: SourceCardProps) {
+  const { locale } = useApp();
+  const effectiveDocType =
+    documentType ??
+    pickLocale(locale, {
+      pt: 'Documento Académico',
+      en: 'Academic Document',
+      fr: 'Document académique',
+    });
+
   return (
     <article
       className={`rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-elevated)] p-4 transition-colors hover:border-[var(--color-border-strong)] ${className}`}
@@ -34,7 +45,7 @@ export function SourceCard({
           <span className="rounded-md bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--color-accent-cyan)] tabular-nums">
             {referenceCode}
           </span>
-          <span className="truncate text-xs text-[var(--color-text-muted)]">{documentType}</span>
+          <span className="truncate text-xs text-[var(--color-text-muted)]">{effectiveDocType}</span>
         </div>
         <StatusBadge status={status} label={statusLabel} />
       </div>
@@ -58,12 +69,22 @@ export function SourceCard({
             className="inline-flex items-center gap-1 font-medium text-[var(--color-action-primary)] hover:underline cursor-pointer"
           >
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Inspeccionar fonte</span>
+            <span>
+              {pickLocale(locale, {
+                pt: 'Inspeccionar fonte',
+                en: 'Inspect source',
+                fr: 'Inspecter la source',
+              })}
+            </span>
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </button>
         ) : (
           <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-            Citação estruturada
+            {pickLocale(locale, {
+              pt: 'Citação estruturada',
+              en: 'Structured citation',
+              fr: 'Citation structurée',
+            })}
           </span>
         )}
       </div>

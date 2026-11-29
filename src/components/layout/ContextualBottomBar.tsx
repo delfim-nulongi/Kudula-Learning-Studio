@@ -1,11 +1,14 @@
 import React from 'react';
 import { Columns2, Loader2, CheckCircle2, AlertTriangle, ShieldCheck } from 'lucide-react';
+import { pickLocale, type AppLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 
-function formatSavedTime(iso: string | null): string {
-  if (!iso) return 'Não gravada';
+function formatSavedTime(locale: AppLocale, iso: string | null): string {
+  if (!iso) {
+    return pickLocale(locale, { pt: 'Não gravada', en: 'Not saved', fr: 'Non enregistré' });
+  }
   try {
-    return new Intl.DateTimeFormat('pt-PT', {
+    return new Intl.DateTimeFormat(locale, {
       hour: '2-digit',
       minute: '2-digit',
     }).format(new Date(iso));
@@ -14,10 +17,6 @@ function formatSavedTime(iso: string | null): string {
   }
 }
 
-/**
- * Contextual Bottom Bar — Clean, non-telemetry operational bar for workspace context,
- * real Learning Studio session status, and active async task visibility.
- */
 export function ContextualBottomBar() {
   const {
     activeRoute,
@@ -27,36 +26,45 @@ export function ContextualBottomBar() {
     openThemeValidator,
     studioStatusSummary,
     user,
+    locale,
+    t,
   } = useApp();
+
+  const L = <T,>(map: { pt: T; en: T; fr: T }) => pickLocale(locale, map);
 
   return (
     <footer className="flex h-9 shrink-0 items-center justify-between gap-4 border-t border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 text-[11px] text-[var(--color-text-secondary)]">
       <div className="flex min-w-0 items-center gap-3">
         <span className="truncate font-medium text-[var(--color-text-primary)]">
-          {activeWorkspace ? activeWorkspace.name : 'Sem workspace activo'}
+          {activeWorkspace
+            ? activeWorkspace.name
+            : L({ pt: 'Sem workspace activo', en: 'No active workspace', fr: 'Aucun espace actif' })}
         </span>
 
         {activeRoute === 'studio' && (
           <div className="hidden sm:flex items-center gap-2 border-l border-[var(--color-border-default)] pl-3 font-mono tabular-nums text-[11px] text-[var(--color-text-muted)]">
             <span>
-              {studioStatusSummary.linkedCount} fonte{studioStatusSummary.linkedCount === 1 ? '' : 's'}
+              {studioStatusSummary.linkedCount} {t('common.sources')}
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              {studioStatusSummary.citationCount} citaç{studioStatusSummary.citationCount === 1 ? 'ão' : 'ões'}
+              {studioStatusSummary.citationCount} {t('shell.citations').toLowerCase()}
             </span>
             {studioStatusSummary.pendingApprovals > 0 && (
               <>
                 <span aria-hidden="true">·</span>
                 <span className="font-semibold text-[var(--color-status-warning)]">
-                  {studioStatusSummary.pendingApprovals} aprovação pendente
+                  {studioStatusSummary.pendingApprovals} {t('shell.pendingApprovals').toLowerCase()}
                 </span>
               </>
             )}
             {studioStatusSummary.lastSavedAt && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>Guardado às {formatSavedTime(studioStatusSummary.lastSavedAt)}</span>
+                <span>
+                  {L({ pt: 'Guardado às', en: 'Saved at', fr: 'Enregistré à' })}{' '}
+                  {formatSavedTime(locale, studioStatusSummary.lastSavedAt)}
+                </span>
               </>
             )}
           </div>
@@ -83,11 +91,12 @@ export function ContextualBottomBar() {
         {user?.safetyProfile?.minorSafeMode && (
           <span className="hidden lg:inline-flex items-center gap-1 text-[var(--color-status-success)] font-medium">
             <ShieldCheck className="h-3 w-3" />
-            <span>Modo Seguro</span>
+            <span>{L({ pt: 'Modo Seguro', en: 'Safe Mode', fr: 'Mode Sécurisé' })}</span>
           </span>
         )}
         <span className="hidden md:inline text-[var(--color-text-muted)]">
-          Tema: {resolvedTheme === 'dark' ? 'Obsidian Navy' : 'Daylight'}
+          {L({ pt: 'Tema', en: 'Theme', fr: 'Thème' })}:{' '}
+          {resolvedTheme === 'dark' ? 'Obsidian Navy' : 'Daylight'}
         </span>
         <button
           type="button"
@@ -95,7 +104,7 @@ export function ContextualBottomBar() {
           className="inline-flex items-center gap-1 font-medium text-[var(--color-action-primary)] hover:underline cursor-pointer whitespace-nowrap"
         >
           <Columns2 className="h-3 w-3" />
-          <span>SCR-210</span>
+          <span>{t('nav.themeValidator')}</span>
         </button>
       </div>
     </footer>

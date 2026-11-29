@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+
+<html lang="pt-BR"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{colors:{"on-surface":"#0b1c30","surface-container":"#e5eeff","surface-dim":"#cbdbf5","on-primary-fixed-variant":"#3f465c","secondary-container":"#39b8fd","surface-container-low":"#eff4ff","on-error-container":"#93000a","on-tertiary-fixed-variant":"#2f2ebe","tertiary":"#000000","surface-tint":"#565e74","on-surface-variant":"#45464d","on-background":"#0b1c30","surface-bright":"#f8f9ff","on-tertiary-container":"#7073ff","on-primary":"#ffffff","surface-container-lowest":"#ffffff","on-tertiary":"#ffffff","secondary":"#006591","on-secondary-fixed":"#001e2f","secondary-fixed":"#c9e6ff","surface":"#f8f9ff","tertiary-fixed-dim":"#c0c1ff","outline":"#76777d","error":"#ba1a1a","on-error":"#ffffff","tertiary-container":"#07006c","inverse-on-surface":"#eaf1ff","primary":"#000000","background":"#f8f9ff","primary-fixed":"#dae2fd","primary-container":"#131b2e","on-primary-fixed":"#131b2e","outline-variant":"#c6c6cd","on-tertiary-fixed":"#07006c","surface-variant":"#d3e4fe","tertiary-fixed":"#e1e0ff","on-secondary":"#ffffff","surface-container-high":"#dce9ff","primary-fixed-dim":"#bec6e0","surface-container-highest":"#d3e4fe","error-container":"#ffdad6","on-primary-container":"#7c839b","secondary-fixed-dim":"#89ceff","on-secondary-container":"#004666","inverse-surface":"#213145","inverse-primary":"#bec6e0","on-secondary-fixed-variant":"#004c6e"},borderRadius:{DEFAULT:"0.125rem",lg:"0.25rem",xl:"0.5rem",full:"0.75rem"},spacing:{"space-sm":"0.5rem",gutter:"1rem",margin:"1rem","space-lg":"1rem","space-xl":"1.5rem","space-md":"0.75rem","space-xs":"0.25rem"},fontFamily:{"headline-sm":["Inter"],"body-lg":["Inter"],"display-lg":["Inter"],"label-lg":["JetBrains Mono"],"headline-md":["Inter"],"headline-lg":["Inter"],"label-md":["JetBrains Mono"],"label-sm":["JetBrains Mono"],"body-md":["Inter"],"headline-lg-mobile":["Inter"],"body-sm":["Inter"]},fontSize:{"headline-sm":["1rem",{lineHeight:"1.5rem",letterSpacing:"-0.01em",fontWeight:"600"}],"body-lg":["1rem",{lineHeight:"1.625rem",fontWeight:"400"}],"display-lg":["2.25rem",{lineHeight:"2.75rem",letterSpacing:"-0.025em",fontWeight:"700"}],"label-lg":["0.875rem",{lineHeight:"1.25rem",letterSpacing:"-0.01em",fontWeight:"500"}],"headline-md":["1.25rem",{lineHeight:"1.75rem",letterSpacing:"-0.015em",fontWeight:"600"}],"headline-lg":["1.75rem",{lineHeight:"2.25rem",letterSpacing:"-0.02em",fontWeight:"600"}],"label-md":["0.75rem",{lineHeight:"1rem",letterSpacing:"0em",fontWeight:"500"}],"label-sm":["0.6875rem",{lineHeight:"0.875rem",letterSpacing:"0.02em",fontWeight:"500"}],"body-md":["0.875rem",{lineHeight:"1.375rem",fontWeight:"400"}],"headline-lg-mobile":["1.5rem",{lineHeight:"2rem",letterSpacing:"-0.015em",fontWeight:"600"}],"body-sm":["0.75rem",{lineHeight:"1.125rem",fontWeight:"400"}]}}}}</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 bottom-0 w-16 bg-primary-container z-50 flex flex-col items-center py-space-md justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col items-center gap-space-lg w-full"><a class="w-10 h-10 rounded-xl bg-secondary flex items-center justify-center text-on-secondary shadow-md hover:bg-secondary-container hover:text-on-secondary-container transition-all" data-path="inicio" href="#"><span class="material-symbols-outlined text-[20px]">neurology</span></a><nav class="flex flex-col items-center gap-space-sm w-full px-space-xs" data-active-classes="bg-surface/15 text-secondary-fixed-dim rounded-lg"><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="inicio" href="#" title="Início"><span class="material-symbols-outlined text-[20px]">home</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Início</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="biblioteca" href="#" title="Biblioteca"><span class="material-symbols-outlined text-[20px]">local_library</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Biblioteca</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="revisao" href="#" title="Revisão"><span class="material-symbols-outlined text-[20px]">psychology_alt</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Revisão</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="carreira" href="#" title="Carreira"><span class="material-symbols-outlined text-[20px]">trending_up</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Carreira</span></a><a class="w-11 h-11 flex flex-col items-center justify-center rounded-lg text-on-primary-container hover:bg-surface/10 hover:text-on-primary transition-colors" data-path="comunidade" href="#" title="Comunidade"><span class="material-symbols-outlined text-[20px]">forum</span><span class="font-label-sm text-[9px] tracking-tight mt-0.5">Comunidade</span></a></nav></div><div class="flex flex-col items-center gap-space-md w-full px-space-xs"><div class="p-space-sm rounded-xl bg-surface shadow-sm flex flex-col gap-2 ring-1 ring-secondary/20"><div class="flex items-center gap-1.5 text-label-sm font-label-sm text-on-surface"><span class="material-symbols-outlined text-[16px] text-secondary">live_help</span><span class="font-semibold">Dúvida rápida sobre o que estás a ouvir?</span></div><div class="relative flex items-center"><input class="w-full bg-surface-container-low text-on-surface text-body-sm font-body-md rounded-lg pl-3 pr-16 py-2 border-none focus:outline-none focus:ring-1 focus:ring-secondary" placeholder="Pergunta ao Tutor sobre este trecho..." type="text"/><div class="absolute right-1 flex items-center gap-1"><button class="w-7 h-7 rounded flex items-center justify-center text-on-surface-variant hover:text-secondary hover:bg-surface transition-colors" title="Gravar pergunta em áudio"><span class="material-symbols-outlined text-[18px]">mic</span></button><button class="w-7 h-7 rounded bg-secondary text-on-secondary flex items-center justify-center hover:bg-secondary-container hover:text-on-secondary-container transition-colors shadow-xs" title="Enviar pergunta"><span class="material-symbols-outlined text-[16px]">send</span></button></div></div></div></div></aside><div class="pl-16"><header class="fixed top-0 left-16 right-0 h-16 bg-surface/90 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 w-full px-space-lg flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-md min-w-0"><div class="flex items-center gap-space-xs font-label-md text-on-surface-variant truncate"><span class="material-symbols-outlined text-[16px] text-secondary">folder_open</span><a class="hover:text-on-surface transition-colors truncate" data-path="biblioteca" href="#">Biblioteca</a><span class="text-outline-variant font-label-sm">/</span><span class="hover:text-on-surface transition-colors truncate">Introdução à Economia</span><span class="text-outline-variant font-label-sm">/</span><span class="font-headline-sm text-on-surface truncate">03 · Oferta e Procura</span></div></div><div class="flex items-center gap-space-lg"><nav class="flex items-center bg-surface-container-low p-space-xs rounded-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)]" data-active-classes="bg-surface-container-high text-on-surface font-semibold shadow-sm"><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="estudo-ativo" href="#"><span class="material-symbols-outlined text-[15px]">edit_note</span>Ler Ativo</a><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="resumo-analitico" href="#"><span class="material-symbols-outlined text-[15px]">summarize</span>Resumo</a><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="mapa-mental" href="#"><span class="material-symbols-outlined text-[15px]">account_tree</span>Mapa Mental</a><a class="px-space-md py-space-xs text-on-surface-variant hover:text-on-surface font-label-md transition-colors rounded-lg flex items-center gap-1.5" data-path="estudo-audio" href="#"><span class="material-symbols-outlined text-[15px]">headphones</span>Ouvir</a></nav><div class="flex items-center gap-space-sm pl-space-sm"><button class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" title="Compartilhar Sessão" type="button"><span class="material-symbols-outlined text-[18px]">ios_share</span></button><button class="px-space-md h-8 rounded-lg bg-secondary text-on-secondary font-label-md flex items-center gap-1.5 hover:bg-secondary-container hover:text-on-secondary-container transition-colors shadow-sm" title="Assistente Kudu AI" type="button"><span class="material-symbols-outlined text-[16px]">auto_awesome</span><span class="hidden xl:inline">Tutor Kudu</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></div></header><main class="relative pt-16 pb-10 w-full min-h-[calc(100vh-2.5rem)] bg-surface"><div class="flex flex-col w-full">
+<!-- Status Strip Superior: Kudula Cognitive Engine Metadados -->
+<div class="w-full bg-surface-container-low px-space-lg py-1.5 flex items-center justify-between font-label-sm text-[11px] text-on-surface-variant shadow-sm z-30">
+<div class="flex items-center gap-space-md truncate">
+<div class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span>
+<span class="font-semibold text-secondary uppercase tracking-wider text-[10px]">Kudula Cognitive Engine</span>
+</div>
+<span class="text-outline-variant">•</span>
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-secondary">account_tree</span>
+<span>Grafo de Conhecimento RAG v3.4</span>
+</div>
+<span class="text-outline-variant hidden sm:inline">•</span>
+<div class="hidden sm:flex items-center gap-1 font-semibold text-on-surface">
+<span class="material-symbols-outlined text-[14px] text-secondary">verified</span>
+<span>Acurácia de Mapeamento: 99.6%</span>
+</div>
+</div>
+<div class="flex items-center gap-space-md shrink-0">
+<div class="flex items-center gap-1.5 bg-surface px-2 py-0.5 rounded-lg shadow-xs text-on-surface">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-medium text-[10px]">Moodle ISPTEC · Sincronizado</span>
+</div>
+<span class="font-label-sm text-outline hidden md:inline">ID: KUDU-ECO-8821</span>
+</div>
+</div>
+<!-- Workspace Principal de 3 Colunas -->
+<div class="flex-1 w-full grid grid-cols-1 xl:grid-cols-12 gap-0 overflow-hidden bg-surface" style="min-height: calc(100vh - 8.5rem);">
+<!-- COLUNA ESQUERDA (280px aproximado: 3 cols de 12 em desktop) -->
+<aside class="xl:col-span-3 bg-surface-container-lowest flex flex-col justify-between p-space-md shadow-sm z-20">
+<div class="flex flex-col gap-space-md">
+<!-- Topo da Ontologia -->
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex flex-col">
+<span class="font-label-sm uppercase tracking-wider text-[10px] text-secondary font-bold">Estrutura Canónica</span>
+<h2 class="font-headline-sm text-on-surface text-[15px] tracking-tight">Ontologia Ativa</h2>
+</div>
+<span class="px-2 py-0.5 bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[10px] rounded-full font-semibold">4 Ramos</span>
+</div>
+<!-- Árvore de Ramos Ontológicos -->
+<nav aria-label="Nós do Capítulo" class="flex flex-col gap-1.5">
+<!-- 3.1 Mercado -->
+<div class="group p-space-xs rounded-xl bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-6 h-6 rounded-lg bg-surface flex items-center justify-center text-secondary shadow-xs">
+<span class="material-symbols-outlined text-[15px]">check_circle</span>
+</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md font-medium text-[13px] text-on-surface truncate">3.1 Mercados &amp; Concorrência</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant">100% Concluído • 3 nós</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[16px] group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+</div>
+<!-- 3.2 Procura (ATIVO / SELECIONADO) -->
+<div class="p-space-xs rounded-xl bg-secondary-fixed text-on-secondary-fixed ring-2 ring-secondary/40 shadow-sm cursor-pointer flex items-center justify-between relative overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1 bg-secondary"></div>
+<div class="flex items-center gap-2 min-w-0 pl-1">
+<span class="w-6 h-6 rounded-lg bg-secondary text-on-secondary flex items-center justify-center shadow-xs">
+<span class="material-symbols-outlined text-[15px]">center_focus_strong</span>
+</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md font-semibold text-[13px] truncate">3.2 A Curva da Procura</span>
+<div class="flex items-center gap-1 font-label-sm text-[10px] text-on-secondary-fixed-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary animate-ping"></span>
+<span>Foco Atual • 5 conceitos</span>
+</div>
+</div>
+</div>
+<span class="px-1.5 py-0.5 bg-surface text-secondary font-label-sm text-[9px] rounded font-bold uppercase tracking-wider">Ativo</span>
+</div>
+<!-- 3.3 Oferta -->
+<div class="group p-space-xs rounded-xl bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-6 h-6 rounded-lg bg-surface flex items-center justify-center text-outline shadow-xs">
+<span class="material-symbols-outlined text-[15px]">radio_button_unchecked</span>
+</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md font-medium text-[13px] text-on-surface truncate">3.3 A Curva da Oferta</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant">Pendente • 4 nós</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[16px] group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+</div>
+<!-- 3.4 Equilíbrio -->
+<div class="group p-space-xs rounded-xl bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer flex items-center justify-between">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-6 h-6 rounded-lg bg-surface flex items-center justify-center text-outline shadow-xs">
+<span class="material-symbols-outlined text-[15px]">balance</span>
+</span>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md font-medium text-[13px] text-on-surface truncate">3.4 Equilíbrio de Mercado</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant">Pendente • 4 nós</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[16px] group-hover:translate-x-0.5 transition-transform">chevron_right</span>
+</div>
+</nav>
+<!-- Smart Library / Fontes Conectadas -->
+<div class="mt-2 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="font-label-sm uppercase tracking-wider text-[10px] text-outline font-bold">Fontes Conectadas (RAG)</span>
+<span class="font-label-sm text-[10px] text-secondary">2 Ativas</span>
+</div>
+<div class="p-2 rounded-xl bg-surface-container-low flex flex-col gap-1.5 text-body-sm shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[16px] text-error">picture_as_pdf</span>
+<span class="font-medium text-[11px] truncate text-on-surface">Mankiw_Micro_Ed8_Cap3.pdf</span>
+</div>
+<span class="font-label-sm text-[9px] text-secondary font-bold">OCR 99.4%</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant">Chunker v3 • 42 páginas tokenizadas</span>
+</div>
+<div class="p-2 rounded-xl bg-surface-container-low flex flex-col gap-1.5 text-body-sm shadow-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5 truncate">
+<span class="material-symbols-outlined text-[16px] text-secondary">graphic_eq</span>
+<span class="font-medium text-[11px] truncate text-on-surface">Aula_04_Procura_Oferta.mp3</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant font-mono">28:14</span>
+</div>
+<span class="font-label-sm text-[9px] text-on-surface-variant">Alinhamento Whisper fonético sincronizado</span>
+</div>
+</div>
+</div>
+<!-- Domínio do Grafo (Widget Inferior) -->
+<div class="mt-4 p-space-sm rounded-xl bg-surface-container-high flex flex-col gap-2 shadow-xs">
+<div class="flex items-center justify-between">
+<span class="font-body-md font-semibold text-[12px] text-on-surface">Domínio do Grafo</span>
+<span class="font-label-md text-secondary font-bold">78%</span>
+</div>
+<div class="w-full bg-surface-container-highest rounded-full h-1.5 overflow-hidden">
+<div class="bg-secondary h-1.5 rounded-full transition-all duration-500" style="width: 78%"></div>
+</div>
+<span class="font-label-sm text-[10px] text-on-surface-variant">11 de 14 Conceitos-Chave Dominados</span>
+</div>
+</aside>
+<!-- COLUNA CENTRAL (Canvas Interativo do Mapa Mental: 6 cols em desktop) -->
+<main class="xl:col-span-6 bg-surface relative flex flex-col justify-between overflow-hidden shadow-inner">
+<!-- Barra Superior de Controlos do Grafo -->
+<div class="w-full p-space-sm flex items-center justify-between bg-surface-container-lowest/80 backdrop-blur-md shadow-xs z-20">
+<div class="flex items-center gap-2">
+<span class="px-2 py-1 rounded-lg bg-surface-container text-on-surface font-label-sm text-[11px] flex items-center gap-1.5 font-semibold">
+<span class="w-2 h-2 rounded-full bg-secondary animate-pulse"></span>
+            Grafo Dinâmico
+          </span>
+<div class="hidden sm:flex items-center gap-1 bg-surface-container-low rounded-lg p-0.5">
+<button class="px-2 py-0.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface font-label-sm text-[11px] transition-colors" title="Fechar todos os ramos">Fechar ramos</button>
+<button class="px-2 py-0.5 rounded bg-surface text-secondary font-label-sm text-[11px] shadow-xs font-semibold" title="Expandir estrutura">Expandir tudo</button>
+</div>
+</div>
+<div class="flex items-center gap-2">
+<!-- Toggle Modo Recordação Ativo -->
+<div class="px-2.5 py-1 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center gap-1.5 shadow-xs">
+<span class="material-symbols-outlined text-[16px] text-secondary animate-pulse">psychology</span>
+<span class="font-label-sm text-[11px] font-bold">Modo Recordação: Ativo</span>
+</div>
+<button class="px-2 py-1 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-sm text-[11px] flex items-center gap-1 transition-colors" title="Exportar Mapa">
+<span class="material-symbols-outlined text-[14px]">file_download</span>
+<span class="hidden md:inline">Exportar</span>
+</button>
+</div>
+</div>
+<!-- Espaço do Grafo SVG Renderizado -->
+<div class="relative w-full flex-1 flex items-center justify-center p-space-lg select-none overflow-hidden min-h-[440px]">
+<!-- Grelha de fundo suave -->
+<div class="absolute inset-0 opacity-25 bg-[radial-gradient(#006591_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none"></div>
+<!-- SVG Interativo com Nós e Arestas Orgânicas -->
+<svg class="w-full h-full max-w-2xl max-h-[500px] overflow-visible" viewbox="0 0 700 440" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<lineargradient id="primaryEdgeGlow" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#006591" stop-opacity="0.8"></stop>
+<stop offset="100%" stop-color="#39b8fd" stop-opacity="0.9"></stop>
+</lineargradient>
+<lineargradient id="edgeMuted" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#c6c6cd" stop-opacity="0.4"></stop>
+<stop offset="100%" stop-color="#89ceff" stop-opacity="0.6"></stop>
+</lineargradient>
+<filter height="140%" id="glowSubtle" width="140%" x="-20%" y="-20%">
+<fedropshadow dx="0" dy="4" flood-color="#006591" flood-opacity="0.18" stddeviation="6"></fedropshadow>
+</filter>
+<filter height="140%" id="glowCobalt" width="140%" x="-20%" y="-20%">
+<fedropshadow dx="0" dy="6" flood-color="#006591" flood-opacity="0.32" stddeviation="10"></fedropshadow>
+</filter>
+</defs>
+<!-- Arestas Bézier para Nós Primários -->
+<!-- Centro (350, 220) para 3.1 Mercado (160, 90) -->
+<path d="M 350 220 C 260 210, 200 130, 160 90" fill="none" stroke="url(#edgeMuted)" stroke-dasharray="3 3" stroke-width="2"></path>
+<!-- Centro (350, 220) para 3.2 Procura (170, 310) [Foco luminoso] -->
+<path d="M 350 220 C 280 230, 210 270, 170 310" fill="none" stroke="url(#primaryEdgeGlow)" stroke-linecap="round" stroke-width="3"></path>
+<!-- Centro (350, 220) para 3.3 Oferta (520, 100) -->
+<path d="M 350 220 C 420 200, 480 140, 520 100" fill="none" stroke="url(#edgeMuted)" stroke-width="2"></path>
+<!-- Centro (350, 220) para 3.4 Equilíbrio (520, 320) -->
+<path d="M 350 220 C 430 230, 480 290, 520 320" fill="none" stroke="url(#edgeMuted)" stroke-width="2"></path>
+<!-- Sub-Arestas do Ramo 3.2 Procura [EM EXPANSÃO] -->
+<!-- 3.2 (170, 310) -> Sub-nó 1: Lei da Procura (50, 260) -->
+<path d="M 170 310 C 120 300, 80 280, 50 260" fill="none" stroke="#006591" stroke-linecap="round" stroke-width="1.5"></path>
+<!-- 3.2 (170, 310) -> Sub-nó 2: Rendimento & Bens Substitutos (40, 340) -->
+<path d="M 170 310 C 110 320, 80 330, 40 340" fill="none" stroke="#006591" stroke-linecap="round" stroke-width="1.5"></path>
+<!-- 3.2 (170, 310) -> Sub-nó 3: Deslocamento vs Movimento (80, 400) -->
+<path d="M 170 310 C 130 360, 110 380, 80 400" fill="none" stroke="#39b8fd" stroke-linecap="round" stroke-width="2"></path>
+<!-- Sub-nós do Ramo 3.3 Oferta (Previsões, Tecnologia) -->
+<path d="M 520 100 C 580 90, 610 70, 640 50" fill="none" stroke="#c6c6cd" stroke-width="1.2"></path>
+<path d="M 520 100 C 580 110, 610 130, 640 140" fill="none" stroke="#c6c6cd" stroke-width="1.2"></path>
+<!-- Sub-nós do Ramo 3.4 Equilíbrio (Ponto, Escassez) -->
+<path d="M 520 320 C 580 310, 610 290, 640 270" fill="none" stroke="#c6c6cd" stroke-width="1.2"></path>
+<path d="M 520 320 C 580 340, 610 370, 630 390" fill="none" stroke="#c6c6cd" stroke-width="1.2"></path>
+<!-- SUB-NÓS VISUALIZADOS NO CANVAS -->
+<!-- Sub-nó 1 (3.2.1) -->
+<g class="cursor-pointer" transform="translate(50, 260)">
+<rect fill="#ffffff" filter="url(#glowSubtle)" height="24" rx="6" stroke="#c9e6ff" stroke-width="1" width="90" x="-45" y="-12"></rect>
+<text fill="#0b1c30" font-family="Inter" font-size="10" font-weight="600" text-anchor="middle" x="0" y="4">Lei da Procura</text>
+</g>
+<!-- Sub-nó 2 (3.2.2) -->
+<g class="cursor-pointer" transform="translate(40, 340)">
+<rect fill="#ffffff" filter="url(#glowSubtle)" height="24" rx="6" stroke="#c9e6ff" stroke-width="1" width="90" x="-45" y="-12"></rect>
+<text fill="#0b1c30" font-family="Inter" font-size="9" font-weight="600" text-anchor="middle" x="0" y="4">Bens Relacionados</text>
+</g>
+<!-- Sub-nó 3 (3.2.3 Deslocamento vs Movimento - Em foco socrático) -->
+<g class="cursor-pointer" transform="translate(80, 400)">
+<rect fill="#eff4ff" filter="url(#glowCobalt)" height="28" rx="8" stroke="#006591" stroke-width="1.5" width="140" x="-70" y="-14"></rect>
+<circle cx="-55" cy="0" fill="#39b8fd" r="4"></circle>
+<text fill="#006591" font-family="Inter" font-size="10" font-weight="700" text-anchor="middle" x="5" y="4">Deslocamento da Curva (?)</text>
+</g>
+<!-- Sub-nós de 3.3 Oferta -->
+<g transform="translate(640, 50)">
+<rect fill="#ffffff" height="20" rx="5" stroke="#e5eeff" stroke-width="1" width="80" x="-40" y="-10"></rect>
+<text fill="#45464d" font-family="Inter" font-size="9" text-anchor="middle" x="0" y="3.5">Tecnologia</text>
+</g>
+<g transform="translate(640, 140)">
+<rect fill="#ffffff" height="20" rx="5" stroke="#e5eeff" stroke-width="1" width="80" x="-40" y="-10"></rect>
+<text fill="#45464d" font-family="Inter" font-size="9" text-anchor="middle" x="0" y="3.5">Preço Fatores</text>
+</g>
+<!-- Sub-nós de 3.4 Equilíbrio -->
+<g transform="translate(640, 270)">
+<rect fill="#ffffff" height="20" rx="5" stroke="#e5eeff" stroke-width="1" width="80" x="-40" y="-10"></rect>
+<text fill="#45464d" font-family="Inter" font-size="9" text-anchor="middle" x="0" y="3.5">Excedente</text>
+</g>
+<g transform="translate(630, 390)">
+<rect fill="#ffffff" height="20" rx="5" stroke="#e5eeff" stroke-width="1" width="80" x="-40" y="-10"></rect>
+<text fill="#45464d" font-family="Inter" font-size="9" text-anchor="middle" x="0" y="3.5">Escassez</text>
+</g>
+<!-- NÓ 3.1: Mercado -->
+<g class="cursor-pointer" transform="translate(160, 90)">
+<rect fill="#ffffff" filter="url(#glowSubtle)" height="40" rx="10" stroke="#c6c6cd" stroke-width="1" width="130" x="-65" y="-20"></rect>
+<circle cx="-45" cy="0" fill="#006591" r="5"></circle>
+<text fill="#0b1c30" font-family="Inter" font-size="11" font-weight="600" text-anchor="middle" x="5" y="-2">3.1 Mercado</text>
+<text fill="#45464d" font-family="JetBrains Mono" font-size="8" text-anchor="middle" x="5" y="11">3 compradores / vend.</text>
+</g>
+<!-- NÓ 3.3: Oferta -->
+<g class="cursor-pointer" transform="translate(520, 100)">
+<rect fill="#ffffff" filter="url(#glowSubtle)" height="40" rx="10" stroke="#c6c6cd" stroke-width="1" width="120" x="-60" y="-20"></rect>
+<text fill="#0b1c30" font-family="Inter" font-size="11" font-weight="600" text-anchor="middle" x="0" y="-2">3.3 A Oferta</text>
+<text fill="#45464d" font-family="JetBrains Mono" font-size="8" text-anchor="middle" x="0" y="11">4 determinantes</text>
+</g>
+<!-- NÓ 3.4: Equilíbrio -->
+<g class="cursor-pointer" transform="translate(520, 320)">
+<rect fill="#ffffff" filter="url(#glowSubtle)" height="40" rx="10" stroke="#c6c6cd" stroke-width="1" width="130" x="-65" y="-20"></rect>
+<text fill="#0b1c30" font-family="Inter" font-size="11" font-weight="600" text-anchor="middle" x="0" y="-2">3.4 Equilíbrio</text>
+<text fill="#45464d" font-family="JetBrains Mono" font-size="8" text-anchor="middle" x="0" y="11">Preço e Qtd. Balanceada</text>
+</g>
+<!-- NÓ 3.2: PROCURA (NÓ EXPANDIDO / EM FOCO / HALO COBALTO) -->
+<g class="cursor-pointer group" transform="translate(170, 310)">
+<!-- Halo de pulso -->
+<rect class="animate-pulse" fill="#39b8fd" height="52" opacity="0.25" rx="14" width="152" x="-76" y="-26"></rect>
+<rect fill="#006591" filter="url(#glowCobalt)" height="44" rx="12" stroke="#39b8fd" stroke-width="2" width="144" x="-72" y="-22"></rect>
+<circle cx="-50" cy="0" fill="#ffffff" r="5"></circle>
+<text fill="#ffffff" font-family="Inter" font-size="12" font-weight="700" text-anchor="middle" x="5" y="-2">3.2 A Procura</text>
+<text fill="#c9e6ff" font-family="JetBrains Mono" font-size="8.5" font-weight="500" text-anchor="middle" x="5" y="12">Em Foco · 5 Conceitos</text>
+</g>
+<!-- NÓ RAIZ CENTRAL: CAPÍTULO 3 -->
+<g class="cursor-pointer" transform="translate(350, 220)">
+<rect fill="#131b2e" filter="url(#glowCobalt)" height="60" rx="14" stroke="#39b8fd" stroke-width="2" width="190" x="-95" y="-30"></rect>
+<text fill="#ffffff" font-family="Inter" font-size="12" font-weight="700" text-anchor="middle" x="0" y="-8">Capítulo 3 · Mankiw</text>
+<text fill="#89ceff" font-family="Inter" font-size="10.5" font-weight="500" text-anchor="middle" x="0" y="8">As Forças de Mercado</text>
+<text fill="#7c839b" font-family="JetBrains Mono" font-size="8" text-anchor="middle" x="0" y="21">4 Ramos · 14 Folhas</text>
+</g>
+</svg>
+</div>
+<!-- INSPETOR DE NÓ FLUTUANTE (Floating Node Inspector sobreposto no fundo do canvas) -->
+<div class="p-space-md z-20">
+<div class="w-full bg-surface-container-lowest/95 backdrop-blur-xl p-space-md rounded-2xl shadow-xl border-t border-surface-container flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md">
+<div class="flex items-start gap-3 min-w-0">
+<div class="w-10 h-10 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[22px] text-secondary">data_object</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-label-sm uppercase tracking-wider text-[10px] text-secondary font-bold">Inspetor de Nó · Ramo Primário</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-label-sm text-[10px] font-semibold">3.2 Procura</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant">Freq. ISPTEC: Alta</span>
+</div>
+<p class="font-body-md text-[13px] text-on-surface mt-0.5 line-clamp-2">
+                "Quanto os consumidores querem comprar a cada preço. Relação inversa: quando o preço sobe, a quantidade procurada desce (<em>ceteris paribus</em>)."
+              </p>
+<div class="flex items-center gap-2 mt-1 font-label-sm text-[11px] text-outline">
+<span class="inline-flex items-center gap-1 font-mono text-secondary bg-surface-container px-1.5 py-0.5 rounded">
+                  [Doc Mankiw, §3.2 p. 67]
+                </span>
+<a class="text-secondary hover:underline inline-flex items-center gap-0.5" href="#">Ver Fonte Canónica ↗</a>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-2 shrink-0 w-full md:w-auto justify-end">
+<button class="px-space-md h-9 rounded-xl bg-surface-container-high hover:bg-surface-container text-on-surface font-label-md text-[12px] flex items-center gap-1.5 transition-colors shadow-xs">
+<span class="material-symbols-outlined text-[16px] text-secondary">style</span>
+<span>Treinar 3 Flashcards FSRS</span>
+</button>
+<button class="px-space-md h-9 rounded-xl bg-secondary hover:bg-secondary-container hover:text-on-secondary-container text-on-secondary font-label-md text-[12px] flex items-center gap-1.5 transition-all shadow-sm">
+<span class="material-symbols-outlined text-[16px]">chat_bubble</span>
+<span>Perguntar ao Kudu ↗</span>
+</button>
+</div>
+</div>
+</div>
+</main>
+<!-- COLUNA DIREITA (360px: Copiloto Socrático Tutor Kudu) -->
+<aside class="xl:col-span-3 bg-surface-container-lowest flex flex-col justify-between p-space-md shadow-sm z-20">
+<div class="flex flex-col gap-space-md">
+<!-- Header do Tutor Kudu -->
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-2.5">
+<!-- Imagem 3D do Kudu Mascot -->
+<div class="relative w-10 h-10 rounded-xl overflow-hidden shadow-sm bg-surface-container flex items-center justify-center">
+<img alt="Kudu Mascote 3D" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/ALJJyrArv-LOrwPv-Rl_7U3CAXwJfFaJF5iVskylmF4-uJuizYzuxcZgDHUsfSwF0ar309q0gcj9_4hhmiRt2xNcpbLcx1I9bB81P8I4WxeMTCxwF7Yk8nXVd9C3p64LF0Uq9BeRvW2MhpCVHYfOks4VXjRaM19tg5rSmzHL7Jw2OVcA_eYBWX5Y3dMn5uztW-8acyCicAlNGWENIlditU-Oor5rd-qXj3QxkhQ9bsMC88Ww"/>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-secondary-container ring-2 ring-surface"></span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1">
+<h3 class="font-headline-sm text-on-surface text-[14px]">Tutor Kudu</h3>
+<span class="material-symbols-outlined text-[15px] text-secondary">verified</span>
+</div>
+<span class="font-label-sm text-[10px] text-on-surface-variant">Sessão Socrática Ativa</span>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-sm text-[10px] font-semibold">
+            Modo Recordação
+          </span>
+</div>
+<!-- Card de Contexto Atual -->
+<div class="p-2.5 rounded-xl bg-surface-container-low flex flex-col gap-1 shadow-xs">
+<span class="font-label-sm uppercase tracking-wider text-[9px] text-secondary font-bold">Foco no Grafo</span>
+<span class="font-body-md font-semibold text-[12px] text-on-surface">Curva da Procura e Fatores de Deslocamento</span>
+</div>
+<!-- Diálogo Pedagógico do Kudu -->
+<div class="flex flex-col gap-space-sm">
+<div class="p-space-sm rounded-2xl bg-surface-container flex flex-col gap-2 shadow-xs text-on-surface">
+<div class="flex items-center gap-1.5 font-label-sm text-[11px] text-secondary font-semibold">
+<span class="material-symbols-outlined text-[16px]">school</span>
+<span>Desafio de Recuperação</span>
+</div>
+<p class="font-body-md text-[13px] leading-relaxed">
+              Estás no <strong>Modo Recordação</strong>. Antes de clicares para revelar os ramos secundários, consegues identificar os <strong>3 principais fatores</strong> que deslocam toda a curva da procura em vez de provocar um mero movimento ao longo dela?
+            </p>
+</div>
+<!-- Dica Metacognitiva -->
+<div class="p-2 rounded-xl bg-surface-container-low flex items-start gap-2 shadow-2xs">
+<span class="material-symbols-outlined text-[16px] text-secondary shrink-0 mt-0.5">tips_and_updates</span>
+<span class="font-label-sm text-[10px] text-on-surface-variant leading-tight">
+              Auto-recuperação ativa aumenta a retenção sináptica em <strong>+42%</strong> em testes académicos.
+            </span>
+</div>
+<!-- Sugestões Interativas (Chips clicáveis) -->
+<div class="flex flex-col gap-1.5 pt-1">
+<span class="font-label-sm uppercase tracking-wider text-[9px] text-outline font-bold">Sugestões de Resposta Rápida</span>
+<button class="w-full text-left p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-body-md text-[12px] transition-colors flex items-center justify-between group shadow-xs">
+<span class="truncate">"Rendimento, preços de bens relacionados e expectativas."</span>
+<span class="material-symbols-outlined text-[14px] text-secondary group-hover:translate-x-0.5 transition-transform">send</span>
+</button>
+<button class="w-full text-left p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-body-md text-[12px] transition-colors flex items-center justify-between group shadow-xs">
+<span class="truncate">"Não me recordo, Kudu. Dá-me uma pista com exemplo de Luanda."</span>
+<span class="material-symbols-outlined text-[14px] text-secondary group-hover:translate-x-0.5 transition-transform">lightbulb</span>
+</button>
+<button class="w-full text-left p-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface font-body-md text-[12px] transition-colors flex items-center justify-between group shadow-xs">
+<span class="truncate">"Ver citação exata no texto de Mankiw."</span>
+<span class="material-symbols-outlined text-[14px] text-secondary group-hover:translate-x-0.5 transition-transform">menu_book</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Rodapé do Assistente: Métricas e Input de Voz/Texto -->
+<div class="flex flex-col gap-2 pt-space-sm">
+<div class="flex items-center justify-between font-label-sm text-[11px] px-1">
+<span class="text-on-surface-variant">Taxa de Recuperação (Recall):</span>
+<span class="font-bold text-secondary">2 / 3 acertados (66%)</span>
+</div>
+<!-- Campo de Input com Microfone Whisper PT-AO -->
+<div class="relative flex items-center">
+<input class="w-full bg-surface-container-low text-on-surface text-body-sm font-body-md rounded-xl pl-3 pr-20 py-2.5 border-none focus:outline-none focus:ring-2 focus:ring-secondary shadow-xs placeholder:text-outline" placeholder="Responde ao Kudu ou tira dúvidas..." type="text"/>
+<div class="absolute right-1.5 flex items-center gap-1">
+<button class="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface-variant hover:text-secondary hover:bg-surface transition-colors" title="Gravar resposta em voz (Whisper v3 PT-AO)" type="button">
+<span class="material-symbols-outlined text-[18px]">mic</span>
+</button>
+<button class="w-7 h-7 rounded-lg bg-secondary text-on-secondary flex items-center justify-center hover:bg-secondary-container hover:text-on-secondary-container transition-all shadow-xs" title="Submeter resposta" type="button">
+<span class="material-symbols-outlined text-[16px]">arrow_upward</span>
+</button>
+</div>
+</div>
+</div>
+</aside>
+</div>
+</div></main><footer class="fixed bottom-0 left-16 right-0 h-10 bg-primary-container text-on-primary-container z-40 px-space-lg flex items-center justify-between font-label-sm shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-secondary-container animate-pulse"></span><span class="text-on-primary uppercase tracking-wider text-[10px]">RAG Ativo:</span><span class="text-secondary-fixed-dim truncate max-w-xs">Mankiw-Microeconomia-Cap3.pdf</span></div><div class="hidden md:flex items-center gap-1 text-on-primary-container"><span class="material-symbols-outlined text-[14px]">verified</span><span>98.4% Acurácia de Citação</span></div><div class="hidden lg:flex items-center gap-1 text-on-primary-container"><span class="material-symbols-outlined text-[14px]">database</span><span>18 Fragmentos Vetorizados</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-secondary-fixed-dim">memory</span><span>Kudu-Omni-v2.5</span></div><div class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">token</span><span>Tokens: 3.420 / 32k</span></div><div class="flex items-center gap-1 text-secondary-fixed-dim"><span class="w-1.5 h-1.5 rounded-full bg-secondary-container"></span><span>Sincronizado</span></div></div></footer></div></body></html>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -21,6 +21,7 @@ import {
 import { Button } from '@/src/components/ui/Button';
 import { ErrorState } from '@/src/components/ui/States';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
+import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type { AccountProfileType, AgeBand, ProblemDetails } from '@/src/types/contracts';
 import { AuthSplitShell } from '../components/AuthSplitShell';
@@ -33,43 +34,6 @@ interface RegisterAccountScreenProps {
   onGoLogin: () => void;
 }
 
-const PROFILE_CARDS: Array<{
-  id: AccountProfileType;
-  title: string;
-  subtitle: string;
-  emailPlaceholder: string;
-  icon: React.ReactNode;
-}> = [
-  {
-    id: 'general_education',
-    title: 'Ensino Geral',
-    subtitle: '7.ª a 13.ª classe',
-    emailPlaceholder: 'aluno@escola.ao',
-    icon: <BookOpenCheck className="h-4 w-4" />,
-  },
-  {
-    id: 'university',
-    title: 'Universitário',
-    subtitle: 'ISPTEC, UAN, UCAN...',
-    emailPlaceholder: 'estudante@isptec.co.ao',
-    icon: <GraduationCap className="h-4 w-4" />,
-  },
-  {
-    id: 'professional',
-    title: 'Profissional',
-    subtitle: 'Academias, IT, finanças',
-    emailPlaceholder: 'formando@academia.ao',
-    icon: <Briefcase className="h-4 w-4" />,
-  },
-  {
-    id: 'autodidact',
-    title: 'Autodidata',
-    subtitle: 'Percurso independente',
-    emailPlaceholder: 'o.teu.nome@gmail.com',
-    icon: <Lightbulb className="h-4 w-4" />,
-  },
-];
-
 const SCHOOL_GRADES_CYCLE_1 = ['7.ª Classe', '8.ª Classe', '9.ª Classe'];
 const SCHOOL_GRADES_CYCLE_2 = ['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'];
 
@@ -79,37 +43,135 @@ const ANGOLA_UNIVERSITIES = [
   'UCAN — Universidade Católica de Angola',
   'ISUTIC — Instituto Superior de Tecnologias de Informação e Comunicação',
   'UMA — Universidade Metodista de Angola',
-  'Outra Instituição de Ensino Superior',
-];
-
-const FOUR_PILLARS = [
-  {
-    icon: <FolderKanban className="h-4 w-4 text-[#38BDF8]" />,
-    title: 'Multi-Fontes Sem Atrito',
-    desc: 'Organiza PDFs, textos, apontamentos e documentos de estudo numa biblioteca unificada.',
-  },
-  {
-    icon: <BookOpen className="h-4 w-4 text-[#38BDF8]" />,
-    title: 'Retenção e Progresso',
-    desc: 'Acompanha a tua evolução por disciplina com estudo estruturado e revisão contínua.',
-  },
-  {
-    icon: <Building2 className="h-4 w-4 text-[#38BDF8]" />,
-    title: 'Multi-Institucional',
-    desc: 'Concebido para universidades, academias técnicas, centros de formação e autodidatas.',
-  },
-  {
-    icon: <Sparkles className="h-4 w-4 text-[#38BDF8]" />,
-    title: 'Tutor Kudu Contextual',
-    desc: 'Explicações claras e sínteses ancoradas nas tuas próprias fontes de estudo.',
-  },
+  'other',
 ];
 
 /**
- * SCR-03 / SCR-153 (e SCR-110 para perfil Autodidata) — Criar Nova Conta (Registo Multi-Institucional)
+ * SCR-03 / SCR-153 (and SCR-110 for Autodidact) — Create Account (Multi-Institutional Registration)
  */
 export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps) {
-  const { adoptAuthSession, pushToast } = useApp();
+  const { locale, adoptAuthSession, pushToast } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  const profileCards = useMemo<
+    Array<{
+      id: AccountProfileType;
+      title: string;
+      subtitle: string;
+      emailPlaceholder: string;
+      icon: React.ReactNode;
+    }>
+  >(
+    () => [
+      {
+        id: 'general_education',
+        title: L({ pt: 'Ensino Geral', en: 'Secondary School', fr: 'Enseignement Général' }),
+        subtitle: L({ pt: '7.ª a 13.ª classe', en: 'Grades 7 to 13', fr: '7e à 13e année' }),
+        emailPlaceholder: L({ pt: 'aluno@escola.ao', en: 'student@school.edu', fr: 'eleve@ecole.ao' }),
+        icon: <BookOpenCheck className="h-4 w-4" />,
+      },
+      {
+        id: 'university',
+        title: L({ pt: 'Universitário', en: 'University', fr: 'Universitaire' }),
+        subtitle: 'ISPTEC, UAN, UCAN...',
+        emailPlaceholder: L({
+          pt: 'estudante@isptec.co.ao',
+          en: 'student@university.edu',
+          fr: 'etudiant@universite.ao',
+        }),
+        icon: <GraduationCap className="h-4 w-4" />,
+      },
+      {
+        id: 'professional',
+        title: L({ pt: 'Profissional', en: 'Professional', fr: 'Professionnel' }),
+        subtitle: L({
+          pt: 'Academias, IT, finanças',
+          en: 'Academies, IT, finance',
+          fr: 'Académies, IT, finance',
+        }),
+        emailPlaceholder: L({
+          pt: 'formando@academia.ao',
+          en: 'name@company.com',
+          fr: 'nom@entreprise.com',
+        }),
+        icon: <Briefcase className="h-4 w-4" />,
+      },
+      {
+        id: 'autodidact',
+        title: L({ pt: 'Autodidata', en: 'Self-Learner', fr: 'Autodidacte' }),
+        subtitle: L({
+          pt: 'Percurso independente',
+          en: 'Independent track',
+          fr: 'Parcours indépendant',
+        }),
+        emailPlaceholder: L({
+          pt: 'o.teu.nome@gmail.com',
+          en: 'your.name@gmail.com',
+          fr: 'votre.nom@gmail.com',
+        }),
+        icon: <Lightbulb className="h-4 w-4" />,
+      },
+    ],
+    [locale],
+  );
+
+  const fourPillars = useMemo(
+    () => [
+      {
+        icon: <FolderKanban className="h-4 w-4 text-[#38BDF8]" />,
+        title: L({
+          pt: 'Multi-Fontes Sem Atrito',
+          en: 'Frictionless Multi-Source Library',
+          fr: 'Multi-Sources Sans Friction',
+        }),
+        desc: L({
+          pt: 'Organiza PDFs, textos, apontamentos e documentos de estudo numa biblioteca unificada.',
+          en: 'Organize PDFs, texts, notes, and study documents in a single unified library.',
+          fr: 'Organisez vos PDF, textes, notes et documents d’étude dans une bibliothèque unifiée.',
+        }),
+      },
+      {
+        icon: <BookOpen className="h-4 w-4 text-[#38BDF8]" />,
+        title: L({
+          pt: 'Retenção e Progresso',
+          en: 'Retention & Progress',
+          fr: 'Rétention et Progrès',
+        }),
+        desc: L({
+          pt: 'Acompanha a tua evolução por disciplina com estudo estruturado e revisão contínua.',
+          en: 'Track your growth by subject with structured study and continuous review.',
+          fr: 'Suivez votre progression par matière grâce à une étude structurée et continue.',
+        }),
+      },
+      {
+        icon: <Building2 className="h-4 w-4 text-[#38BDF8]" />,
+        title: L({
+          pt: 'Multi-Institucional',
+          en: 'Multi-Institutional',
+          fr: 'Multi-Institutionnel',
+        }),
+        desc: L({
+          pt: 'Concebido para universidades, academias técnicas, centros de formação e autodidatas.',
+          en: 'Built for universities, technical academies, training centers, and self-learners.',
+          fr: 'Conçu pour les universités, académies techniques, centres de formation et autodidactes.',
+        }),
+      },
+      {
+        icon: <Sparkles className="h-4 w-4 text-[#38BDF8]" />,
+        title: L({
+          pt: 'Tutor Kudu Contextual',
+          en: 'Contextual Tutor Kudu',
+          fr: 'Tuteur Kudu Contextuel',
+        }),
+        desc: L({
+          pt: 'Explicações claras e sínteses ancoradas nas tuas próprias fontes de estudo.',
+          en: 'Clear explanations and syntheses grounded strictly in your own study sources.',
+          fr: 'Des explications claires et synthèses ancrées dans vos propres sources d’étude.',
+        }),
+      },
+    ],
+    [locale],
+  );
 
   const [profileType, setProfileType] = useState<AccountProfileType>('general_education');
   const [name, setName] = useState('');
@@ -131,11 +193,21 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
 
-  const selectedCard = PROFILE_CARDS.find((c) => c.id === profileType) ?? PROFILE_CARDS[0];
-  const policy = evaluatePasswordPolicy(password, 'register');
+  const selectedCard = profileCards.find((c) => c.id === profileType) ?? profileCards[0];
+  const policy = evaluatePasswordPolicy(password, 'register', locale);
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
   const isMinorBand = ageBand === 'under_16' || ageBand === '16_to_17';
+
+  const formatGradeLabel = (raw: string) => {
+    const num = raw.match(/\d+/)?.[0];
+    if (!num) return raw;
+    return L({
+      pt: `${num}.ª Classe`,
+      en: `Grade ${num}`,
+      fr: `${num}e année`,
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,16 +216,32 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
 
     if (!policy.isValid) {
       setClientError(
-        'A palavra-passe deve cumprir os 3 critérios: 8+ caracteres, letra maiúscula e número ou símbolo.',
+        L({
+          pt: 'A palavra-passe deve cumprir os 3 critérios: 8+ caracteres, letra maiúscula e número ou símbolo.',
+          en: 'Password must meet all 3 criteria: 8+ characters, an uppercase letter, and a number or symbol.',
+          fr: 'Le mot de passe doit respecter les 3 critères : 8+ caractères, une majuscule et un chiffre ou symbole.',
+        }),
       );
       return;
     }
     if (password !== confirmPassword) {
-      setClientError('As palavras-passe introduzidas não coincidem.');
+      setClientError(
+        L({
+          pt: 'As palavras-passe introduzidas não coincidem.',
+          en: 'The entered passwords do not match.',
+          fr: 'Les mots de passe saisis ne correspondent pas.',
+        }),
+      );
       return;
     }
     if (!acceptedTerms) {
-      setClientError('É necessário aceitar os Termos de Serviço e a Política de Privacidade.');
+      setClientError(
+        L({
+          pt: 'É necessário aceitar os Termos de Serviço e a Política de Privacidade.',
+          en: 'You must accept the Terms of Service and Privacy Policy.',
+          fr: 'Vous devez accepter les Conditions de Service et la Politique de Confidentialité.',
+        }),
+      );
       return;
     }
 
@@ -164,20 +252,39 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
       trimmedGuardian &&
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedGuardian)
     ) {
-      setClientError('O e-mail do encarregado de educação não tem um formato válido.');
+      setClientError(
+        L({
+          pt: 'O e-mail do encarregado de educação não tem um formato válido.',
+          en: 'The parent/guardian email format is not valid.',
+          fr: "L'adresse e-mail du tuteur légal n'est pas valide.",
+        }),
+      );
       return;
     }
 
+    const otherUniLabel = L({
+      pt: 'Outra Instituição de Ensino Superior',
+      en: 'Other Higher Education Institution',
+      fr: 'Autre Établissement Supérieur',
+    });
+
     const resolvedInstitution =
       profileType === 'general_education'
-        ? schoolName.trim() || 'Ensino Secundário / Médio'
+        ? schoolName.trim() || L({ pt: 'Ensino Secundário / Médio', en: 'Secondary School', fr: 'Enseignement Secondaire' })
         : profileType === 'university'
-          ? institution
+          ? institution === 'other'
+            ? otherUniLabel
+            : institution
           : profileType === 'professional'
-            ? customInstitution.trim() || 'Academia / Formação Profissional'
+            ? customInstitution.trim() ||
+              L({
+                pt: 'Academia / Formação Profissional',
+                en: 'Academy / Professional Training',
+                fr: 'Académie / Formation Professionnelle',
+              })
             : studyFocus.trim()
-              ? `Autodidata · ${studyFocus.trim()}`
-              : 'Percurso Autodidata';
+              ? `${L({ pt: 'Autodidata', en: 'Self-Learner', fr: 'Autodidacte' })} · ${studyFocus.trim()}`
+              : L({ pt: 'Percurso Autodidata', en: 'Self-Learner Track', fr: 'Parcours Autodidacte' });
 
     setSubmitting(true);
     try {
@@ -194,18 +301,33 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
           profileType === 'general_education' && isMinorBand && trimmedGuardian
             ? trimmedGuardian
             : undefined,
+        locale,
       });
       await adoptAuthSession(res.data, { fromRegistration: true });
       pushToast({
         tone: 'success',
-        title: 'Conta Kudula criada com sucesso',
-        description: `Bem-vindo, ${res.data.user.name}. Vamos configurar o teu espaço de estudo.`,
+        title: L({
+          pt: 'Conta Kudula criada com sucesso',
+          en: 'Kudula account created successfully',
+          fr: 'Compte Kudula créé avec succès',
+        }),
+        description: L({
+          pt: `Bem-vindo, ${res.data.user.name}. Vamos configurar o teu espaço de estudo.`,
+          en: `Welcome, ${res.data.user.name}. Let's set up your study workspace.`,
+          fr: `Bienvenue, ${res.data.user.name}. Configurons votre espace d'étude.`,
+        }),
       });
     } catch (err) {
       if (err instanceof KudulaApiError) {
         setProblem(err.problem);
       } else {
-        setClientError('Não foi possível concluir o registo. Tente novamente.');
+        setClientError(
+          L({
+            pt: 'Não foi possível concluir o registo. Tente novamente.',
+            en: 'Could not complete registration. Please try again.',
+            fr: "Impossible de terminer l'inscription. Veuillez réessayer.",
+          }),
+        );
       }
     } finally {
       setSubmitting(false);
@@ -217,35 +339,60 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
       ratio="asymmetric"
       screenCode={
         profileType === 'autodidact'
-          ? 'SCR-03 / SCR-110 · Conta Autodidata'
+          ? L({
+              pt: 'SCR-03 / SCR-110 · Conta Autodidata',
+              en: 'SCR-03 / SCR-110 · Self-Learner Account',
+              fr: 'SCR-03 / SCR-110 · Compte Autodidacte',
+            })
           : profileType === 'general_education'
-            ? 'SCR-03 · Estudante Ensino Geral (7.ª–13.ª)'
-            : 'SCR-03 · Registo Multi-Institucional'
+            ? L({
+                pt: 'SCR-03 · Estudante Ensino Geral (7.ª–13.ª)',
+                en: 'SCR-03 · Secondary Student (Grades 7–13)',
+                fr: 'SCR-03 · Élève Enseignement Général (7e–13e)',
+              })
+            : L({
+                pt: 'SCR-03 · Registo Multi-Institucional',
+                en: 'SCR-03 · Multi-Institutional Sign-Up',
+                fr: 'SCR-03 · Inscription Multi-Institutionnelle',
+              })
       }
-      leftHeaderBadge="Acesso Multi-Institucional"
+      leftHeaderBadge={L({
+        pt: 'Acesso Multi-Institucional',
+        en: 'Multi-Institutional Access',
+        fr: 'Accès Multi-Institutionnel',
+      })}
       leftContent={
         <div className="space-y-6">
           <div className="space-y-2.5">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
-              Começa a tua jornada de aprendizagem com clareza.
+              {L({
+                pt: 'Começa a tua jornada de aprendizagem com clareza.',
+                en: 'Start your learning journey with clarity.',
+                fr: "Commencez votre parcours d'apprentissage avec clarté.",
+              })}
             </h1>
             <p className="text-xs sm:text-sm leading-relaxed text-[#CBD5E1]">
-              Aprende ao teu próprio ritmo ou integrado na tua instituição. Une universidades,
-              academias técnicas, centros de formação profissional e o teu percurso autodidata num
-              único workspace.
+              {L({
+                pt: 'Aprende ao teu próprio ritmo ou integrado na tua instituição. Une universidades, academias técnicas, centros de formação profissional e o teu percurso autodidata num único workspace.',
+                en: 'Learn at your own pace or integrated with your institution. Bring together universities, technical academies, training centers, and your self-directed path in one workspace.',
+                fr: 'Apprenez à votre rythme ou avec votre institution. Réunissez universités, académies techniques, centres de formation et parcours autodidacte dans un seul espace.',
+              })}
             </p>
           </div>
 
-          {/* 4 Pillars Card matching SCR-03 reference */}
           <div className="rounded-xl border border-white/10 bg-[#1B263B]/75 p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#93C5FD]">
-                4 Pilares da Experiência Kudula
+                {L({
+                  pt: '4 Pilares da Experiência Kudula',
+                  en: '4 Pillars of the Kudula Experience',
+                  fr: "4 Piliers de l'Expérience Kudula",
+                })}
               </span>
               <span className="font-mono text-[10px] text-[#94A3B8]">Core 1.0</span>
             </div>
             <div className="space-y-2.5">
-              {FOUR_PILLARS.map((pillar) => (
+              {fourPillars.map((pillar) => (
                 <div
                   key={pillar.title}
                   className="flex items-start gap-3 rounded-lg bg-white/[0.04] p-2.5"
@@ -265,8 +412,18 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
       }
       leftFooter={
         <div className="rounded-lg border border-white/10 bg-white/[0.04] p-3 text-[11px] leading-relaxed text-[#CBD5E1]">
-          <span className="font-semibold text-[#BAE6FD]">Ecossistema Conectado:</span> ISPTEC · UAN
-          · UCAN · ISUTIC · Academias Técnicas · Centros Profissionais · Comunidades Autodidatas
+          <span className="font-semibold text-[#BAE6FD]">
+            {L({
+              pt: 'Ecossistema Conectado:',
+              en: 'Connected Ecosystem:',
+              fr: 'Écosystème Connecté :',
+            })}
+          </span>{' '}
+          {L({
+            pt: 'ISPTEC · UAN · UCAN · ISUTIC · Academias Técnicas · Centros Profissionais · Comunidades Autodidatas',
+            en: 'ISPTEC · UAN · UCAN · ISUTIC · Technical Academies · Training Centers · Self-Learner Communities',
+            fr: 'ISPTEC · UAN · UCAN · ISUTIC · Académies Techniques · Centres Professionnels · Communautés Autodidactes',
+          })}
         </div>
       }
       rightContent={
@@ -275,24 +432,40 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
-                Criar Conta Kudula
+                {L({
+                  pt: 'Criar Conta Kudula',
+                  en: 'Create Kudula Account',
+                  fr: 'Créer un Compte Kudula',
+                })}
               </h2>
               <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-                Regista-te em menos de 2 minutos para iniciar o teu espaço de aprendizagem.
+                {L({
+                  pt: 'Regista-te em menos de 2 minutos para iniciar o teu espaço de aprendizagem.',
+                  en: 'Sign up in under 2 minutes to launch your learning workspace.',
+                  fr: "Inscrivez-vous en moins de 2 minutes pour démarrer votre espace d'apprentissage.",
+                })}
               </p>
             </div>
             <span className="rounded-md border border-[var(--color-accent-cyan)]/30 bg-[var(--color-accent-cyan)]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--color-accent-cyan)]">
-              Acesso Livre
+              {L({ pt: 'Acesso Livre', en: 'Open Access', fr: 'Accès Libre' })}
             </span>
           </div>
 
-          {/* 4 Interactive Profile Selector Cards (SCR-03 & SCR-110) */}
+          {/* 4 Interactive Profile Selector Cards */}
           <div className="space-y-2">
             <span className="block text-xs font-medium text-[var(--color-text-secondary)]">
-              Seleciona o teu perfil de entrada:
+              {L({
+                pt: 'Seleciona o teu perfil de entrada:',
+                en: 'Select your starting profile:',
+                fr: 'Sélectionnez votre profil de départ :',
+              })}
             </span>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4" role="radiogroup" aria-label="Perfil de conta">
-              {PROFILE_CARDS.map((card) => {
+            <div
+              className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+              role="radiogroup"
+              aria-label={L({ pt: 'Perfil de conta', en: 'Account profile', fr: 'Profil de compte' })}
+            >
+              {profileCards.map((card) => {
                 const selected = profileType === card.id;
                 return (
                   <button
@@ -359,7 +532,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                 htmlFor="reg-fullname"
                 className="block text-xs font-medium text-[var(--color-text-primary)]"
               >
-                Nome Completo
+                {L({ pt: 'Nome Completo', en: 'Full Name', fr: 'Nom Complet' })}
               </label>
               <div className="relative">
                 <User
@@ -372,13 +545,17 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Cláudia dos Santos Silva"
+                  placeholder={L({
+                    pt: 'Ex.: Cláudia dos Santos Silva',
+                    en: 'e.g. Cláudia dos Santos Silva',
+                    fr: 'Ex. : Cláudia dos Santos Silva',
+                  })}
                   className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 />
               </div>
             </div>
 
-            {/* Contextual General Education / Institutional / Autodidact Field */}
+            {/* Contextual Profile Fields */}
             {profileType === 'general_education' && (
               <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 p-3.5">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -387,7 +564,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                       htmlFor="reg-grade"
                       className="block text-xs font-medium text-[var(--color-text-primary)]"
                     >
-                      Classe escolar
+                      {L({ pt: 'Classe escolar', en: 'School grade', fr: 'Niveau scolaire' })}
                     </label>
                     <select
                       id="reg-grade"
@@ -395,17 +572,29 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                       onChange={(e) => setGradeLevel(e.target.value)}
                       className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                     >
-                      <optgroup label="I Ciclo Secundário (7.ª a 9.ª)">
+                      <optgroup
+                        label={L({
+                          pt: 'I Ciclo Secundário (7.ª a 9.ª)',
+                          en: 'Lower Secondary (Grades 7 to 9)',
+                          fr: '1er Cycle Secondaire (7e à 9e)',
+                        })}
+                      >
                         {SCHOOL_GRADES_CYCLE_1.map((g) => (
                           <option key={g} value={g}>
-                            {g}
+                            {formatGradeLabel(g)}
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label="II Ciclo / Ensino Médio (10.ª a 13.ª)">
+                      <optgroup
+                        label={L({
+                          pt: 'II Ciclo / Ensino Médio (10.ª a 13.ª)',
+                          en: 'Upper Secondary (Grades 10 to 13)',
+                          fr: '2e Cycle / Lycée (10e à 13e)',
+                        })}
+                      >
                         {SCHOOL_GRADES_CYCLE_2.map((g) => (
                           <option key={g} value={g}>
-                            {g}
+                            {formatGradeLabel(g)}
                           </option>
                         ))}
                       </optgroup>
@@ -417,7 +606,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                       htmlFor="reg-ageband"
                       className="block text-xs font-medium text-[var(--color-text-primary)]"
                     >
-                      Faixa etária
+                      {L({ pt: 'Faixa etária', en: 'Age group', fr: "Tranche d'âge" })}
                     </label>
                     <select
                       id="reg-ageband"
@@ -425,9 +614,15 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                       onChange={(e) => setAgeBand(e.target.value as AgeBand)}
                       className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                     >
-                      <option value="under_16">Menos de 16 anos</option>
-                      <option value="16_to_17">16 a 17 anos</option>
-                      <option value="18_plus">18 anos ou mais</option>
+                      <option value="under_16">
+                        {L({ pt: 'Menos de 16 anos', en: 'Under 16', fr: 'Moins de 16 ans' })}
+                      </option>
+                      <option value="16_to_17">
+                        {L({ pt: '16 a 17 anos', en: '16 to 17 years', fr: '16 à 17 ans' })}
+                      </option>
+                      <option value="18_plus">
+                        {L({ pt: '18 anos ou mais', en: '18 or older', fr: '18 ans ou plus' })}
+                      </option>
                     </select>
                   </div>
                 </div>
@@ -437,14 +632,22 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                     htmlFor="reg-school"
                     className="block text-xs font-medium text-[var(--color-text-primary)]"
                   >
-                    Escola, Colégio ou Instituto Médio (opcional)
+                    {L({
+                      pt: 'Escola, Colégio ou Instituto Médio (opcional)',
+                      en: 'School, High School, or Technical Institute (optional)',
+                      fr: 'École, Collège ou Lycée (optionnel)',
+                    })}
                   </label>
                   <input
                     id="reg-school"
                     type="text"
                     value={schoolName}
                     onChange={(e) => setSchoolName(e.target.value)}
-                    placeholder="Ex.: Liceu Mutu-ya-Kevela, IMIL, Colégio São José..."
+                    placeholder={L({
+                      pt: 'Ex.: Liceu Mutu-ya-Kevela, IMIL, Colégio São José...',
+                      en: 'e.g. Liceu Mutu-ya-Kevela, IMIL, São José High School...',
+                      fr: 'Ex. : Lycée Mutu-ya-Kevela, IMIL, Collège São José...',
+                    })}
                     className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                   />
                 </div>
@@ -455,10 +658,18 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
                       <div>
                         <p className="font-semibold text-[var(--color-text-primary)]">
-                          Modo Seguro Pedagógico activado automaticamente
+                          {L({
+                            pt: 'Modo Seguro Pedagógico activado automaticamente',
+                            en: 'Pedagogical Safe Mode enabled automatically',
+                            fr: 'Mode Pédagogique Sécurisé activé automatiquement',
+                          })}
                         </p>
                         <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
-                          Linguagem adaptada, ambiente privado sem partilha pública e protecção reforçada para menores. Não recolhemos data de nascimento.
+                          {L({
+                            pt: 'Linguagem adaptada, ambiente privado sem partilha pública e protecção reforçada para menores. Não recolhemos data de nascimento.',
+                            en: 'Adapted language, private environment with no public sharing, and enhanced minor protection. We do not collect dates of birth.',
+                            fr: 'Langage adapté, espace privé sans partage public et protection renforcée des mineurs. Nous ne collectons aucune date de naissance.',
+                          })}
                         </p>
                       </div>
                     </div>
@@ -467,14 +678,22 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                         htmlFor="reg-guardian-email"
                         className="block text-[11px] font-medium text-[var(--color-text-primary)]"
                       >
-                        E-mail do Encarregado de Educação (opcional)
+                        {L({
+                          pt: 'E-mail do Encarregado de Educação (opcional)',
+                          en: 'Parent / Guardian Email (optional)',
+                          fr: 'E-mail du Responsable Légal (optionnel)',
+                        })}
                       </label>
                       <input
                         id="reg-guardian-email"
                         type="email"
                         value={guardianContactEmail}
                         onChange={(e) => setGuardianContactEmail(e.target.value)}
-                        placeholder="encarregado@exemplo.ao (opcional)"
+                        placeholder={L({
+                          pt: 'encarregado@exemplo.ao (opcional)',
+                          en: 'guardian@example.com (optional)',
+                          fr: 'tuteur@exemple.ao (optionnel)',
+                        })}
                         className="h-9 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-3 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                       />
                     </div>
@@ -489,7 +708,11 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   htmlFor="reg-university"
                   className="block text-xs font-medium text-[var(--color-text-primary)]"
                 >
-                  Universidade / Instituto
+                  {L({
+                    pt: 'Universidade / Instituto',
+                    en: 'University / Institute',
+                    fr: 'Université / Institut',
+                  })}
                 </label>
                 <select
                   id="reg-university"
@@ -499,7 +722,13 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                 >
                   {ANGOLA_UNIVERSITIES.map((uni) => (
                     <option key={uni} value={uni}>
-                      {uni}
+                      {uni === 'other'
+                        ? L({
+                            pt: 'Outra Instituição de Ensino Superior',
+                            en: 'Other Higher Education Institution',
+                            fr: 'Autre Établissement Supérieur',
+                          })
+                        : uni}
                     </option>
                   ))}
                 </select>
@@ -512,14 +741,22 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   htmlFor="reg-org"
                   className="block text-xs font-medium text-[var(--color-text-primary)]"
                 >
-                  Academia, Centro de Formação ou Empresa (opcional)
+                  {L({
+                    pt: 'Academia, Centro de Formação ou Empresa (opcional)',
+                    en: 'Academy, Training Center, or Company (optional)',
+                    fr: 'Académie, Centre de Formation ou Entreprise (optionnel)',
+                  })}
                 </label>
                 <input
                   id="reg-org"
                   type="text"
                   value={customInstitution}
                   onChange={(e) => setCustomInstitution(e.target.value)}
-                  placeholder="Ex.: Academia de Engenharia / Equipa de Dados"
+                  placeholder={L({
+                    pt: 'Ex.: Academia de Engenharia / Equipa de Dados',
+                    en: 'e.g. Engineering Academy / Data Team',
+                    fr: "Ex. : Académie d'Ingénierie / Équipe Data",
+                  })}
                   className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 />
               </div>
@@ -531,14 +768,22 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   htmlFor="reg-focus"
                   className="block text-xs font-medium text-[var(--color-text-primary)]"
                 >
-                  Área principal de estudo independente (opcional)
+                  {L({
+                    pt: 'Área principal de estudo independente (opcional)',
+                    en: 'Main independent study area (optional)',
+                    fr: "Domaine principal d'étude indépendante (optionnel)",
+                  })}
                 </label>
                 <input
                   id="reg-focus"
                   type="text"
                   value={studyFocus}
                   onChange={(e) => setStudyFocus(e.target.value)}
-                  placeholder="Ex.: Ciência da Computação, Economia, Inglês Técnico"
+                  placeholder={L({
+                    pt: 'Ex.: Ciência da Computação, Economia, Inglês Técnico',
+                    en: 'e.g. Computer Science, Economics, Technical English',
+                    fr: 'Ex. : Informatique, Économie, Anglais Technique',
+                  })}
                   className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 />
               </div>
@@ -551,7 +796,11 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   htmlFor="reg-email"
                   className="block text-xs font-medium text-[var(--color-text-primary)]"
                 >
-                  E-mail Académico ou Pessoal
+                  {L({
+                    pt: 'E-mail Académico ou Pessoal',
+                    en: 'Academic or Personal Email',
+                    fr: 'E-mail Académique ou Personnel',
+                  })}
                 </label>
                 <div className="relative">
                   <Mail
@@ -575,7 +824,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   htmlFor="reg-phone"
                   className="block text-xs font-medium text-[var(--color-text-primary)]"
                 >
-                  Telemóvel (Angola)
+                  {L({ pt: 'Telemóvel (Angola)', en: 'Phone Number', fr: 'Téléphone' })}
                 </label>
                 <div className="relative">
                   <Phone
@@ -601,7 +850,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   htmlFor="reg-password"
                   className="block text-xs font-medium text-[var(--color-text-primary)]"
                 >
-                  Palavra-passe
+                  {L({ pt: 'Palavra-passe', en: 'Password', fr: 'Mot de passe' })}
                 </label>
                 <div className="relative">
                   <Lock
@@ -619,7 +868,11 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   />
                   <button
                     type="button"
-                    aria-label={showPass ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                    aria-label={
+                      showPass
+                        ? L({ pt: 'Ocultar palavra-passe', en: 'Hide password', fr: 'Masquer le mot de passe' })
+                        : L({ pt: 'Mostrar palavra-passe', en: 'Show password', fr: 'Afficher le mot de passe' })
+                    }
                     onClick={() => setShowPass((v) => !v)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
                   >
@@ -634,12 +887,16 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                     htmlFor="reg-confirm"
                     className="block text-xs font-medium text-[var(--color-text-primary)]"
                   >
-                    Confirmar Palavra-passe
+                    {L({
+                      pt: 'Confirmar Palavra-passe',
+                      en: 'Confirm Password',
+                      fr: 'Confirmer le mot de passe',
+                    })}
                   </label>
                   {passwordsMatch && (
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-status-success)]">
                       <CheckCircle2 className="h-3 w-3" />
-                      <span>Coincidem</span>
+                      <span>{L({ pt: 'Coincidem', en: 'Match', fr: 'Identiques' })}</span>
                     </span>
                   )}
                 </div>
@@ -663,7 +920,11 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                   />
                   <button
                     type="button"
-                    aria-label={showConfirm ? 'Ocultar confirmação' : 'Mostrar confirmação'}
+                    aria-label={
+                      showConfirm
+                        ? L({ pt: 'Ocultar confirmação', en: 'Hide confirmation', fr: 'Masquer la confirmation' })
+                        : L({ pt: 'Mostrar confirmação', en: 'Show confirmation', fr: 'Afficher la confirmation' })
+                    }
                     onClick={() => setShowConfirm((v) => !v)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
                   >
@@ -676,7 +937,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
             {/* Live Password Strength Meter */}
             <PasswordStrengthMeter password={password} mode="register" />
 
-            {/* Legal Consent (APD Angola Lei 22/11) */}
+            {/* Legal Consent */}
             <label className="flex items-start gap-2.5 pt-1 text-xs text-[var(--color-text-secondary)] cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -685,9 +946,23 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                 className="mt-0.5 h-4 w-4 rounded border-[var(--color-border-strong)] accent-[var(--color-action-primary)]"
               />
               <span className="leading-snug">
-                Aceito os <strong className="text-[var(--color-text-primary)]">Termos de Serviço</strong>{' '}
-                e a Política de Proteção de Dados Pessoais em conformidade com a{' '}
-                <strong className="text-[var(--color-text-primary)]">APD Angola (Lei n.º 22/11)</strong>.
+                {L({
+                  pt: (
+                    <>
+                      Aceito os <strong className="text-[var(--color-text-primary)]">Termos de Serviço</strong> e a Política de Proteção de Dados Pessoais em conformidade com a <strong className="text-[var(--color-text-primary)]">APD Angola (Lei n.º 22/11)</strong>.
+                    </>
+                  ),
+                  en: (
+                    <>
+                      I accept the <strong className="text-[var(--color-text-primary)]">Terms of Service</strong> and Personal Data Protection Policy in compliance with <strong className="text-[var(--color-text-primary)]">APD Angola (Law No. 22/11)</strong>.
+                    </>
+                  ),
+                  fr: (
+                    <>
+                      J’accepte les <strong className="text-[var(--color-text-primary)]">Conditions de Service</strong> et la Politique de Protection des Données conformément à l’<strong className="text-[var(--color-text-primary)]">APD Angola (Loi n° 22/11)</strong>.
+                    </>
+                  ),
+                })}
               </span>
             </label>
 
@@ -699,19 +974,27 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               rightIcon={<ArrowRight className="h-4 w-4" />}
               className="w-full"
             >
-              Criar Conta Kudula
+              {L({
+                pt: 'Criar Conta Kudula',
+                en: 'Create Kudula Account',
+                fr: 'Créer un Compte Kudula',
+              })}
             </Button>
           </form>
 
           {/* Back to Login */}
           <p className="text-center text-xs text-[var(--color-text-secondary)]">
-            Já tens uma conta activa?{' '}
+            {L({
+              pt: 'Já tens uma conta activa?',
+              en: 'Already have an active account?',
+              fr: 'Vous avez déjà un compte actif ?',
+            })}{' '}
             <button
               type="button"
               onClick={onGoLogin}
               className="font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
             >
-              Entrar na Conta
+              {L({ pt: 'Entrar na Conta', en: 'Sign In', fr: 'Se Connecter' })}
             </button>
           </p>
         </div>

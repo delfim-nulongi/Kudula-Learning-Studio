@@ -37,7 +37,7 @@ class AIModelRegistryAndRouter {
       tutor_reasoning: { provider: 'gemini', model: 'gemini-4-hydrogen' },
       document_synthesis: { provider: 'gemini', model: 'gemini-4-hydrogen' },
       structured_extraction: { provider: 'gemini', model: 'gemini-4-hydrogen' },
-      fast_classification: { provider: 'gemini', model: 'gemini-4-hydrogen' },
+      fast_classification: { provider: 'gemini', model: 'gemini-3.1-flash-lite' },
     };
   }
 
@@ -54,6 +54,8 @@ class AIModelRegistryAndRouter {
     prompt: string;
     systemInstruction?: string;
     maxOutputTokens?: number;
+    responseMimeType?: 'application/json' | 'text/plain';
+    timeoutMs?: number;
     providerOverride?: AIProviderId;
     modelOverride?: string;
   }) {
@@ -76,13 +78,66 @@ class AIModelRegistryAndRouter {
       prompt: params.prompt,
       systemInstruction: params.systemInstruction,
       maxOutputTokens: params.maxOutputTokens,
+      responseMimeType: params.responseMimeType,
+      timeoutMs: params.timeoutMs,
     });
+  }
+
+  public async generateTextStream(params: {
+    taskClass: AITaskClass;
+    prompt: string;
+    systemInstruction?: string;
+    maxOutputTokens?: number;
+    providerOverride?: AIProviderId;
+    modelOverride?: string;
+    onDelta: (chunkText: string) => void;
+    onModelFallback?: (fromModel: string, toModel: string, reason: string) => void;
+    signal?: AbortSignal;
+  }) {
+    const route = this.getRoutingTable()[params.taskClass];
+    const providerId = params.providerOverride ?? route.provider;
+    const model = params.modelOverride ?? route.model;
+    const provider = this.providers.get(providerId);
+
+    if (!provider) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'AI_PROVIDER_NOT_FOUND',
+        title: 'Provedor de IA não encontrado',
+        detail: `O provedor "${providerId}" não está registado na camada de orquestração.`,
+      });
+    }
+
+    if (provider.generateTextStream) {
+      return provider.generateTextStream({
+        model,
+        prompt: params.prompt,
+        systemInstruction: params.systemInstruction,
+        maxOutputTokens: params.maxOutputTokens,
+        onDelta: params.onDelta,
+        onModelFallback: params.onModelFallback,
+        signal: params.signal,
+      });
+    }
+
+    const res = await provider.generateText({
+      model,
+      prompt: params.prompt,
+      systemInstruction: params.systemInstruction,
+      maxOutputTokens: params.maxOutputTokens,
+    });
+    if (res.text) params.onDelta(res.text);
+    return res;
   }
 
   public async extractPdfTextMultimodal(params: {
     pdfBuffer: Buffer;
     filename: string;
     maxOutputTokens?: number;
+    pageStart?: number;
+    pageEnd?: number;
+    totalPages?: number;
+    timeoutMs?: number;
   }) {
     const route = this.getRoutingTable().structured_extraction;
     const provider = this.providers.get(route.provider);
@@ -101,6 +156,37 @@ class AIModelRegistryAndRouter {
       pdfBuffer: params.pdfBuffer,
       filename: params.filename,
       maxOutputTokens: params.maxOutputTokens ?? 8192,
+      pageStart: params.pageStart,
+      pageEnd: params.pageEnd,
+      totalPages: params.totalPages,
+      timeoutMs: params.timeoutMs,
+    });
+  }
+
+  public async extractImagesTextMultimodal(params: {
+    images: Array<{ mimeType: string; data: Buffer; label?: string }>;
+    filename: string;
+    maxOutputTokens?: number;
+    timeoutMs?: number;
+  }) {
+    const route = this.getRoutingTable().structured_extraction;
+    const provider = this.providers.get(route.provider);
+    if (!provider || !provider.isConfigured() || !provider.extractImagesText) {
+      throw new ApiProblemError({
+        status: 503,
+        code: 'AI_OCR_UNAVAILABLE',
+        title: 'Leitura multimodal de imagens indisponível',
+        detail:
+          'O adaptador multimodal de leitura de imagens não está configurado no servidor.',
+      });
+    }
+
+    return provider.extractImagesText({
+      model: route.model,
+      images: params.images,
+      filename: params.filename,
+      maxOutputTokens: params.maxOutputTokens ?? 8192,
+      timeoutMs: params.timeoutMs,
     });
   }
 

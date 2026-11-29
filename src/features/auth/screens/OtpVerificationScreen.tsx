@@ -16,6 +16,7 @@ import {
 import { StatusBadge } from '@/src/components/ui/Badge';
 import { Button } from '@/src/components/ui/Button';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
+import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
   RecoveryChannel,
@@ -44,9 +45,7 @@ interface OtpFailureState {
 }
 
 /**
- * SCR-05 (Verificação OTP) & SCR-152 (Estado de Código OTP Incorrecto ou Expirado)
- * Suporta matriz interactiva de 6 dígitos com auto-avanço, colagem completa,
- * temporizador regressivo de 5 minutos e recuperação imediata no estado SCR-152.
+ * SCR-05 (OTP Verification) & SCR-152 (Invalid / Expired OTP State)
  */
 export function OtpVerificationScreen({
   challenge,
@@ -55,7 +54,8 @@ export function OtpVerificationScreen({
   onChallengeUpdated,
   onVerified,
 }: OtpVerificationScreenProps) {
-  const { pushToast } = useApp();
+  const { locale, pushToast } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [secondsLeft, setSecondsLeft] = useState<number>(() =>
@@ -113,7 +113,6 @@ export function OtpVerificationScreen({
       return;
     }
 
-    // Handle multi-character input or mobile autofill
     if (cleaned.length > 1) {
       const chars = cleaned.slice(0, 6).split('');
       setDigits((prev) => {
@@ -173,8 +172,12 @@ export function OtpVerificationScreen({
     if (!simulateExpired && codeToCheck.length < 6) {
       pushToast({
         tone: 'warning',
-        title: 'Código incompleto',
-        description: 'Introduza os 6 dígitos do código de verificação.',
+        title: L({ pt: 'Código incompleto', en: 'Incomplete code', fr: 'Code incomplet' }),
+        description: L({
+          pt: 'Introduza os 6 dígitos do código de verificação.',
+          en: 'Enter all 6 digits of the verification code.',
+          fr: 'Saisissez les 6 chiffres du code de vérification.',
+        }),
       });
       return;
     }
@@ -189,8 +192,12 @@ export function OtpVerificationScreen({
       setFailure(null);
       pushToast({
         tone: 'success',
-        title: 'Código OTP validado',
-        description: 'Pode agora definir a sua nova palavra-passe.',
+        title: L({ pt: 'Código OTP validado', en: 'OTP code validated', fr: 'Code OTP validé' }),
+        description: L({
+          pt: 'Pode agora definir a sua nova palavra-passe.',
+          en: 'You can now set your new password.',
+          fr: 'Vous pouvez maintenant définir votre nouveau mot de passe.',
+        }),
       });
       onVerified(res.data);
     } catch (err) {
@@ -233,18 +240,24 @@ export function OtpVerificationScreen({
       setFailure(null);
       setSecondsLeft(res.data.ttlSeconds);
       inputRefs.current[0]?.focus();
+      const chName = (channel ?? res.data.channel).toUpperCase();
       pushToast({
         tone: 'success',
-        title: 'Novo código OTP emitido',
-        description: `Novo código de 6 dígitos enviado via ${
-          (channel ?? res.data.channel).toUpperCase()
-        } com validade de 5 minutos.`,
+        title: L({ pt: 'Novo código OTP emitido', en: 'New OTP code issued', fr: 'Nouveau code OTP envoyé' }),
+        description: L({
+          pt: `Novo código de 6 dígitos enviado via ${chName} com validade de 5 minutos.`,
+          en: `New 6-digit code sent via ${chName}, valid for 5 minutes.`,
+          fr: `Nouveau code à 6 chiffres envoyé via ${chName}, valable 5 minutes.`,
+        }),
       });
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Falha ao reenviar OTP',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({ pt: 'Falha ao reenviar OTP', en: 'Failed to resend OTP', fr: "Échec d'envoi du code OTP" }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setResending(false);
@@ -261,18 +274,46 @@ export function OtpVerificationScreen({
   return (
     <AuthSplitShell
       ratio="asymmetric"
-      screenCode={isErrorView ? 'SCR-152 · OTP Inválido / Expirado' : 'SCR-05 · Verificação OTP'}
-      leftHeaderBadge={isErrorView ? 'Alerta de Validação' : 'Verificação em Curso'}
+      screenCode={
+        isErrorView
+          ? L({
+              pt: 'SCR-152 · OTP Inválido / Expirado',
+              en: 'SCR-152 · Invalid / Expired OTP',
+              fr: 'SCR-152 · OTP Invalide / Expiré',
+            })
+          : L({
+              pt: 'SCR-05 · Verificação OTP',
+              en: 'SCR-05 · OTP Verification',
+              fr: 'SCR-05 · Vérification OTP',
+            })
+      }
+      leftHeaderBadge={
+        isErrorView
+          ? L({ pt: 'Alerta de Validação', en: 'Validation Alert', fr: 'Alerte de Validation' })
+          : L({ pt: 'Verificação em Curso', en: 'Verification Active', fr: 'Vérification en Cours' })
+      }
       leftContent={
         <div className="space-y-6">
           <div className="space-y-2.5">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
-              Recuperação segura e controlada do teu acesso.
+              {L({
+                pt: 'Recuperação segura e controlada do teu acesso.',
+                en: 'Secure and controlled recovery of your access.',
+                fr: 'Récupération sécurisée et contrôlée de votre accès.',
+              })}
             </h1>
             <p className="text-xs sm:text-sm leading-relaxed text-[#CBD5E1]">
               {isErrorView
-                ? 'O código anterior foi rejeitado ou expirou pelo limite de tempo. Reenvia um novo código de uso único para prosseguir com segurança.'
-                : 'Confirma a posse da tua conta com o código de 6 dígitos enviado. Os códigos expirados ou já utilizados são invalidados automaticamente.'}
+                ? L({
+                    pt: 'O código anterior foi rejeitado ou expirou pelo limite de tempo. Reenvia um novo código de uso único para prosseguir com segurança.',
+                    en: 'The previous code was rejected or expired. Request a new one-time code to continue securely.',
+                    fr: 'Le code précédent a été rejeté ou a expiré. Demandez un nouveau code à usage unique pour continuer en toute sécurité.',
+                  })
+                : L({
+                    pt: 'Confirma a posse da tua conta com o código de 6 dígitos enviado. Os códigos expirados ou já utilizados são invalidados automaticamente.',
+                    en: 'Confirm account ownership using the 6-digit code sent to you. Expired or used codes are invalidated automatically.',
+                    fr: 'Confirmez la propriété de votre compte avec le code à 6 chiffres envoyé. Les codes expirés ou utilisés sont automatiquement invalidés.',
+                  })}
             </p>
           </div>
 
@@ -283,15 +324,23 @@ export function OtpVerificationScreen({
             maskedPhone={challenge.maskedPhone}
             otpErrorText={
               failure
-                ? `Tentativa ${failure.attemptsUsed} de ${failure.maxAttempts} · ${
+                ? `${L({
+                    pt: `Tentativa ${failure.attemptsUsed} de ${failure.maxAttempts}`,
+                    en: `Attempt ${failure.attemptsUsed} of ${failure.maxAttempts}`,
+                    fr: `Tentative ${failure.attemptsUsed} sur ${failure.maxAttempts}`,
+                  })} · ${
                     failure.reason === 'expired'
-                      ? 'Validade expirada'
+                      ? L({ pt: 'Validade expirada', en: 'Expired', fr: 'Validité expirée' })
                       : failure.reason === 'locked'
-                        ? 'Código bloqueado'
-                        : 'Código não corresponde'
+                        ? L({ pt: 'Código bloqueado', en: 'Code locked', fr: 'Code bloqué' })
+                        : L({ pt: 'Código não corresponde', en: 'Code mismatch', fr: 'Code incorrect' })
                   }`
                 : isExpired
-                  ? 'A validade de 5 minutos expirou.'
+                  ? L({
+                      pt: 'A validade de 5 minutos expirou.',
+                      en: 'The 5-minute window expired.',
+                      fr: 'La fenêtre de 5 minutes a expiré.',
+                    })
                   : undefined
             }
           />
@@ -299,9 +348,18 @@ export function OtpVerificationScreen({
           <div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-4 text-xs text-[#CBD5E1]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]" />
             <p className="leading-relaxed">
-              <strong className="text-white">Proteção anti-replay e limite de tentativas:</strong>{' '}
-              após {challenge.maxAttempts} tentativas falhadas ou 5 minutos sem confirmação, o
-              código é revogado e é necessário emitir um novo.
+              <strong className="text-white">
+                {L({
+                  pt: 'Proteção anti-replay e limite de tentativas:',
+                  en: 'Anti-replay & attempt limit:',
+                  fr: 'Protection anti-rejeu et limite de tentatives :',
+                })}
+              </strong>{' '}
+              {L({
+                pt: `após ${challenge.maxAttempts} tentativas falhadas ou 5 minutos sem confirmação, o código é revogado e é necessário emitir um novo.`,
+                en: `after ${challenge.maxAttempts} failed attempts or 5 minutes without confirmation, the code is revoked and a new one must be issued.`,
+                fr: `après ${challenge.maxAttempts} tentatives échouées ou 5 minutes sans confirmation, le code est révoqué et un nouveau doit être émis.`,
+              })}
             </p>
           </div>
         </div>
@@ -313,41 +371,73 @@ export function OtpVerificationScreen({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Voltar ao Início de Sessão</span>
+          <span>
+            {L({
+              pt: 'Voltar ao Início de Sessão',
+              en: 'Back to Sign In',
+              fr: 'Retour à la Connexion',
+            })}
+          </span>
         </button>
       }
       rightTopBadge={
         <StatusBadge
           status={isErrorView ? 'failed' : 'processing'}
-          label={isErrorView ? 'Alerta de Validação' : 'A aguardar código'}
+          label={
+            isErrorView
+              ? L({ pt: 'Alerta de Validação', en: 'Validation Alert', fr: 'Alerte de Validation' })
+              : L({ pt: 'A aguardar código', en: 'Awaiting code', fr: 'En attente du code' })
+          }
         />
       }
       rightContent={
         <div className="mx-auto w-full max-w-md space-y-6">
-          {/* Heading switches cleanly between SCR-05 and SCR-152 */}
           <div className="space-y-2">
             {isErrorView && (
               <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--color-status-error)]">
                 <ShieldAlert className="h-3.5 w-3.5" />
-                <span>Falha de Verificação Temporária</span>
+                <span>
+                  {L({
+                    pt: 'Falha de Verificação Temporária',
+                    en: 'Temporary Verification Failure',
+                    fr: 'Échec Temporaire de Vérification',
+                  })}
+                </span>
               </div>
             )}
             <h2 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
-              {isErrorView ? 'Código incorreto ou expirado' : 'Insere o código de 6 dígitos'}
+              {isErrorView
+                ? L({
+                    pt: 'Código incorreto ou expirado',
+                    en: 'Incorrect or expired code',
+                    fr: 'Code incorrect ou expiré',
+                  })
+                : L({
+                    pt: 'Insere o código de 6 dígitos',
+                    en: 'Enter the 6-digit code',
+                    fr: 'Saisissez le code à 6 chiffres',
+                  })}
             </h2>
             <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
               {isErrorView ? (
-                'O código inserido não corresponde ao token emitido ou a janela de validade de 5 minutos expirou.'
+                L({
+                  pt: 'O código inserido não corresponde ao token emitido ou a janela de validade de 5 minutos expirou.',
+                  en: 'The entered code does not match the issued token or the 5-minute validity window has expired.',
+                  fr: 'Le code saisi ne correspond pas au jeton émis ou le délai de 5 minutes a expiré.',
+                })
               ) : (
                 <>
-                  Enviámos um código de verificação para{' '}
+                  {L({
+                    pt: 'Enviámos um código de verificação para ',
+                    en: 'We sent a verification code to ',
+                    fr: 'Nous avons envoyé un code de vérification à ',
+                  })}
                   <strong className="font-mono text-xs text-[var(--color-text-primary)]">
                     {challenge.maskedEmail}
                   </strong>
                   {challenge.maskedPhone && (
                     <>
-                      {' '}
-                      e{' '}
+                      {L({ pt: ' e ', en: ' and ', fr: ' et ' })}
                       <strong className="font-mono text-xs text-[var(--color-text-primary)]">
                         {challenge.maskedPhone}
                       </strong>
@@ -359,7 +449,6 @@ export function OtpVerificationScreen({
             </p>
           </div>
 
-          {/* SCR-152 Prominent Error Alert Banner */}
           {isErrorView && (
             <div
               role="alert"
@@ -370,32 +459,44 @@ export function OtpVerificationScreen({
                 <span>
                   {failure
                     ? failure.title
-                    : `Código OTP expirado (Validade esgotada)`}
+                    : L({
+                        pt: 'Código OTP expirado (Validade esgotada)',
+                        en: 'OTP code expired (Time limit reached)',
+                        fr: 'Code OTP expiré (Validité écoulée)',
+                      })}
                 </span>
               </div>
               <p className="pl-6 text-xs leading-relaxed text-[var(--color-text-primary)]/90">
                 {failure ? (
                   <>
-                    O código{' '}
+                    {L({ pt: 'O código ', en: 'The code ', fr: 'Le code ' })}
                     <code className="rounded bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono font-bold text-[var(--color-status-error)]">
                       {failure.rejectedCode}
-                    </code>{' '}
-                    foi rejeitado. {failure.detail}
+                    </code>
+                    {L({ pt: ' foi rejeitado. ', en: ' was rejected. ', fr: ' a été rejeté. ' })}
+                    {failure.detail}
                   </>
                 ) : (
-                  'O tempo limite de 5 minutos terminou. Solicita um novo código OTP para concluir a recuperação.'
+                  L({
+                    pt: 'O tempo limite de 5 minutos terminou. Solicita um novo código OTP para concluir a recuperação.',
+                    en: 'The 5-minute limit ended. Request a new OTP code to complete recovery.',
+                    fr: 'Le délai de 5 minutes est écoulé. Demandez un nouveau code OTP pour terminer la récupération.',
+                  })
                 )}
               </p>
             </div>
           )}
 
-          {/* Local Preview Helper (allows seamless end-to-end QA in sandbox without external SMS/SMTP) */}
           {!isExpired && !isLocked && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-accent-cyan)]/30 bg-[var(--color-accent-cyan)]/8 px-3.5 py-2.5 text-xs">
               <div className="flex items-center gap-2">
                 <KeyRound className="h-3.5 w-3.5 text-[var(--color-accent-cyan)] shrink-0" />
                 <span className="text-[var(--color-text-secondary)]">
-                  Ambiente local · OTP:{' '}
+                  {L({
+                    pt: 'Ambiente local · OTP: ',
+                    en: 'Local preview · OTP: ',
+                    fr: 'Aperçu local · OTP : ',
+                  })}
                   <strong className="font-mono tracking-widest text-[var(--color-text-primary)]">
                     {challenge.deliveryPreviewCode}
                   </strong>
@@ -406,12 +507,11 @@ export function OtpVerificationScreen({
                 onClick={handleAutofillPreview}
                 className="font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
               >
-                Preencher código
+                {L({ pt: 'Preencher código', en: 'Autofill code', fr: 'Remplir le code' })}
               </button>
             </div>
           )}
 
-          {/* 6-Digit Interactive OTP Matrix */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -422,15 +522,19 @@ export function OtpVerificationScreen({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]">
-                  Código de 6 dígitos
+                  {L({ pt: 'Código de 6 dígitos', en: '6-digit code', fr: 'Code à 6 chiffres' })}
                 </span>
                 {isErrorView && (
                   <span className="font-mono text-[11px] font-semibold text-[var(--color-status-error)]">
                     {isExpired
-                      ? 'EXPIRADO'
+                      ? L({ pt: 'EXPIRADO', en: 'EXPIRED', fr: 'EXPIRÉ' })
                       : isLocked
-                        ? 'BLOQUEADO (3/3)'
-                        : `TENTATIVA ${failure?.attemptsUsed ?? 1} DE ${challenge.maxAttempts}`}
+                        ? L({ pt: 'BLOQUEADO (3/3)', en: 'LOCKED (3/3)', fr: 'BLOQUÉ (3/3)' })
+                        : L({
+                            pt: `TENTATIVA ${failure?.attemptsUsed ?? 1} DE ${challenge.maxAttempts}`,
+                            en: `ATTEMPT ${failure?.attemptsUsed ?? 1} OF ${challenge.maxAttempts}`,
+                            fr: `TENTATIVE ${failure?.attemptsUsed ?? 1} SUR ${challenge.maxAttempts}`,
+                          })}
                   </span>
                 )}
               </div>
@@ -439,7 +543,11 @@ export function OtpVerificationScreen({
                 key={shakeTick}
                 className="grid grid-cols-6 gap-2 sm:gap-2.5"
                 role="group"
-                aria-label="Matriz de 6 dígitos OTP"
+                aria-label={L({
+                  pt: 'Matriz de 6 dígitos OTP',
+                  en: '6-digit OTP matrix',
+                  fr: 'Grille de 6 chiffres OTP',
+                })}
               >
                 {digits.map((digit, idx) => (
                   <input
@@ -452,7 +560,11 @@ export function OtpVerificationScreen({
                     autoComplete={idx === 0 ? 'one-time-code' : 'off'}
                     maxLength={6}
                     disabled={isExpired || isLocked || submitting}
-                    aria-label={`Dígito ${idx + 1} de 6`}
+                    aria-label={L({
+                      pt: `Dígito ${idx + 1} de 6`,
+                      en: `Digit ${idx + 1} of 6`,
+                      fr: `Chiffre ${idx + 1} sur 6`,
+                    })}
                     value={digit}
                     onChange={(e) => handleDigitChange(idx, e.target.value)}
                     onKeyDown={(e) => handleKeyDown(idx, e)}
@@ -468,19 +580,24 @@ export function OtpVerificationScreen({
               </div>
             </div>
 
-            {/* Countdown Timer & Progress Bar */}
             <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs">
                 {isExpired ? (
                   <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-status-error)]">
                     <TimerOff className="h-3.5 w-3.5" />
-                    <span>Código expirado (00:00)</span>
+                    <span>
+                      {L({
+                        pt: 'Código expirado (00:00)',
+                        en: 'Code expired (00:00)',
+                        fr: 'Code expiré (00:00)',
+                      })}
+                    </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-[var(--color-text-secondary)]">
                     <Clock className="h-3.5 w-3.5 text-[var(--color-accent-cyan)]" />
                     <span>
-                      O código expira em{' '}
+                      {L({ pt: 'O código expira em ', en: 'Code expires in ', fr: 'Le code expire dans ' })}
                       <strong className="font-mono text-[var(--color-text-primary)] tabular-nums">
                         {formatTime(secondsLeft)}
                       </strong>
@@ -488,7 +605,9 @@ export function OtpVerificationScreen({
                   </span>
                 )}
                 <span className="font-mono text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                  {isExpired ? 'TTL esgotado' : 'Validade 5 min'}
+                  {isExpired
+                    ? L({ pt: 'TTL esgotado', en: 'TTL elapsed', fr: 'TTL expiré' })
+                    : L({ pt: 'Validade 5 min', en: 'Valid 5 min', fr: 'Valable 5 min' })}
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]">
@@ -503,7 +622,6 @@ export function OtpVerificationScreen({
               </div>
             </div>
 
-            {/* Primary CTA: Validate (SCR-05) OR Resend immediately (SCR-152 expired/locked) */}
             {isExpired || isLocked ? (
               <Button
                 type="button"
@@ -514,7 +632,11 @@ export function OtpVerificationScreen({
                 onClick={() => handleResend()}
                 className="w-full"
               >
-                Reenviar Novo Código OTP (SMS ou E-mail)
+                {L({
+                  pt: 'Reenviar Novo Código OTP (SMS ou E-mail)',
+                  en: 'Resend New OTP Code (SMS or Email)',
+                  fr: 'Renvoyer un Nouveau Code OTP (SMS ou E-mail)',
+                })}
               </Button>
             ) : (
               <Button
@@ -525,12 +647,15 @@ export function OtpVerificationScreen({
                 rightIcon={<ArrowRight className="h-4 w-4" />}
                 className="w-full"
               >
-                Validar Código OTP & Continuar
+                {L({
+                  pt: 'Validar Código OTP & Continuar',
+                  en: 'Verify OTP Code & Continue',
+                  fr: 'Valider le Code OTP & Continuer',
+                })}
               </Button>
             )}
           </form>
 
-          {/* Secondary Recovery Actions (Matching SCR-05 & SCR-152) */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               type="button"
@@ -540,7 +665,11 @@ export function OtpVerificationScreen({
               leftIcon={<MessageSquare className="h-3.5 w-3.5 text-[var(--color-accent-cyan)]" />}
               onClick={() => handleResend('whatsapp')}
             >
-              Reenviar via WhatsApp
+              {L({
+                pt: 'Reenviar via WhatsApp',
+                en: 'Resend via WhatsApp',
+                fr: 'Renvoyer via WhatsApp',
+              })}
             </Button>
             <Button
               type="button"
@@ -549,11 +678,10 @@ export function OtpVerificationScreen({
               leftIcon={<Edit3 className="h-3.5 w-3.5" />}
               onClick={onEditContact}
             >
-              Editar Contacto
+              {L({ pt: 'Editar Contacto', en: 'Edit Contact', fr: 'Modifier le Contact' })}
             </Button>
           </div>
 
-          {/* Quick Channel & QA State Links */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border-default)] pt-3 text-xs text-[var(--color-text-secondary)]">
             <button
               type="button"
@@ -562,7 +690,7 @@ export function OtpVerificationScreen({
               className="inline-flex items-center gap-1 font-medium text-[var(--color-action-primary)] hover:underline cursor-pointer"
             >
               <Smartphone className="h-3.5 w-3.5" />
-              <span>Reenviar por SMS</span>
+              <span>{L({ pt: 'Reenviar por SMS', en: 'Resend by SMS', fr: 'Renvoyer par SMS' })}</span>
             </button>
 
             {!isExpired && (
@@ -572,7 +700,11 @@ export function OtpVerificationScreen({
                 onClick={() => submitVerification(fullCode || '842910', true)}
                 className="text-[11px] font-medium text-[var(--color-text-muted)] hover:text-[var(--color-status-error)] hover:underline cursor-pointer"
               >
-                Testar estado expirado (SCR-152)
+                {L({
+                  pt: 'Testar estado expirado (SCR-152)',
+                  en: 'Test expired state (SCR-152)',
+                  fr: 'Tester état expiré (SCR-152)',
+                })}
               </button>
             )}
           </div>

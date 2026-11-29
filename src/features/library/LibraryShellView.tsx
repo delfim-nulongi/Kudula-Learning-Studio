@@ -19,19 +19,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ContextualPlanNotice } from '@/src/components/commercial/ContextualPlanNotice';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
+import { formatBytes, formatNumber, pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type { LibraryDocument } from '@/src/types/contracts';
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function formatShortDate(iso: string): string {
+function formatShortDate(iso: string, locale: string): string {
   try {
-    return new Intl.DateTimeFormat('pt-PT', {
+    return new Intl.DateTimeFormat(locale, {
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
@@ -45,6 +41,7 @@ function formatShortDate(iso: string): string {
 export function LibraryShellView() {
   const {
     user,
+    locale,
     documents,
     documentsLoading,
     navigate,
@@ -53,11 +50,14 @@ export function LibraryShellView() {
     upsertLocalDocument,
     removeLocalDocument,
     pushToast,
+    t,
   } = useApp();
+
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [disciplineFilter, setDisciplineFilter] = useState('all');
-  const [formatFilter, setFormatFilter] = useState<'all' | 'pdf' | 'txt'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'pdf' | 'txt' | 'xlsx' | 'pptx'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'failed'>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'title' | 'progress' | 'oldest'>('recent');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -101,12 +101,12 @@ export function LibraryShellView() {
     });
 
     const sorted = [...list];
-    if (sortBy === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title, 'pt'));
+    if (sortBy === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title, locale));
     else if (sortBy === 'progress') sorted.sort((a, b) => b.readingProgress - a.readingProgress);
     else if (sortBy === 'oldest') sorted.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     else sorted.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return sorted;
-  }, [documents, searchQuery, disciplineFilter, formatFilter, statusFilter, sortBy]);
+  }, [documents, searchQuery, disciplineFilter, formatFilter, statusFilter, sortBy, locale]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -135,7 +135,9 @@ export function LibraryShellView() {
     [documents],
   );
 
-  const firstName = user?.name?.split(' ')[0] ?? 'Estudante';
+  const firstName =
+    user?.name?.split(' ')[0] ??
+    L({ pt: 'Estudante', en: 'Learner', fr: 'Apprenant' });
 
   const handleQuickReprocess = async (doc: LibraryDocument) => {
     setBusyDocId(doc.id);
@@ -146,18 +148,37 @@ export function LibraryShellView() {
         tone: res.data.status === 'ready' ? 'success' : 'warning',
         title:
           res.data.status === 'ready'
-            ? 'Documento reprocessado'
-            : 'Reprocessamento voltou a falhar',
+            ? L({
+                pt: 'Documento reprocessado',
+                en: 'Document reprocessed',
+                fr: 'Document retraité',
+              })
+            : L({
+                pt: 'Reprocessamento voltou a falhar',
+                en: 'Reprocessing failed again',
+                fr: 'Le retraitement a de nouveau échoué',
+              }),
         description:
           res.data.status === 'ready'
-            ? `"${res.data.title}" está agora pronto para consulta.`
+            ? L({
+                pt: `"${res.data.title}" está agora pronto para consulta.`,
+                en: `"${res.data.title}" is now ready to read.`,
+                fr: `"${res.data.title}" est désormais prêt à être consulté.`,
+              })
             : res.data.errorMessage,
       });
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Erro ao reprocessar',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Erro ao reprocessar',
+          en: 'Reprocessing error',
+          fr: 'Erreur lors du retraitement',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setBusyDocId(null);
@@ -171,8 +192,15 @@ export function LibraryShellView() {
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Erro ao transferir',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Erro ao transferir',
+          en: 'Download error',
+          fr: 'Erreur de téléchargement',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setBusyDocId(null);
@@ -187,15 +215,30 @@ export function LibraryShellView() {
       removeLocalDocument(deleteTarget.id);
       pushToast({
         tone: 'info',
-        title: 'Documento eliminado',
-        description: `"${deleteTarget.title}" foi removido da sua Smart Library.`,
+        title: L({
+          pt: 'Documento eliminado',
+          en: 'Document deleted',
+          fr: 'Document supprimé',
+        }),
+        description: L({
+          pt: `"${deleteTarget.title}" foi removido da sua Smart Library.`,
+          en: `"${deleteTarget.title}" was removed from your Smart Library.`,
+          fr: `"${deleteTarget.title}" a été supprimé de votre Smart Library.`,
+        }),
       });
       setDeleteTarget(null);
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Erro ao eliminar',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Erro ao eliminar',
+          en: 'Deletion error',
+          fr: 'Erreur lors de la suppression',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setBusyDocId(null);
@@ -210,25 +253,33 @@ export function LibraryShellView() {
           <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--color-text-muted)]">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-bg-navy)] px-2.5 py-0.5 text-[10px] font-semibold text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-[#39B8FD]" />
-              Smart Library
+              {t('library.title')}
             </span>
-            <span>Kudula Core 1.0 · PDF &amp; TXT</span>
+            <span>PDF · TXT · Excel · PowerPoint</span>
           </div>
           <h1 className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text-primary)]">
-            Bom dia, {firstName}. O que pretendes aprender hoje?
+            {L({
+              pt: `Bom dia, ${firstName}. O que pretendes aprender hoje?`,
+              en: `Hello, ${firstName}. What would you like to learn today?`,
+              fr: `Bonjour, ${firstName}. Que souhaitez-vous apprendre aujourd'hui ?`,
+            })}
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--color-text-secondary)]">
-            Todos os teus documentos PDF e apontamentos TXT organizados, extraídos e guardados na tua conta para consulta imediata em qualquer sessão.
+            {L({
+              pt: 'Todos os teus documentos PDF, tabelas Excel, apresentações PowerPoint e apontamentos TXT organizados, extraídos e guardados na tua conta.',
+              en: 'All your PDF documents, Excel spreadsheets, PowerPoint decks, and TXT notes organized, extracted, and stored privately in your account.',
+              fr: 'Tous vos documents PDF, feuilles Excel, présentations PowerPoint et notes TXT organisés, extraits et sauvegardés dans votre compte.',
+            })}
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => navigate('import')}
-          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--color-bg-navy)] px-4 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--color-bg-navy)] px-4 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
         >
           <Plus className="h-4 w-4 text-[#39B8FD]" />
-          <span>Importar Fonte</span>
+          <span>{t('library.importBtn')}</span>
         </button>
       </section>
 
@@ -243,13 +294,17 @@ export function LibraryShellView() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Pesquisar por título, conceito, disciplina ou texto extraído..."
+              placeholder={L({
+                pt: 'Pesquisar por título, conceito, disciplina ou texto extraído...',
+                en: 'Search by title, concept, subject, or extracted text...',
+                fr: 'Rechercher par titre, concept, matière ou texte extrait...',
+              })}
               className="h-10 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] pl-9 pr-14 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
             />
             {searchQuery ? (
               <button
                 type="button"
-                aria-label="Limpar pesquisa"
+                aria-label={L({ pt: 'Limpar pesquisa', en: 'Clear search', fr: 'Effacer la recherche' })}
                 onClick={() => setSearchQuery('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
               >
@@ -264,12 +319,14 @@ export function LibraryShellView() {
 
           {/* Discipline Select */}
           <select
-            aria-label="Filtrar por disciplina"
+            aria-label={L({ pt: 'Filtrar por disciplina', en: 'Filter by subject', fr: 'Filtrer par matière' })}
             value={disciplineFilter}
             onChange={(e) => setDisciplineFilter(e.target.value)}
             className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none cursor-pointer"
           >
-            <option value="all">Disciplina: Todas</option>
+            <option value="all">
+              {L({ pt: 'Disciplina: Todas', en: 'Subject: All', fr: 'Matière : Toutes' })}
+            </option>
             {disciplines.map(([name, count]) => (
               <option key={name} value={name}>
                 {name} ({count})
@@ -279,48 +336,70 @@ export function LibraryShellView() {
 
           {/* Format Select */}
           <select
-            aria-label="Filtrar por formato"
+            aria-label={L({ pt: 'Filtrar por formato', en: 'Filter by format', fr: 'Filtrer par format' })}
             value={formatFilter}
-            onChange={(e) => setFormatFilter(e.target.value as 'all' | 'pdf' | 'txt')}
+            onChange={(e) =>
+              setFormatFilter(e.target.value as 'all' | 'pdf' | 'txt' | 'xlsx' | 'pptx')
+            }
             className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none cursor-pointer"
           >
-            <option value="all">Formato: Todos</option>
+            <option value="all">
+              {L({ pt: 'Formato: Todos', en: 'Format: All', fr: 'Format : Tous' })}
+            </option>
             <option value="pdf">PDF (.pdf)</option>
-            <option value="txt">Texto (.txt)</option>
+            <option value="xlsx">Excel (.xlsx/.xls/.csv)</option>
+            <option value="pptx">PowerPoint (.pptx)</option>
+            <option value="txt">
+              {L({ pt: 'Texto (.txt)', en: 'Text (.txt)', fr: 'Texte (.txt)' })}
+            </option>
           </select>
 
           {/* Status Select */}
           <select
-            aria-label="Filtrar por estado"
+            aria-label={L({ pt: 'Filtrar por estado', en: 'Filter by status', fr: 'Filtrer par statut' })}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | 'ready' | 'failed')}
             className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none cursor-pointer"
           >
-            <option value="all">Estado: Todos</option>
-            <option value="ready">Pronto</option>
-            <option value="failed">Com Erro</option>
+            <option value="all">
+              {L({ pt: 'Estado: Todos', en: 'Status: All', fr: 'Statut : Tous' })}
+            </option>
+            <option value="ready">
+              {L({ pt: 'Pronto', en: 'Ready', fr: 'Prêt' })}
+            </option>
+            <option value="failed">
+              {L({ pt: 'Com Erro', en: 'With Error', fr: 'En erreur' })}
+            </option>
           </select>
 
           {/* Sort Select */}
           <select
-            aria-label="Ordenar documentos"
+            aria-label={L({ pt: 'Ordenar documentos', en: 'Sort documents', fr: 'Trier les documents' })}
             value={sortBy}
             onChange={(e) =>
               setSortBy(e.target.value as 'recent' | 'title' | 'progress' | 'oldest')
             }
             className="h-10 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none cursor-pointer"
           >
-            <option value="recent">Atividade Recente</option>
-            <option value="title">Título (A–Z)</option>
-            <option value="progress">Maior Progresso</option>
-            <option value="oldest">Mais Antigos</option>
+            <option value="recent">
+              {L({ pt: 'Atividade Recente', en: 'Recent Activity', fr: 'Activité récente' })}
+            </option>
+            <option value="title">
+              {L({ pt: 'Título (A–Z)', en: 'Title (A–Z)', fr: 'Titre (A–Z)' })}
+            </option>
+            <option value="progress">
+              {L({ pt: 'Maior Progresso', en: 'Highest Progress', fr: 'Progression la plus élevée' })}
+            </option>
+            <option value="oldest">
+              {L({ pt: 'Mais Antigos', en: 'Oldest First', fr: 'Plus anciens' })}
+            </option>
           </select>
 
           {/* Grid / List View Switcher */}
           <div className="inline-flex h-10 items-center rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-1">
             <button
               type="button"
-              aria-label="Vista em grelha"
+              aria-label={L({ pt: 'Vista em grelha', en: 'Grid view', fr: 'Vue grille' })}
               onClick={() => setViewMode('grid')}
               className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 viewMode === 'grid'
@@ -332,7 +411,7 @@ export function LibraryShellView() {
             </button>
             <button
               type="button"
-              aria-label="Vista em lista"
+              aria-label={L({ pt: 'Vista em lista', en: 'List view', fr: 'Vue liste' })}
               onClick={() => setViewMode('list')}
               className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors cursor-pointer ${
                 viewMode === 'list'
@@ -349,7 +428,7 @@ export function LibraryShellView() {
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mr-1">
-              CADEIRAS:
+              {L({ pt: 'CADEIRAS:', en: 'SUBJECTS:', fr: 'MATIÈRES :' })}
             </span>
             <button
               type="button"
@@ -360,7 +439,11 @@ export function LibraryShellView() {
                   : 'bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-container)]'
               }`}
             >
-              Todas as Cadeiras ({documents.length})
+              {L({
+                pt: `Todas as Cadeiras (${documents.length})`,
+                en: `All Subjects (${documents.length})`,
+                fr: `Toutes les matières (${documents.length})`,
+              })}
             </button>
             {disciplines.map(([name, count]) => (
               <button
@@ -388,7 +471,7 @@ export function LibraryShellView() {
               className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
             >
               <Filter className="h-3 w-3" />
-              <span>Limpar filtros</span>
+              <span>{L({ pt: 'Limpar filtros', en: 'Clear filters', fr: 'Effacer les filtres' })}</span>
             </button>
           )}
         </div>
@@ -405,10 +488,13 @@ export function LibraryShellView() {
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#39B8FD]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#39B8FD]" />
                     {featuredDoc.format.toUpperCase()} ·{' '}
-                    {featuredDoc.status === 'failed' ? 'COM ERRO' : 'EM CURSO'}
+                    {featuredDoc.status === 'failed'
+                      ? L({ pt: 'COM ERRO', en: 'WITH ERROR', fr: 'EN ERREUR' })
+                      : L({ pt: 'EM CURSO', en: 'IN PROGRESS', fr: 'EN COURS' })}
                   </span>
                   <span className="font-mono text-[11px] text-slate-400">
-                    Actualizado: {formatShortDate(featuredDoc.updatedAt)}
+                    {L({ pt: 'Actualizado:', en: 'Updated:', fr: 'Mis à jour :' })}{' '}
+                    {formatShortDate(featuredDoc.updatedAt, locale)}
                   </span>
                 </div>
 
@@ -424,10 +510,21 @@ export function LibraryShellView() {
                 <div className="flex-1 space-y-2">
                   <div className="flex items-center justify-between font-mono text-[11px] text-slate-300">
                     <span>
-                      {featuredDoc.pageCount ? `${featuredDoc.pageCount} páginas` : 'Texto extraído'}
+                      {featuredDoc.pageCount
+                        ? L({
+                            pt: `${featuredDoc.pageCount} páginas`,
+                            en: `${featuredDoc.pageCount} pages`,
+                            fr: `${featuredDoc.pageCount} pages`,
+                          })
+                        : L({
+                            pt: 'Texto extraído',
+                            en: 'Extracted text',
+                            fr: 'Texte extrait',
+                          })}
                     </span>
                     <span className="text-[#39B8FD]">
-                      {featuredDoc.wordCount.toLocaleString('pt-PT')} palavras
+                      {formatNumber(featuredDoc.wordCount, locale)}{' '}
+                      {L({ pt: 'palavras', en: 'words', fr: 'mots' })}
                     </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-white/15">
@@ -437,7 +534,10 @@ export function LibraryShellView() {
                     />
                   </div>
                   <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
-                    <span>{featuredDoc.readingProgress}% concluído</span>
+                    <span>
+                      {featuredDoc.readingProgress}%{' '}
+                      {L({ pt: 'concluído', en: 'completed', fr: 'terminé' })}
+                    </span>
                     <span>SHA-256: {featuredDoc.sha256Prefix}</span>
                   </div>
                 </div>
@@ -447,18 +547,22 @@ export function LibraryShellView() {
                     <button
                       type="button"
                       onClick={() => openDocumentInStudio(featuredDoc.id)}
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors cursor-pointer"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white/15 px-3.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Sparkles className="h-3.5 w-3.5 text-[#39B8FD]" />
-                      <span>Estudar no Studio</span>
+                      <span>
+                        {L({ pt: 'Estudar no Studio', en: 'Study in Studio', fr: 'Étudier dans le Studio' })}
+                      </span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => openDocumentReader(featuredDoc.id)}
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#006591] px-4 text-xs font-semibold text-white hover:bg-[#0079ad] transition-colors cursor-pointer"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#006591] px-4 text-xs font-semibold text-white hover:bg-[#0079ad] transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <span>Retomar leitura</span>
+                    <span>
+                      {L({ pt: 'Retomar leitura', en: 'Resume reading', fr: 'Reprendre la lecture' })}
+                    </span>
                     <ArrowUpRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -469,26 +573,48 @@ export function LibraryShellView() {
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#39B8FD]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#39B8FD]" />
-                  SMART LIBRARY · PRONTA A IMPORTAR
+                  {L({
+                    pt: 'SMART LIBRARY · PRONTA A IMPORTAR',
+                    en: 'SMART LIBRARY · READY TO IMPORT',
+                    fr: 'SMART LIBRARY · PRÊTE À IMPORTER',
+                  })}
                 </span>
                 <h2 className="mt-4 text-xl sm:text-2xl font-bold tracking-tight text-white">
-                  A tua biblioteca pessoal começa com o primeiro documento
+                  {L({
+                    pt: 'A tua biblioteca pessoal começa com o primeiro documento',
+                    en: 'Your personal library starts with your first document',
+                    fr: 'Votre bibliothèque personnelle commence avec votre premier document',
+                  })}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                  Importa um PDF académico ou um ficheiro de texto (.txt). A Kudula extrai automaticamente o texto, indexa para pesquisa imediata e guarda o ficheiro de forma privada na tua conta.
+                  {L({
+                    pt: 'Importa um PDF académico ou um ficheiro de texto (.txt). A Kudula extrai automaticamente o texto, indexa para pesquisa imediata e guarda o ficheiro de forma privada na tua conta.',
+                    en: 'Import an academic PDF, spreadsheet, presentation, or text file (.txt). Kudula automatically extracts the text, indexes it for instant search, and stores it privately in your account.',
+                    fr: 'Importez un PDF académique, un classeur, une présentation ou un fichier texte (.txt). Kudula extrait automatiquement le texte, l’indexe pour la recherche immédiate et le conserve de façon privée dans votre compte.',
+                  })}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="font-mono text-[11px] text-slate-400">
-                  Formatos F1: PDF (.pdf) e Texto (.txt) até 10 MB
+                  {L({
+                    pt: 'Formatos suportados: PDF, TXT, Excel e PowerPoint',
+                    en: 'Supported formats: PDF, TXT, Excel, and PowerPoint',
+                    fr: 'Formats pris en charge : PDF, TXT, Excel et PowerPoint',
+                  })}
                 </span>
                 <button
                   type="button"
                   onClick={() => navigate('import')}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#006591] px-4 text-xs font-semibold text-white hover:bg-[#0079ad] transition-colors cursor-pointer"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#006591] px-4 text-xs font-semibold text-white hover:bg-[#0079ad] transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span>Importar primeiro documento</span>
+                  <span>
+                    {L({
+                      pt: 'Importar primeiro documento',
+                      en: 'Import first document',
+                      fr: 'Importer le premier document',
+                    })}
+                  </span>
                   <ArrowUpRight className="h-4 w-4" />
                 </button>
               </div>
@@ -503,15 +629,23 @@ export function LibraryShellView() {
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[var(--color-action-primary)]" />
                 <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
-                  KUDU SUGERE PARA HOJE
+                  {L({
+                    pt: 'KUDU SUGERE PARA HOJE',
+                    en: 'KUDU SUGGESTS FOR TODAY',
+                    fr: 'KUDU SUGGÈRE POUR AUJOURD’HUI',
+                  })}
                 </h2>
               </div>
               <span className="rounded-md bg-[var(--color-bg-container)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-action-primary)]">
-                Prioritário
+                {L({ pt: 'Prioritário', en: 'Priority', fr: 'Prioritaire' })}
               </span>
             </div>
             <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">
-              Passos práticos para manter a tua biblioteca organizada e pronta para consulta.
+              {L({
+                pt: 'Passos práticos para manter a tua biblioteca organizada e pronta para consulta.',
+                en: 'Practical steps to keep your library organized and ready for study.',
+                fr: 'Étapes pratiques pour garder votre bibliothèque organisée et prête à étudier.',
+              })}
             </p>
 
             <div className="mt-3.5 space-y-2.5">
@@ -526,17 +660,35 @@ export function LibraryShellView() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-[var(--color-text-primary)]">
-                      {featuredDoc ? `Continuar "${featuredDoc.title}"` : 'Importar um ficheiro PDF'}
+                      {featuredDoc
+                        ? L({
+                            pt: `Continuar "${featuredDoc.title}"`,
+                            en: `Continue "${featuredDoc.title}"`,
+                            fr: `Continuer « ${featuredDoc.title} »`,
+                          })
+                        : L({
+                            pt: 'Importar um ficheiro PDF',
+                            en: 'Import a PDF file',
+                            fr: 'Importer un fichier PDF',
+                          })}
                     </p>
                     <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
                       {featuredDoc
-                        ? `${featuredDoc.readingProgress}% lido · ${featuredDoc.discipline}`
-                        : 'Extracção automática de texto e paginação'}
+                        ? L({
+                            pt: `${featuredDoc.readingProgress}% lido · ${featuredDoc.discipline}`,
+                            en: `${featuredDoc.readingProgress}% read · ${featuredDoc.discipline}`,
+                            fr: `${featuredDoc.readingProgress}% lu · ${featuredDoc.discipline}`,
+                          })
+                        : L({
+                            pt: 'Extracção automática de texto e paginação',
+                            en: 'Automatic text extraction and pagination',
+                            fr: 'Extraction automatique de texte et pagination',
+                          })}
                     </p>
                   </div>
                 </div>
                 <span className="shrink-0 font-mono text-[11px] font-semibold text-[var(--color-action-primary)]">
-                  Abrir
+                  {L({ pt: 'Abrir', en: 'Open', fr: 'Ouvrir' })}
                 </span>
               </button>
 
@@ -551,15 +703,23 @@ export function LibraryShellView() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-[var(--color-text-primary)]">
-                      Colar apontamentos de aula (.txt)
+                      {L({
+                        pt: 'Colar apontamentos de aula (.txt)',
+                        en: 'Paste study notes (.txt)',
+                        fr: 'Coller des notes de cours (.txt)',
+                      })}
                     </p>
                     <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
-                      Entrada directa com persistência na Smart Library
+                      {L({
+                        pt: 'Entrada directa com persistência na Smart Library',
+                        en: 'Direct entry persisted in your Smart Library',
+                        fr: 'Saisie directe enregistrée dans la Smart Library',
+                      })}
                     </p>
                   </div>
                 </div>
                 <span className="shrink-0 font-mono text-[11px] font-semibold text-[var(--color-action-primary)]">
-                  Novo
+                  {L({ pt: 'Novo', en: 'New', fr: 'Nouveau' })}
                 </span>
               </button>
 
@@ -589,18 +749,32 @@ export function LibraryShellView() {
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-[var(--color-text-primary)]">
                       {failedDocs.length > 0
-                        ? `Reprocessar ${failedDocs.length} documento(s) com erro`
-                        : 'Exportar cópia dos teus dados'}
+                        ? L({
+                            pt: `Reprocessar ${failedDocs.length} documento(s) com erro`,
+                            en: `Reprocess ${failedDocs.length} document(s) with error`,
+                            fr: `Retraiter ${failedDocs.length} document(s) en erreur`,
+                          })
+                        : L({
+                            pt: 'Exportar cópia dos teus dados',
+                            en: 'Export a copy of your data',
+                            fr: 'Exporter une copie de vos données',
+                          })}
                     </p>
                     <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
                       {failedDocs.length > 0
                         ? failedDocs[0].title
-                        : 'Portabilidade JSON em Configurações (SCR-94)'}
+                        : L({
+                            pt: 'Portabilidade JSON em Configurações (SCR-94)',
+                            en: 'JSON data portability in Settings (SCR-94)',
+                            fr: 'Portabilité JSON dans les Paramètres (SCR-94)',
+                          })}
                     </p>
                   </div>
                 </div>
                 <span className="shrink-0 font-mono text-[11px] font-semibold text-[var(--color-action-primary)]">
-                  {failedDocs.length > 0 ? 'Corrigir' : 'Ver'}
+                  {failedDocs.length > 0
+                    ? L({ pt: 'Corrigir', en: 'Fix', fr: 'Corriger' })
+                    : L({ pt: 'Ver', en: 'View', fr: 'Voir' })}
                 </span>
               </button>
             </div>
@@ -608,39 +782,66 @@ export function LibraryShellView() {
 
           <div className="flex items-center justify-between border-t border-[var(--color-border-default)] pt-3 text-xs">
             <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-              {documents.length} fonte(s) na conta
+              {L({
+                pt: `${documents.length} fonte(s) na conta`,
+                en: `${documents.length} source(s) in account`,
+                fr: `${documents.length} source(s) dans le compte`,
+              })}
             </span>
             <button
               type="button"
               onClick={() => navigate('import')}
               className="inline-flex items-center gap-1 font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
             >
-              <span>Ir para Importação</span>
+              <span>
+                {L({ pt: 'Ir para Importação', en: 'Go to Import', fr: 'Aller à l’importation' })}
+              </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       </section>
 
+      {/* Non-blocking contextual plan notice (renders only when live document count hits plan reference limit) */}
+      <ContextualPlanNotice featureCode="active_documents" />
+
       {/* Main Materials Section (4-col Grid or List matching SCR-10) */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-[var(--color-text-primary)]">
-              Os teus materiais
+              {L({ pt: 'Os teus materiais', en: 'Your materials', fr: 'Vos documents' })}
             </h2>
             <span className="rounded-md bg-[var(--color-bg-subtle)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-text-secondary)] tabular-nums">
-              {filteredDocs.length} de {documents.length}
+              {L({
+                pt: `${filteredDocs.length} de ${documents.length}`,
+                en: `${filteredDocs.length} of ${documents.length}`,
+                fr: `${filteredDocs.length} sur ${documents.length}`,
+              })}
             </span>
           </div>
 
           {/* Quick Format/Status Tabs */}
           <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[var(--color-bg-subtle)] p-1">
             {[
-              { id: 'all', label: 'Todos', active: formatFilter === 'all' && statusFilter === 'all' },
+              {
+                id: 'all',
+                label: L({ pt: 'Todos', en: 'All', fr: 'Tous' }),
+                active: formatFilter === 'all' && statusFilter === 'all',
+              },
               { id: 'pdf', label: 'PDF', active: formatFilter === 'pdf' },
-              { id: 'txt', label: 'Texto (TXT)', active: formatFilter === 'txt' },
-              { id: 'failed', label: `Com Erro (${failedDocs.length})`, active: statusFilter === 'failed' },
+              { id: 'xlsx', label: 'Excel', active: formatFilter === 'xlsx' },
+              { id: 'pptx', label: 'PowerPoint', active: formatFilter === 'pptx' },
+              { id: 'txt', label: 'TXT', active: formatFilter === 'txt' },
+              {
+                id: 'failed',
+                label: L({
+                  pt: `Com Erro (${failedDocs.length})`,
+                  en: `Errors (${failedDocs.length})`,
+                  fr: `Erreurs (${failedDocs.length})`,
+                }),
+                active: statusFilter === 'failed',
+              },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -649,7 +850,12 @@ export function LibraryShellView() {
                   if (tab.id === 'all') {
                     setFormatFilter('all');
                     setStatusFilter('all');
-                  } else if (tab.id === 'pdf' || tab.id === 'txt') {
+                  } else if (
+                    tab.id === 'pdf' ||
+                    tab.id === 'txt' ||
+                    tab.id === 'xlsx' ||
+                    tab.id === 'pptx'
+                  ) {
                     setFormatFilter(tab.id);
                     setStatusFilter('all');
                   } else {
@@ -657,7 +863,7 @@ export function LibraryShellView() {
                     setStatusFilter('failed');
                   }
                 }}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   tab.active
                     ? 'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-xs'
                     : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
@@ -682,17 +888,25 @@ export function LibraryShellView() {
           <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-10 text-center">
             <Search className="mx-auto h-8 w-8 text-[var(--color-text-muted)]" />
             <h3 className="mt-3 text-base font-bold text-[var(--color-text-primary)]">
-              Nenhum documento encontrado para estes filtros
+              {L({
+                pt: 'Nenhum documento encontrado para estes filtros',
+                en: 'No documents match these filters',
+                fr: 'Aucun document ne correspond à ces filtres',
+              })}
             </h3>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-              Ajuste a pesquisa ou limpe os filtros activos para ver toda a sua biblioteca.
+              {L({
+                pt: 'Ajuste a pesquisa ou limpe os filtros activos para ver toda a sua biblioteca.',
+                en: 'Adjust your search or clear active filters to view your full library.',
+                fr: 'Ajustez la recherche ou effacez les filtres actifs pour afficher toute votre bibliothèque.',
+              })}
             </p>
             <button
               type="button"
               onClick={clearFilters}
               className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-action-primary)] px-4 py-2 text-xs font-semibold text-[var(--color-action-text)] cursor-pointer"
             >
-              Limpar filtros
+              {L({ pt: 'Limpar filtros', en: 'Clear filters', fr: 'Effacer les filtres' })}
             </button>
           </div>
         ) : viewMode === 'grid' ? (
@@ -723,11 +937,21 @@ export function LibraryShellView() {
                                 : 'bg-[var(--color-status-error-bg)] text-[var(--color-status-error)]'
                             }`}
                           >
-                            {doc.status === 'ready' ? 'Pronto' : 'Erro'}
+                            {doc.status === 'ready'
+                              ? L({ pt: 'Pronto', en: 'Ready', fr: 'Prêt' })
+                              : L({ pt: 'Erro', en: 'Error', fr: 'Erreur' })}
                           </span>
                         </div>
                         <span className="rounded-md bg-[var(--color-bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--color-text-secondary)]">
-                          {doc.pageCount ? `${doc.pageCount} págs` : formatBytes(doc.sizeBytes)}
+                          {doc.pageCount
+                            ? `${doc.pageCount} ${
+                                doc.format === 'xlsx'
+                                  ? L({ pt: 'folhas', en: 'sheets', fr: 'feuilles' })
+                                  : doc.format === 'pptx'
+                                    ? L({ pt: 'diap.', en: 'slides', fr: 'diapos' })
+                                    : L({ pt: 'págs', en: 'pages', fr: 'pages' })
+                              }`
+                            : formatBytes(doc.sizeBytes, locale)}
                         </span>
                       </div>
 
@@ -749,7 +973,8 @@ export function LibraryShellView() {
                         {doc.title}
                       </button>
                       <p className="mt-1 font-mono text-[11px] text-[var(--color-text-muted)] truncate">
-                        {doc.discipline} · {doc.wordCount.toLocaleString('pt-PT')} palavras
+                        {doc.discipline} · {formatNumber(doc.wordCount, locale)}{' '}
+                        {L({ pt: 'palavras', en: 'words', fr: 'mots' })}
                       </p>
                     </div>
                   </div>
@@ -772,10 +997,18 @@ export function LibraryShellView() {
                       <div className="flex items-center justify-between font-mono text-[10px] text-[var(--color-text-muted)]">
                         <span>
                           {doc.status === 'failed'
-                            ? 'Falha na extracção'
-                            : `${doc.readingProgress}% lido`}
+                            ? L({
+                                pt: 'Falha na extracção',
+                                en: 'Extraction failed',
+                                fr: 'Échec de l’extraction',
+                              })
+                            : L({
+                                pt: `${doc.readingProgress}% lido`,
+                                en: `${doc.readingProgress}% read`,
+                                fr: `${doc.readingProgress}% lu`,
+                              })}
                         </span>
-                        <span>{formatShortDate(doc.updatedAt)}</span>
+                        <span>{formatShortDate(doc.updatedAt, locale)}</span>
                       </div>
                     </div>
 
@@ -784,16 +1017,22 @@ export function LibraryShellView() {
                         <button
                           type="button"
                           onClick={() => openDocumentReader(doc.id)}
-                          className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
+                          className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer whitespace-nowrap"
                         >
-                          {doc.status === 'failed' ? 'Ver erro' : 'Ler'}
+                          {doc.status === 'failed'
+                            ? L({ pt: 'Ver erro', en: 'View error', fr: 'Voir erreur' })
+                            : L({ pt: 'Ler', en: 'Read', fr: 'Lire' })}
                         </button>
                         {doc.status === 'ready' && (
                           <button
                             type="button"
                             onClick={() => openDocumentInStudio(doc.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-bg-navy)] px-2 py-1 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
-                            title="Estudar com Tutor Kudu no Learning Studio"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-bg-navy)] px-2 py-1 text-xs font-semibold text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                            title={L({
+                              pt: 'Estudar com Tutor Kudu no Learning Studio',
+                              en: 'Study with Tutor Kudu in Learning Studio',
+                              fr: 'Étudier avec Tuteur Kudu dans le Learning Studio',
+                            })}
                           >
                             <Sparkles className="h-3 w-3 text-[#39B8FD]" />
                             <span>Studio</span>
@@ -806,7 +1045,11 @@ export function LibraryShellView() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            title="Reprocessar documento"
+                            title={L({
+                              pt: 'Reprocessar documento',
+                              en: 'Reprocess document',
+                              fr: 'Retraiter le document',
+                            })}
                             onClick={() => handleQuickReprocess(doc)}
                             className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-status-error-bg)] text-[var(--color-status-error)] hover:opacity-85 cursor-pointer"
                           >
@@ -816,7 +1059,11 @@ export function LibraryShellView() {
                         <button
                           type="button"
                           disabled={isBusy}
-                          title="Descarregar original"
+                          title={L({
+                            pt: 'Descarregar original',
+                            en: 'Download original',
+                            fr: 'Télécharger l’original',
+                          })}
                           onClick={() => handleQuickDownload(doc)}
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
                         >
@@ -825,7 +1072,11 @@ export function LibraryShellView() {
                         <button
                           type="button"
                           disabled={isBusy}
-                          title="Eliminar documento"
+                          title={L({
+                            pt: 'Eliminar documento',
+                            en: 'Delete document',
+                            fr: 'Supprimer le document',
+                          })}
                           onClick={() => setDeleteTarget(doc)}
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-status-error-bg)] hover:text-[var(--color-status-error)] cursor-pointer"
                         >
@@ -848,17 +1099,29 @@ export function LibraryShellView() {
                 <CloudUpload className="h-6 w-6" />
               </div>
               <h3 className="mt-4 text-sm font-bold text-[var(--color-text-primary)]">
-                Importar nova fonte
+                {L({
+                  pt: 'Importar nova fonte',
+                  en: 'Import new source',
+                  fr: 'Importer une nouvelle source',
+                })}
               </h3>
               <p className="mt-1.5 max-w-[200px] text-xs text-[var(--color-text-secondary)]">
-                Arrasta um PDF académico ou apontamento TXT para a tua biblioteca pessoal.
+                {L({
+                  pt: 'Arrasta um PDF académico, Excel, PowerPoint ou TXT para a tua biblioteca pessoal.',
+                  en: 'Drop an academic PDF, Excel, PowerPoint, or TXT file into your personal library.',
+                  fr: 'Glissez un PDF académique, Excel, PowerPoint ou TXT dans votre bibliothèque personnelle.',
+                })}
               </p>
               <span className="mt-4 inline-flex items-center rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] shadow-2xs">
-                Escolher ficheiro
+                {L({ pt: 'Escolher ficheiro', en: 'Choose file', fr: 'Choisir un fichier' })}
               </span>
               <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10px] text-[var(--color-text-muted)]">
                 <Lock className="h-3 w-3" />
-                Privado &amp; Persistido
+                {L({
+                  pt: 'Privado & Persistido',
+                  en: 'Private & Persisted',
+                  fr: 'Privé et sauvegardé',
+                })}
               </span>
             </button>
           </div>
@@ -884,9 +1147,10 @@ export function LibraryShellView() {
                         {doc.title}
                       </button>
                       <p className="truncate font-mono text-[11px] text-[var(--color-text-muted)]">
-                        {doc.discipline} · {formatBytes(doc.sizeBytes)} ·{' '}
-                        {doc.wordCount.toLocaleString('pt-PT')} palavras ·{' '}
-                        {formatShortDate(doc.updatedAt)}
+                        {doc.discipline} · {formatBytes(doc.sizeBytes, locale)} ·{' '}
+                        {formatNumber(doc.wordCount, locale)}{' '}
+                        {L({ pt: 'palavras', en: 'words', fr: 'mots' })} ·{' '}
+                        {formatShortDate(doc.updatedAt, locale)}
                       </p>
                     </div>
                   </div>
@@ -899,14 +1163,20 @@ export function LibraryShellView() {
                           : 'bg-[var(--color-status-error-bg)] text-[var(--color-status-error)]'
                       }`}
                     >
-                      {doc.status === 'ready' ? `${doc.readingProgress}% lido` : 'Erro'}
+                      {doc.status === 'ready'
+                        ? L({
+                            pt: `${doc.readingProgress}% lido`,
+                            en: `${doc.readingProgress}% read`,
+                            fr: `${doc.readingProgress}% lu`,
+                          })
+                        : L({ pt: 'Erro', en: 'Error', fr: 'Erreur' })}
                     </span>
                     <button
                       type="button"
                       onClick={() => openDocumentReader(doc.id)}
                       className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
                     >
-                      Abrir
+                      {L({ pt: 'Abrir', en: 'Open', fr: 'Ouvrir' })}
                     </button>
                     {doc.status === 'failed' && (
                       <button
@@ -914,12 +1184,12 @@ export function LibraryShellView() {
                         onClick={() => handleQuickReprocess(doc)}
                         className="rounded-lg bg-[var(--color-status-error-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-status-error)] cursor-pointer"
                       >
-                        Reprocessar
+                        {L({ pt: 'Reprocessar', en: 'Reprocess', fr: 'Retraiter' })}
                       </button>
                     )}
                     <button
                       type="button"
-                      title="Eliminar"
+                      title={L({ pt: 'Eliminar', en: 'Delete', fr: 'Supprimer' })}
                       onClick={() => setDeleteTarget(doc)}
                       className="p-1.5 text-[var(--color-text-muted)] hover:text-[var(--color-status-error)] cursor-pointer"
                     >
@@ -938,13 +1208,28 @@ export function LibraryShellView() {
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#39B8FD]" />
-            <strong>{documents.length}</strong> Fontes Activas ·{' '}
-            <strong>{totalWords.toLocaleString('pt-PT')}</strong> palavras indexadas na Smart Library
+            <strong>{documents.length}</strong>{' '}
+            {L({ pt: 'Fontes Activas', en: 'Active Sources', fr: 'Sources actives' })} ·{' '}
+            <strong>{formatNumber(totalWords, locale)}</strong>{' '}
+            {L({
+              pt: 'palavras indexadas na Smart Library',
+              en: 'words indexed in Smart Library',
+              fr: 'mots indexés dans la Smart Library',
+            })}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-slate-300">
-          <span>Armazenamento: {formatBytes(totalBytes)}</span>
-          <span className="text-emerald-300">Persistência de conta: Activa</span>
+          <span>
+            {L({ pt: 'Armazenamento:', en: 'Storage:', fr: 'Stockage :' })}{' '}
+            {formatBytes(totalBytes, locale)}
+          </span>
+          <span className="text-emerald-300">
+            {L({
+              pt: 'Persistência de conta: Activa',
+              en: 'Account persistence: Active',
+              fr: 'Persistance du compte : Active',
+            })}
+          </span>
         </div>
       </footer>
 
@@ -966,10 +1251,24 @@ export function LibraryShellView() {
               </div>
               <div>
                 <h3 className="text-base font-bold text-[var(--color-text-primary)]">
-                  Eliminar documento?
+                  {L({
+                    pt: 'Eliminar documento?',
+                    en: 'Delete document?',
+                    fr: 'Supprimer le document ?',
+                  })}
                 </h3>
                 <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-                  Tem a certeza que pretende eliminar <strong>"{deleteTarget.title}"</strong>? O ficheiro original e o texto extraído serão removidos permanentemente da sua biblioteca.
+                  {L({
+                    pt: 'Tem a certeza que pretende eliminar ',
+                    en: 'Are you sure you want to delete ',
+                    fr: 'Voulez-vous vraiment supprimer ',
+                  })}
+                  <strong>"{deleteTarget.title}"</strong>?{' '}
+                  {L({
+                    pt: 'O ficheiro original e o texto extraído serão removidos permanentemente da sua biblioteca.',
+                    en: 'The original file and extracted text will be permanently removed from your library.',
+                    fr: 'Le fichier original et le texte extrait seront définitivement supprimés de votre bibliothèque.',
+                  })}
                 </p>
               </div>
             </div>
@@ -979,7 +1278,7 @@ export function LibraryShellView() {
                 onClick={() => setDeleteTarget(null)}
                 className="rounded-xl border border-[var(--color-border-strong)] px-4 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
               >
-                Cancelar
+                {L({ pt: 'Cancelar', en: 'Cancel', fr: 'Annuler' })}
               </button>
               <button
                 type="button"
@@ -987,7 +1286,13 @@ export function LibraryShellView() {
                 onClick={confirmDeleteDoc}
                 className="rounded-xl bg-[var(--color-status-error)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
-                {busyDocId === deleteTarget.id ? 'A eliminar...' : 'Eliminar permanentemente'}
+                {busyDocId === deleteTarget.id
+                  ? L({ pt: 'A eliminar...', en: 'Deleting...', fr: 'Suppression...' })
+                  : L({
+                      pt: 'Eliminar permanentemente',
+                      en: 'Delete permanently',
+                      fr: 'Supprimer définitivement',
+                    })}
               </button>
             </div>
           </div>

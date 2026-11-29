@@ -3,18 +3,9 @@ import { ArrowRight, CheckCircle2, Loader2, Moon, RefreshCw, Sun } from 'lucide-
 import { motion } from 'motion/react';
 import { BrandLogo } from '@/src/components/ui/BrandLogo';
 import { Button } from '@/src/components/ui/Button';
+import { LanguageConfirmPicker } from '@/src/components/ui/LanguageConfirmPicker';
+import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
-
-interface BootStep {
-  id: string;
-  label: string;
-}
-
-const BOOT_STEPS: BootStep[] = [
-  { id: 'theme', label: 'A carregar Design System v2.0 e preferências de tema' },
-  { id: 'api', label: 'A verificar disponibilidade da API e contratos' },
-  { id: 'session', label: 'A preparar sessão e contexto do workspace' },
-];
 
 /**
  * SCR-01 / SCR-158 — Splash Screen & Inicialização Cognitiva (Design System v2.0)
@@ -30,10 +21,18 @@ export function SplashScreen() {
     isAuthenticated,
     bootstrapSystem,
     dismissSplash,
+    t,
+    locale,
   } = useApp();
 
   const [visualProgress, setVisualProgress] = useState(18);
   const [stepIndex, setStepIndex] = useState(0);
+
+  const bootSteps = [
+    t('splash.stepTheme'),
+    t('splash.stepApi'),
+    t('splash.stepSession'),
+  ];
 
   useEffect(() => {
     if (bootError) return;
@@ -54,12 +53,12 @@ export function SplashScreen() {
   const isReady = !isBooting && !bootError && Boolean(readiness);
   const effectiveProgress = bootError ? visualProgress : isReady ? 100 : visualProgress;
   const activeStepLabel = bootError
-    ? 'Ligação interrompida durante a inicialização.'
+    ? t('splash.bootInterrupted')
     : isReady
       ? isAuthenticated
-        ? 'Sessão pronta. Pronto para regressar ao workspace.'
-        : 'Sistema pronto. Avance para iniciar sessão ou criar conta.'
-      : BOOT_STEPS[stepIndex]?.label ?? BOOT_STEPS[0].label;
+        ? t('splash.readyAuth')
+        : t('splash.readyGuest')
+      : bootSteps[stepIndex] ?? bootSteps[0];
 
   return (
     <div className="relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[var(--color-bg-canvas)] px-6 py-6 text-[var(--color-text-primary)] transition-colors duration-200">
@@ -79,28 +78,31 @@ export function SplashScreen() {
         />
       </div>
 
-      {/* Top Bar: Clean Theme Toggle & Phase Tag */}
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between">
+      {/* Top Bar: Clean Theme Toggle, Language Picker & Phase Tag */}
+      <div className="relative z-20 mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
         <span className="font-mono text-xs font-medium text-[var(--color-text-muted)]">
           Kudula Web · F0
         </span>
-        <button
-          type="button"
-          onClick={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] cursor-pointer"
-        >
-          {resolvedTheme === 'dark' ? (
-            <>
-              <Sun className="h-3.5 w-3.5" />
-              <span>Epistemic Daylight</span>
-            </>
-          ) : (
-            <>
-              <Moon className="h-3.5 w-3.5" />
-              <span>Midnight Focus</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <LanguageConfirmPicker compact />
+          <button
+            type="button"
+            onClick={() => setThemeMode(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] cursor-pointer"
+          >
+            {resolvedTheme === 'dark' ? (
+              <>
+                <Sun className="h-3.5 w-3.5" />
+                <span>{t('theme.light')}</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5" />
+                <span>{t('theme.dark')}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Center Stage: Official Kudula Brand & Calm Progressive Boot */}
@@ -108,7 +110,7 @@ export function SplashScreen() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="relative z-10 mx-auto flex w-full max-w-md flex-col items-center text-center"
+        className="relative z-10 mx-auto flex w-full max-w-[500px] flex-col items-center text-center"
       >
         <div className="mb-7 flex flex-col items-center gap-5">
           <div className="relative">
@@ -118,23 +120,23 @@ export function SplashScreen() {
         </div>
 
         <p className="text-sm font-medium text-[var(--color-text-secondary)]">
-          Inteligência para Aprender, Orientação para Crescer.
+          {t('splash.slogan')}
         </p>
 
         {/* Progress Card */}
         <div className="mt-8 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-5 text-left">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="inline-flex items-center gap-2 font-medium text-[var(--color-text-primary)]">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="inline-flex min-w-0 items-center gap-2 font-medium text-[var(--color-text-primary)]">
               {bootError ? (
-                <span className="h-2 w-2 rounded-full bg-[var(--color-status-error)]" />
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-status-error)]" />
               ) : isReady ? (
                 <CheckCircle2 className="h-4 w-4 text-[var(--color-status-success)] shrink-0" />
               ) : (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--color-action-primary)] shrink-0" />
               )}
-              <span>{activeStepLabel}</span>
+              <span className="sm:whitespace-nowrap">{activeStepLabel}</span>
             </span>
-            <span className="font-mono text-[11px] font-medium text-[var(--color-text-muted)] tabular-nums">
+            <span className="shrink-0 font-mono text-[11px] font-medium text-[var(--color-text-muted)] tabular-nums">
               {effectiveProgress}%
             </span>
           </div>
@@ -167,13 +169,13 @@ export function SplashScreen() {
                 leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                 onClick={() => bootstrapSystem()}
               >
-                Tentar inicializar novamente
+                {t('splash.retryBoot')}
               </Button>
             </div>
           ) : (
             <div className="mt-4 flex items-center justify-between gap-3">
               <span className="text-[11px] text-[var(--color-text-muted)]">
-                {isReady ? 'Design System v2.0 e API prontos' : 'A preparar fundação...'}
+                {isReady ? t('splash.readyFoot') : t('splash.preparingFoot')}
               </span>
               <Button
                 variant="primary"
@@ -182,7 +184,7 @@ export function SplashScreen() {
                 rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
                 onClick={dismissSplash}
               >
-                {isAuthenticated ? 'Entrar no workspace' : 'Continuar para Acesso'}
+                {isAuthenticated ? t('splash.enterWorkspace') : t('splash.continueAccess')}
               </Button>
             </div>
           )}
@@ -192,7 +194,13 @@ export function SplashScreen() {
       {/* Footer: Clean Brand Attribution */}
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
         <span>Nulongi · Kudula Platform</span>
-        <span>SCR-01 / SCR-158 · Fundação Web</span>
+        <span>
+          {pickLocale(locale, {
+            pt: 'SCR-01 / SCR-158 · Fundação Web',
+            en: 'SCR-01 / SCR-158 · Web Foundation',
+            fr: 'SCR-01 / SCR-158 · Fondation Web',
+          })}
+        </span>
       </div>
     </div>
   );

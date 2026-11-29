@@ -28,7 +28,9 @@ import {
   KudulaApiError,
   MAX_CLIENT_UPLOAD_BYTES,
   MAX_CLIENT_UPLOAD_MB,
+  type UploadProgressInfo,
 } from '@/src/lib/api/client';
+import { formatBytes, formatNumber, pickLocale, type AppLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type { DocumentPipelineStage, LibraryDocument } from '@/src/types/contracts';
 
@@ -37,152 +39,290 @@ type ActiveSourceMode = 'document' | 'pasted';
 interface QueuedFile {
   id: string;
   file: File;
-  format: 'pdf' | 'txt' | 'unsupported';
+  format: 'pdf' | 'txt' | 'xlsx' | 'pptx' | 'unsupported';
   valid: boolean;
   note: string;
+  snapshotState: 'pending' | 'reading' | 'ready' | 'locked';
+  buffer?: ArrayBuffer;
 }
 
-const DEFAULT_DISCIPLINES = [
-  'Geral',
-  'Economia',
-  'Engenharia Informática',
-  'Matemática & Estatística',
-  'Direito',
-  'Biologia & Saúde',
-  'Gestão & Finanças',
-];
-
-const DEFAULT_PIPELINE: DocumentPipelineStage[] = [
-  {
-    step: 1,
-    id: 'validate',
-    title: 'Carregar e Validar',
-    description: `Verificação de integridade, extensão PDF/TXT e limite de ${MAX_CLIENT_UPLOAD_MB} MB.`,
-    status: 'pending',
-    detail: 'A aguardar ficheiro',
-  },
-  {
-    step: 2,
-    id: 'extract',
-    title: 'Extrair Conteúdo',
-    description:
-      'Leitura de camada textual PDF, OCR multimodal assistido para slides em imagem ou descodificação UTF-8 para TXT.',
-    status: 'pending',
-    detail: 'A aguardar',
-  },
-  {
-    step: 3,
-    id: 'structure',
-    title: 'Compreender a Estrutura',
-    description: 'Contagem de páginas, parágrafos e densidade lexical do documento.',
-    status: 'pending',
-    detail: 'A aguardar',
-  },
-  {
-    step: 4,
-    id: 'index',
-    title: 'Indexar na Pesquisa',
-    description: 'Indexação do texto extraído para pesquisa imediata na Biblioteca.',
-    status: 'pending',
-    detail: 'A aguardar',
-  },
-  {
-    step: 5,
-    id: 'prepare',
-    title: 'Preparar Leitor',
-    description: 'Geração de excerto e rastreamento de progresso de leitura.',
-    status: 'pending',
-    detail: 'A aguardar',
-  },
-  {
-    step: 6,
-    id: 'persist',
-    title: 'Guardar na Biblioteca',
-    description: 'Persistência privada na conta para recuperação em sessões futuras.',
-    status: 'pending',
-    detail: 'Smart Library',
-  },
-];
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+function getDefaultDisciplines(locale: AppLocale): string[] {
+  return pickLocale(locale, {
+    pt: [
+      'Geral',
+      'Economia',
+      'Engenharia Informática',
+      'Matemática & Estatística',
+      'Direito',
+      'Biologia & Saúde',
+      'Gestão & Finanças',
+    ],
+    en: [
+      'General',
+      'Economics',
+      'Computer Engineering',
+      'Mathematics & Statistics',
+      'Law',
+      'Biology & Health',
+      'Management & Finance',
+    ],
+    fr: [
+      'Général',
+      'Économie',
+      'Génie Informatique',
+      'Mathématiques & Statistiques',
+      'Droit',
+      'Biologie & Santé',
+      'Gestion & Finances',
+    ],
+  });
 }
 
-function classifyFile(file: File): QueuedFile {
+function getDefaultPipeline(locale: AppLocale): DocumentPipelineStage[] {
+  const L = <T,>(map: { pt: T; en: T; fr: T }) => pickLocale(locale, map);
+  return [
+    {
+      step: 1,
+      id: 'validate',
+      title: L({ pt: 'Carregar e Validar', en: 'Upload & Validate', fr: 'Charger et valider' }),
+      description: L({
+        pt: `Verificação de integridade, extensão PDF/TXT/Excel/PPTX e limite de ${MAX_CLIENT_UPLOAD_MB} MB.`,
+        en: `Integrity check, PDF/TXT/Excel/PPTX extension validation, and ${MAX_CLIENT_UPLOAD_MB} MB limit.`,
+        fr: `Vérification d’intégrité, extension PDF/TXT/Excel/PPTX et limite de ${MAX_CLIENT_UPLOAD_MB} Mo.`,
+      }),
+      status: 'pending',
+      detail: L({ pt: 'A aguardar ficheiro', en: 'Waiting for file', fr: 'En attente de fichier' }),
+    },
+    {
+      step: 2,
+      id: 'extract',
+      title: L({ pt: 'Extrair Conteúdo', en: 'Extract Content', fr: 'Extraire le contenu' }),
+      description: L({
+        pt: 'Leitura de PDF, folhas e tabelas Excel (.xlsx/.xls/.csv), diapositivos PowerPoint (.pptx) e texto UTF-8.',
+        en: 'Parsing PDF, Excel sheets & tables (.xlsx/.xls/.csv), PowerPoint slides (.pptx), and UTF-8 text.',
+        fr: 'Lecture PDF, feuilles et tableaux Excel (.xlsx/.xls/.csv), diapositives PowerPoint (.pptx) et texte UTF-8.',
+      }),
+      status: 'pending',
+      detail: L({ pt: 'A aguardar', en: 'Pending', fr: 'En attente' }),
+    },
+    {
+      step: 3,
+      id: 'structure',
+      title: L({ pt: 'Compreender a Estrutura', en: 'Analyze Structure', fr: 'Analyser la structure' }),
+      description: L({
+        pt: 'Contagem de páginas, folhas, diapositivos, parágrafos e densidade lexical.',
+        en: 'Counting pages, sheets, slides, paragraphs, and lexical density.',
+        fr: 'Comptage des pages, feuilles, diapositives, paragraphes et densité lexicale.',
+      }),
+      status: 'pending',
+      detail: L({ pt: 'A aguardar', en: 'Pending', fr: 'En attente' }),
+    },
+    {
+      step: 4,
+      id: 'index',
+      title: L({ pt: 'Indexar na Pesquisa', en: 'Index for Search', fr: 'Indexer pour la recherche' }),
+      description: L({
+        pt: 'Indexação do texto extraído para pesquisa imediata na Biblioteca e RAG.',
+        en: 'Indexing extracted text for instant Library search and grounded RAG.',
+        fr: 'Indexation du texte extrait pour la recherche immédiate dans la bibliothèque et le RAG.',
+      }),
+      status: 'pending',
+      detail: L({ pt: 'A aguardar', en: 'Pending', fr: 'En attente' }),
+    },
+    {
+      step: 5,
+      id: 'prepare',
+      title: L({ pt: 'Preparar Leitor & Studio', en: 'Prepare Reader & Studio', fr: 'Préparer Lecteur & Studio' }),
+      description: L({
+        pt: 'Geração de passagens verificáveis para Tutor Kudu, Resumo em 3 Níveis e Áudio.',
+        en: 'Preparing verifiable passages for Tutor Kudu, 3-Level Summary, and Listen Mode.',
+        fr: 'Préparation de passages vérifiables pour Tuteur Kudu, Résumé en 3 niveaux et Mode Écoute.',
+      }),
+      status: 'pending',
+      detail: L({ pt: 'A aguardar', en: 'Pending', fr: 'En attente' }),
+    },
+    {
+      step: 6,
+      id: 'persist',
+      title: L({ pt: 'Guardar na Biblioteca', en: 'Save to Library', fr: 'Enregistrer dans la bibliothèque' }),
+      description: L({
+        pt: 'Persistência privada na conta para recuperação em sessões futuras.',
+        en: 'Private account persistence for seamless recovery across future sessions.',
+        fr: 'Persistance privée sur votre compte pour les sessions futures.',
+      }),
+      status: 'pending',
+      detail: 'Smart Library',
+    },
+  ];
+}
+
+function classifyFile(file: File, locale: AppLocale): QueuedFile {
+  const L = <T,>(map: { pt: T; en: T; fr: T }) => pickLocale(locale, map);
   const lower = file.name.toLowerCase();
   const isPdf = lower.endsWith('.pdf') || file.type === 'application/pdf';
-  const isTxt = lower.endsWith('.txt') || file.type === 'text/plain';
+  const isTxt = lower.endsWith('.txt') || lower.endsWith('.md') || file.type === 'text/plain';
+  const isExcel =
+    lower.endsWith('.xlsx') ||
+    lower.endsWith('.xlsm') ||
+    lower.endsWith('.xls') ||
+    lower.endsWith('.csv') ||
+    lower.endsWith('.tsv') ||
+    file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+    file.type === 'application/vnd.ms-excel.sheet.macroenabled.12' ||
+    file.type === 'application/vnd.ms-excel' ||
+    file.type === 'text/csv' ||
+    file.type === 'text/tab-separated-values';
+  const isPptx =
+    lower.endsWith('.pptx') ||
+    file.type === 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  const isLegacyPpt = lower.endsWith('.ppt') || file.type === 'application/vnd.ms-powerpoint';
   const tooLarge = file.size > MAX_CLIENT_UPLOAD_BYTES;
   const isEmpty = file.size === 0;
 
+  const detectedFormat: QueuedFile['format'] = isPdf
+    ? 'pdf'
+    : isExcel
+      ? 'xlsx'
+      : isPptx
+        ? 'pptx'
+        : isTxt
+          ? 'txt'
+          : 'unsupported';
+
+  const id = `${file.name}_${file.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
   if (isEmpty) {
     return {
-      id: `${file.name}_${file.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id,
       file,
-      format: isPdf ? 'pdf' : isTxt ? 'txt' : 'unsupported',
+      format: detectedFormat,
       valid: false,
-      note: 'Ficheiro vazio (0 B)',
+      note: L({ pt: 'Ficheiro vazio (0 B)', en: 'Empty file (0 B)', fr: 'Fichier vide (0 o)' }),
+      snapshotState: 'pending',
     };
   }
   if (tooLarge) {
     return {
-      id: `${file.name}_${file.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id,
       file,
-      format: isPdf ? 'pdf' : isTxt ? 'txt' : 'unsupported',
+      format: detectedFormat,
       valid: false,
-      note: `Excede ${MAX_CLIENT_UPLOAD_MB} MB`,
+      note: L({
+        pt: `Excede ${MAX_CLIENT_UPLOAD_MB} MB`,
+        en: `Exceeds ${MAX_CLIENT_UPLOAD_MB} MB`,
+        fr: `Dépasse ${MAX_CLIENT_UPLOAD_MB} Mo`,
+      }),
+      snapshotState: 'pending',
+    };
+  }
+  if (isLegacyPpt) {
+    return {
+      id,
+      file,
+      format: 'unsupported',
+      valid: false,
+      note: L({
+        pt: 'Guarde como .pptx (PowerPoint moderno)',
+        en: 'Save as .pptx (modern PowerPoint)',
+        fr: 'Enregistrez en .pptx (PowerPoint moderne)',
+      }),
+      snapshotState: 'pending',
     };
   }
   if (isPdf) {
     return {
-      id: `${file.name}_${file.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id,
       file,
       format: 'pdf',
       valid: true,
-      note: 'PDF verificado',
+      note: L({ pt: 'PDF verificado', en: 'PDF verified', fr: 'PDF vérifié' }),
+      snapshotState: 'reading',
+    };
+  }
+  if (isExcel) {
+    return {
+      id,
+      file,
+      format: 'xlsx',
+      valid: true,
+      note: L({
+        pt: 'Excel / Tabela verificada',
+        en: 'Excel / Spreadsheet verified',
+        fr: 'Excel / Tableur vérifié',
+      }),
+      snapshotState: 'reading',
+    };
+  }
+  if (isPptx) {
+    return {
+      id,
+      file,
+      format: 'pptx',
+      valid: true,
+      note: L({
+        pt: 'PowerPoint (.pptx) verificado',
+        en: 'PowerPoint (.pptx) verified',
+        fr: 'PowerPoint (.pptx) vérifié',
+      }),
+      snapshotState: 'reading',
     };
   }
   if (isTxt) {
     return {
-      id: `${file.name}_${file.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id,
       file,
       format: 'txt',
       valid: true,
-      note: 'TXT verificado',
+      note: L({ pt: 'TXT verificado', en: 'TXT verified', fr: 'TXT vérifié' }),
+      snapshotState: 'reading',
     };
   }
   return {
-    id: `${file.name}_${file.size}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    id,
     file,
     format: 'unsupported',
     valid: false,
-    note: 'Apenas PDF ou TXT na F1',
+    note: L({
+      pt: 'Formatos: PDF, TXT, Excel (.xlsx/.xlsm/.xls/.csv) ou PowerPoint (.pptx)',
+      en: 'Formats: PDF, TXT, Excel (.xlsx/.xlsm/.xls/.csv), or PowerPoint (.pptx)',
+      fr: 'Formats : PDF, TXT, Excel (.xlsx/.xlsm/.xls/.csv) ou PowerPoint (.pptx)',
+    }),
+    snapshotState: 'pending',
   };
 }
 
 export function ImportSourceView() {
   const {
     user,
+    locale,
     activeWorkspace,
+    documents,
     navigate,
     upsertLocalDocument,
     openDocumentReader,
+    openDocumentInStudio,
+    setStudioTab,
+    setTutorDockState,
     pushToast,
+    t,
   } = useApp();
+
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  const defaultDisciplines = useMemo(() => getDefaultDisciplines(locale), [locale]);
+  const defaultPipeline = useMemo(() => getDefaultPipeline(locale), [locale]);
 
   const disciplineOptions = useMemo(() => {
     const userDomains = user?.onboarding?.focusDomains ?? [];
-    return Array.from(new Set([...userDomains, ...DEFAULT_DISCIPLINES]));
-  }, [user?.onboarding?.focusDomains]);
+    return Array.from(new Set([...userDomains, ...defaultDisciplines]));
+  }, [user?.onboarding?.focusDomains, defaultDisciplines]);
 
   const [sourceMode, setSourceMode] = useState<ActiveSourceMode>('document');
   const [discipline, setDiscipline] = useState(
     () =>
       (user?.profileType === 'general_education'
         ? user?.onboarding?.focusDomains?.[0]
-        : undefined) ?? 'Geral',
+        : undefined) ?? defaultDisciplines[0],
   );
   const [customDiscipline, setCustomDiscipline] = useState('');
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
@@ -197,6 +337,9 @@ export function ImportSourceView() {
   // Processing state
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingLabel, setProcessingLabel] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<
+    (UploadProgressInfo & { filename: string }) | null
+  >(null);
   const [lastProcessedDoc, setLastProcessedDoc] = useState<LibraryDocument | null>(null);
   const [batchResults, setBatchResults] = useState<LibraryDocument[]>([]);
   const [uploadErrors, setUploadErrors] = useState<Array<{ filename: string; detail: string }>>([]);
@@ -208,14 +351,54 @@ export function ImportSourceView() {
 
   const addFilesToQueue = (fileList: FileList | File[]) => {
     setUploadErrors([]);
-    const incoming = Array.from(fileList).map(classifyFile);
+    const incoming = Array.from(fileList).map((f) => classifyFile(f, locale));
     setQueuedFiles((prev) => [...prev, ...incoming]);
+
+    // Eagerly snapshot file bytes in memory so OS/Excel/OneDrive file locks never cause ERR_UPLOAD_FILE_CHANGED
+    for (const item of incoming) {
+      if (!item.valid) continue;
+      void item.file
+        .arrayBuffer()
+        .then((buf) => {
+          setQueuedFiles((prev) =>
+            prev.map((q) =>
+              q.id === item.id ? { ...q, buffer: buf, snapshotState: 'ready' } : q,
+            ),
+          );
+        })
+        .catch(() => {
+          setQueuedFiles((prev) =>
+            prev.map((q) =>
+              q.id === item.id
+                ? {
+                    ...q,
+                    snapshotState: 'locked',
+                    note: L({
+                      pt: 'Ficheiro em uso ou só na nuvem — feche no Excel/PowerPoint se falhar',
+                      en: 'File in use or cloud-only — close it in Excel/PowerPoint if upload fails',
+                      fr: 'Fichier ouvert ou uniquement dans le cloud — fermez-le dans Excel/PowerPoint si besoin',
+                    }),
+                  }
+                : q,
+            ),
+          );
+        });
+    }
+
     const invalidCount = incoming.filter((f) => !f.valid).length;
     if (invalidCount > 0) {
       pushToast({
         tone: 'warning',
-        title: 'Formato ou tamanho não suportado',
-        description: `Apenas ficheiros PDF (.pdf) e Texto (.txt) não vazios até ${MAX_CLIENT_UPLOAD_MB} MB podem ser processados.`,
+        title: L({
+          pt: 'Formato ou tamanho não suportado',
+          en: 'Unsupported format or size',
+          fr: 'Format ou taille non pris en charge',
+        }),
+        description: L({
+          pt: `Suportamos PDF (.pdf), Texto (.txt), Excel (.xlsx/.xlsm/.xls/.csv) e PowerPoint (.pptx) até ${MAX_CLIENT_UPLOAD_MB} MB.`,
+          en: `We support PDF (.pdf), Text (.txt), Excel (.xlsx/.xlsm/.xls/.csv), and PowerPoint (.pptx) up to ${MAX_CLIENT_UPLOAD_MB} MB.`,
+          fr: `Formats pris en charge : PDF (.pdf), Texte (.txt), Excel (.xlsx/.xlsm/.xls/.csv) et PowerPoint (.pptx) jusqu’à ${MAX_CLIENT_UPLOAD_MB} Mo.`,
+        }),
       });
     }
   };
@@ -239,13 +422,27 @@ export function ImportSourceView() {
       if (noteTitle.trim().length < 2 || noteContent.trim().length < 10) {
         pushToast({
           tone: 'warning',
-          title: 'Preencha o título e o conteúdo',
-          description: 'Indique um título (mín. 2 caracteres) e texto (mín. 10 caracteres).',
+          title: L({
+            pt: 'Preencha o título e o conteúdo',
+            en: 'Fill in title and content',
+            fr: 'Renseignez le titre et le contenu',
+          }),
+          description: L({
+            pt: 'Indique um título (mín. 2 caracteres) e texto (mín. 10 caracteres).',
+            en: 'Provide a title (min. 2 characters) and text (min. 10 characters).',
+            fr: 'Indiquez un titre (min. 2 caractères) et un texte (min. 10 caractères).',
+          }),
         });
         return;
       }
       setIsProcessing(true);
-      setProcessingLabel(`A guardar apontamento "${noteTitle.trim()}"...`);
+      setProcessingLabel(
+        L({
+          pt: `A guardar apontamento "${noteTitle.trim()}"...`,
+          en: `Saving note "${noteTitle.trim()}"...`,
+          fr: `Enregistrement de la note « ${noteTitle.trim()} »...`,
+        }),
+      );
       try {
         const res = await kudulaApi.createTextDocument({
           workspaceId: activeWorkspace?.id,
@@ -260,14 +457,29 @@ export function ImportSourceView() {
         setNoteContent('');
         pushToast({
           tone: 'success',
-          title: 'Apontamento guardado na biblioteca',
-          description: `"${res.data.title}" (${res.data.wordCount} palavras) está pronto para consulta.`,
+          title: L({
+            pt: 'Apontamento guardado na biblioteca',
+            en: 'Note saved to library',
+            fr: 'Note enregistrée dans la bibliothèque',
+          }),
+          description: L({
+            pt: `"${res.data.title}" (${formatNumber(res.data.wordCount, locale)} palavras) está pronto para consulta.`,
+            en: `"${res.data.title}" (${formatNumber(res.data.wordCount, locale)} words) is ready to read.`,
+            fr: `« ${res.data.title} » (${formatNumber(res.data.wordCount, locale)} mots) est prêt à être consulté.`,
+          }),
         });
       } catch (err) {
         pushToast({
           tone: 'error',
-          title: 'Falha ao guardar texto',
-          description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+          title: L({
+            pt: 'Falha ao guardar texto',
+            en: 'Failed to save text',
+            fr: 'Échec de l’enregistrement du texte',
+          }),
+          description:
+            err instanceof KudulaApiError
+              ? err.problem.detail
+              : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
         });
       } finally {
         setIsProcessing(false);
@@ -279,8 +491,16 @@ export function ImportSourceView() {
     if (validQueue.length === 0) {
       pushToast({
         tone: 'warning',
-        title: 'Nenhum ficheiro válido na fila',
-        description: 'Seleccione pelo menos um ficheiro PDF ou TXT válido para processar.',
+        title: L({
+          pt: 'Nenhum ficheiro válido na fila',
+          en: 'No valid file in queue',
+          fr: 'Aucun fichier valide dans la file',
+        }),
+        description: L({
+          pt: 'Seleccione pelo menos um ficheiro PDF, TXT, Excel ou PowerPoint válido para processar.',
+          en: 'Select at least one valid PDF, TXT, Excel, or PowerPoint file to process.',
+          fr: 'Sélectionnez au moins un fichier PDF, TXT, Excel ou PowerPoint valide à traiter.',
+        }),
       });
       return;
     }
@@ -292,24 +512,63 @@ export function ImportSourceView() {
     const succeededIds = new Set<string>();
 
     for (const item of validQueue) {
-      setProcessingLabel(`A processar ${item.file.name}...`);
+      setProcessingLabel(
+        L({
+          pt: `A enviar ${item.file.name}...`,
+          en: `Uploading ${item.file.name}...`,
+          fr: `Envoi de ${item.file.name}...`,
+        }),
+      );
+      setUploadProgress({ filename: item.file.name, phase: 'reading', percent: 4 });
       try {
         const res = await kudulaApi.uploadDocumentFile({
           file: item.file,
+          preloadedBuffer: item.buffer,
           workspaceId: activeWorkspace?.id,
           discipline: resolvedDiscipline,
           simulateError,
+          onProgress: (info) => {
+            setUploadProgress({ ...info, filename: item.file.name });
+            if (info.phase === 'uploading' && info.totalChunks) {
+              setProcessingLabel(
+                L({
+                  pt: `A enviar ${item.file.name} (${info.uploadedChunks ?? 0}/${info.totalChunks} blocos · ${info.percent}%)`,
+                  en: `Uploading ${item.file.name} (${info.uploadedChunks ?? 0}/${info.totalChunks} chunks · ${info.percent}%)`,
+                  fr: `Envoi de ${item.file.name} (${info.uploadedChunks ?? 0}/${info.totalChunks} blocs · ${info.percent}%)`,
+                }),
+              );
+            } else if (info.phase === 'extracting') {
+              setProcessingLabel(
+                L({
+                  pt: `A extrair texto e estrutura de ${item.file.name}...`,
+                  en: `Extracting text and structure from ${item.file.name}...`,
+                  fr: `Extraction du texte et de la structure de ${item.file.name}...`,
+                }),
+              );
+            }
+          },
         });
         upsertLocalDocument(res.data);
         setLastProcessedDoc(res.data);
         createdList.push(res.data);
         succeededIds.add(item.id);
       } catch (err) {
-        const detail = getReadableApiError(err, 'Não foi possível carregar este ficheiro.');
+        const detail = getReadableApiError(
+          err,
+          L({
+            pt: 'Não foi possível carregar este ficheiro.',
+            en: 'Could not upload this file.',
+            fr: 'Impossible de téléverser ce fichier.',
+          }),
+        );
         failedUploads.push({ filename: item.file.name, detail });
         pushToast({
           tone: 'error',
-          title: `Erro em "${item.file.name}"`,
+          title: L({
+            pt: `Erro em "${item.file.name}"`,
+            en: `Error in "${item.file.name}"`,
+            fr: `Erreur sur « ${item.file.name} »`,
+          }),
           description: detail,
         });
       }
@@ -317,6 +576,7 @@ export function ImportSourceView() {
 
     setIsProcessing(false);
     setProcessingLabel(null);
+    setUploadProgress(null);
     if (failedUploads.length > 0) {
       setUploadErrors(failedUploads);
     }
@@ -329,12 +589,28 @@ export function ImportSourceView() {
         tone: failedCount > 0 ? 'warning' : 'success',
         title:
           failedCount > 0
-            ? `${readyCount} pronto(s), ${failedCount} com erro`
-            : `${readyCount} fonte(s) importada(s) com sucesso`,
+            ? L({
+                pt: `${readyCount} pronto(s), ${failedCount} com erro`,
+                en: `${readyCount} ready, ${failedCount} failed`,
+                fr: `${readyCount} prêt(s), ${failedCount} en erreur`,
+              })
+            : L({
+                pt: `${readyCount} fonte(s) importada(s) com sucesso`,
+                en: `${readyCount} source(s) imported successfully`,
+                fr: `${readyCount} source(s) importée(s) avec succès`,
+              }),
         description:
           failedCount > 0
-            ? 'Pode reprocessar imediatamente o ficheiro com erro no Passo 3 abaixo.'
-            : 'Os documentos foram extraídos e persistidos na sua Smart Library.',
+            ? L({
+                pt: 'Pode reprocessar imediatamente o ficheiro com erro no Passo 3 abaixo.',
+                en: 'You can immediately reprocess the failed file in Step 3 below.',
+                fr: 'Vous pouvez retraiter immédiatement le fichier en erreur à l’étape 3 ci-dessous.',
+              })
+            : L({
+                pt: 'Os documentos foram extraídos e persistidos na sua Smart Library.',
+                en: 'Documents were extracted and persisted in your Smart Library.',
+                fr: 'Les documents ont été extraits et enregistrés dans votre Smart Library.',
+              }),
       });
     }
   };
@@ -350,18 +626,37 @@ export function ImportSourceView() {
         tone: res.data.status === 'ready' ? 'success' : 'warning',
         title:
           res.data.status === 'ready'
-            ? 'Reprocessamento concluído com sucesso'
-            : 'Erro persistiu no ficheiro',
+            ? L({
+                pt: 'Reprocessamento concluído com sucesso',
+                en: 'Reprocessing completed successfully',
+                fr: 'Retraitement réussi',
+              })
+            : L({
+                pt: 'Erro persistiu no ficheiro',
+                en: 'Error persisted on file',
+                fr: 'L’erreur persiste sur le fichier',
+              }),
         description:
           res.data.status === 'ready'
-            ? `"${res.data.title}" (${res.data.wordCount} palavras) está agora pronto na Biblioteca.`
+            ? L({
+                pt: `"${res.data.title}" (${formatNumber(res.data.wordCount, locale)} palavras) está agora pronto na Biblioteca.`,
+                en: `"${res.data.title}" (${formatNumber(res.data.wordCount, locale)} words) is now ready in your Library.`,
+                fr: `« ${res.data.title} » (${formatNumber(res.data.wordCount, locale)} mots) est prêt dans la bibliothèque.`,
+              })
             : res.data.errorMessage,
       });
     } catch (err) {
       pushToast({
         tone: 'error',
-        title: 'Falha ao reprocessar',
-        description: err instanceof KudulaApiError ? err.problem.detail : 'Tente novamente.',
+        title: L({
+          pt: 'Falha ao reprocessar',
+          en: 'Reprocessing failed',
+          fr: 'Échec du retraitement',
+        }),
+        description:
+          err instanceof KudulaApiError
+            ? err.problem.detail
+            : L({ pt: 'Tente novamente.', en: 'Please try again.', fr: 'Veuillez réessayer.' }),
       });
     } finally {
       setReprocessingId(null);
@@ -369,17 +664,26 @@ export function ImportSourceView() {
   };
 
   const activePipeline: DocumentPipelineStage[] = isProcessing
-    ? DEFAULT_PIPELINE.map((stage) => ({
+    ? defaultPipeline.map((stage) => ({
         ...stage,
         status: stage.step === 1 ? 'completed' : stage.step === 2 ? 'active' : 'pending',
         detail:
           stage.step === 1
-            ? 'Integridade validada'
+            ? L({ pt: 'Integridade validada', en: 'Integrity verified', fr: 'Intégrité vérifiée' })
             : stage.step === 2
-              ? 'A extrair texto...'
-              : 'Em fila',
+              ? L({ pt: 'A extrair texto...', en: 'Extracting text...', fr: 'Extraction du texte...' })
+              : L({ pt: 'Em fila', en: 'Queued', fr: 'En file' }),
       }))
-    : (lastProcessedDoc?.pipeline ?? DEFAULT_PIPELINE);
+    : (lastProcessedDoc?.pipeline ?? defaultPipeline).map((stage) => {
+        const localized = defaultPipeline.find((d) => d.id === stage.id);
+        return localized
+          ? {
+              ...stage,
+              title: localized.title,
+              description: localized.description,
+            }
+          : stage;
+      });
 
   const completedStepsCount = activePipeline.filter((s) => s.status === 'completed').length;
 
@@ -394,7 +698,9 @@ export function ImportSourceView() {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Voltar à Biblioteca</span>
+            <span>
+              {L({ pt: 'Voltar à Biblioteca', en: 'Back to Library', fr: 'Retour à la bibliothèque' })}
+            </span>
           </button>
 
           <button
@@ -403,17 +709,30 @@ export function ImportSourceView() {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-action-primary)] hover:underline cursor-pointer"
           >
             <HelpCircle className="h-3.5 w-3.5" />
-            <span>Dúvidas sobre formatos suportados?</span>
+            <span>
+              {L({
+                pt: 'Dúvidas sobre formatos suportados?',
+                en: 'Questions about supported formats?',
+                fr: 'Questions sur les formats pris en charge ?',
+              })}
+            </span>
           </button>
         </div>
 
         {showFormatHelp && (
           <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-4 text-xs text-[var(--color-text-secondary)]">
-            <strong className="text-[var(--color-text-primary)]">Especificações Smart Library:</strong>{' '}
-            Estão activos ficheiros <strong>PDF (.pdf)</strong> (incluindo apresentações com camada de
-            texto e leitura multimodal assistida para slides em imagem até 18 MB) e ficheiros{' '}
-            <strong>Texto (.txt)</strong> em UTF-8 até <strong>{MAX_CLIENT_UPLOAD_MB} MB</strong>, bem
-            como apontamentos colados directamente.
+            <strong className="text-[var(--color-text-primary)]">
+              {L({
+                pt: 'Especificações Smart Library:',
+                en: 'Smart Library Specifications:',
+                fr: 'Spécifications Smart Library :',
+              })}
+            </strong>{' '}
+            {L({
+              pt: `Estão activos ficheiros PDF (.pdf) (incluindo apresentações com camada de texto e leitura multimodal assistida para slides em imagem), Excel (.xlsx, .xls, .csv) com extracção folha a folha, PowerPoint (.pptx) com diapositivos e notas do orador, e Texto (.txt) em UTF-8 até ${MAX_CLIENT_UPLOAD_MB} MB, bem como apontamentos colados directamente.`,
+              en: `Active formats include PDF (.pdf) (including text-layer slides and assisted multimodal reading for image slides), Excel (.xlsx, .xls, .csv) with sheet-by-sheet extraction, PowerPoint (.pptx) with slides and speaker notes, and UTF-8 Text (.txt) up to ${MAX_CLIENT_UPLOAD_MB} MB, plus directly pasted notes.`,
+              fr: `Les formats actifs incluent PDF (.pdf) (y compris diapositives avec couche texte et lecture multimodale assistée), Excel (.xlsx, .xls, .csv) feuille par feuille, PowerPoint (.pptx) avec diapositives et notes du présentateur, et Texte UTF-8 (.txt) jusqu’à ${MAX_CLIENT_UPLOAD_MB} Mo, ainsi que les notes collées directement.`,
+            })}
           </div>
         )}
 
@@ -421,13 +740,17 @@ export function ImportSourceView() {
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-bg-container)] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-action-primary)]">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent-cyan-soft)]" />
-              IMPORTAÇÃO INTELIGENTE · CORE F1
+              {L({
+                pt: 'IMPORTAÇÃO INTELIGENTE · SMART LIBRARY',
+                en: 'SMART IMPORT · SMART LIBRARY',
+                fr: 'IMPORTATION INTELLIGENTE · SMART LIBRARY',
+              })}
             </span>
             <h1 className="mt-2.5 text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text-primary)]">
-              Traz o que queres aprender.
+              {t('import.heroTitle')}
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm text-[var(--color-text-secondary)]">
-              Carrega documentos PDF ou apontamentos de texto (.txt). A Kudula valida o ficheiro, extrai o conteúdo e guarda na tua biblioteca pessoal para qualquer sessão futura.
+              {t('import.heroSub')}
             </p>
           </div>
 
@@ -435,37 +758,48 @@ export function ImportSourceView() {
             <Layers className="h-4 w-4 text-[var(--color-action-primary)]" />
             <div>
               <p className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                Workspace Activo
+                {L({ pt: 'Workspace Activo', en: 'Active Workspace', fr: 'Espace actif' })}
               </p>
               <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                {activeWorkspace?.name ?? 'Workspace Principal'}
+                {activeWorkspace?.name ??
+                  L({ pt: 'Workspace Principal', en: 'Main Workspace', fr: 'Espace principal' })}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* PASSO 1: 6-Card Source Type Selector (Exact SCR-11 structure; PDF/TXT & Pasted Text active in F1) */}
+      {/* PASSO 1: 6-Card Source Type Selector */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="rounded-md bg-[var(--color-bg-navy)] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-              Passo 1
+              {t('import.step1')}
             </span>
             <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Escolhe o tipo de fonte
+              {t('import.step1Title')}
             </h2>
             <span className="text-xs text-[var(--color-text-muted)]">
-              (PDF e Texto activos na F1 · outros formatos planeados para a F2)
+              {t('import.step1Sub')}
             </span>
           </div>
           <span className="font-mono text-[11px] text-[var(--color-action-primary)]">
-            {sourceMode === 'document' ? 'Modo: Ficheiro PDF / TXT' : 'Modo: Texto Colado'}
+            {sourceMode === 'document'
+              ? L({
+                  pt: 'Modo: PDF · TXT · Excel · PPTX',
+                  en: 'Mode: PDF · TXT · Excel · PPTX',
+                  fr: 'Mode : PDF · TXT · Excel · PPTX',
+                })
+              : L({
+                  pt: 'Modo: Texto Colado',
+                  en: 'Mode: Pasted Text',
+                  fr: 'Mode : Texte collé',
+                })}
           </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {/* Card 1: Documento PDF/TXT (Active) */}
+          {/* Card 1: Document */}
           <button
             type="button"
             onClick={() => setSourceMode('document')}
@@ -486,18 +820,20 @@ export function ImportSourceView() {
               )}
             </div>
             <div className="mt-3">
-              <p className="text-sm font-bold text-[var(--color-text-primary)]">Documento</p>
+              <p className="text-sm font-bold text-[var(--color-text-primary)]">
+                {t('import.docCardTitle')}
+              </p>
               <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
-                PDF e TXT até {MAX_CLIENT_UPLOAD_MB} MB. Extracção textual + leitura multimodal de slides.
+                {t('import.docCardDesc')}
               </p>
             </div>
             <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[var(--color-action-primary)]">
-              <BookOpen className="h-3 w-3" />
-              Activo F1 · PDF/TXT
+              <BookOpen className="h-3 w-3 shrink-0" />
+              <span>{t('import.docCardFoot')}</span>
             </span>
           </button>
 
-          {/* Card 2: Texto Colado (Active) */}
+          {/* Card 2: Pasted Text */}
           <button
             type="button"
             onClick={() => setSourceMode('pasted')}
@@ -518,41 +854,63 @@ export function ImportSourceView() {
               )}
             </div>
             <div className="mt-3">
-              <p className="text-sm font-bold text-[var(--color-text-primary)]">Texto Colado</p>
+              <p className="text-sm font-bold text-[var(--color-text-primary)]">
+                {L({ pt: 'Texto Colado', en: 'Pasted Text', fr: 'Texte collé' })}
+              </p>
               <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
-                Apontamentos rápidos, resumos ou excertos guardados como .txt.
+                {L({
+                  pt: 'Apontamentos rápidos, resumos ou excertos guardados como .txt.',
+                  en: 'Quick notes, summaries, or excerpts saved directly as .txt.',
+                  fr: 'Notes rapides, résumés ou extraits enregistrés en .txt.',
+                })}
               </p>
             </div>
             <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-[var(--color-action-primary)]">
               <Sparkles className="h-3 w-3" />
-              Activo F1 · Directo
+              {L({ pt: 'Activo · Directo', en: 'Active · Direct', fr: 'Actif · Direct' })}
             </span>
           </button>
 
-          {/* Cards 3..6: Upcoming Multimodal Formats (Honest Fase F2 roadmap) */}
+          {/* Cards 3..6: Upcoming Multimodal Formats */}
           {[
             {
-              title: 'Imagem / Foto',
-              desc: 'Apontamentos de caderno, quadro branco e esquemas via OCR.',
-              foot: 'OCR · Fase F2',
+              title: L({ pt: 'Imagem / Foto', en: 'Image / Photo', fr: 'Image / Photo' }),
+              desc: L({
+                pt: 'Apontamentos de caderno, quadro branco e esquemas via OCR.',
+                en: 'Notebook pages, whiteboards, and diagrams via OCR.',
+                fr: 'Notes manuscrites, tableaux blancs et schémas via OCR.',
+              }),
+              foot: L({ pt: 'OCR · Próxima fase', en: 'OCR · Next phase', fr: 'OCR · Prochaine phase' }),
               icon: <ImageIcon className="h-4 w-4" />,
             },
             {
-              title: 'Vídeo / YouTube',
-              desc: 'Ligação de aula gravada ou MP4 com transcrição sincronizada.',
-              foot: 'Timestamps · Fase F2',
+              title: L({ pt: 'Vídeo / YouTube', en: 'Video / YouTube', fr: 'Vidéo / YouTube' }),
+              desc: L({
+                pt: 'Ligação de aula gravada ou MP4 com transcrição sincronizada.',
+                en: 'Recorded lecture link or MP4 with synchronized transcript.',
+                fr: 'Lien de cours enregistré ou MP4 avec transcription synchronisée.',
+              }),
+              foot: L({ pt: 'Timestamps · Próxima fase', en: 'Timestamps · Next phase', fr: 'Horodatages · Prochaine phase' }),
               icon: <Video className="h-4 w-4" />,
             },
             {
-              title: 'Áudio ou Voz',
-              desc: 'Gravação de aula ou nota de voz em MP3/M4A transcrita.',
-              foot: 'Transcrição · Fase F2',
+              title: L({ pt: 'Áudio ou Voz', en: 'Audio or Voice', fr: 'Audio ou Voix' }),
+              desc: L({
+                pt: 'Gravação de aula ou nota de voz em MP3/M4A transcrita.',
+                en: 'Transcribed lecture recording or MP3/M4A voice note.',
+                fr: 'Enregistrement de cours ou mémo vocal MP3/M4A transcrit.',
+              }),
+              foot: L({ pt: 'Transcrição · Próxima fase', en: 'Transcription · Next phase', fr: 'Transcription · Prochaine phase' }),
               icon: <Mic className="h-4 w-4" />,
             },
             {
-              title: 'Web / Artigo',
-              desc: 'Artigo científico ou página pública limpa em modo leitura.',
-              foot: 'Reader · Fase F2',
+              title: L({ pt: 'Web / Artigo', en: 'Web / Article', fr: 'Web / Article' }),
+              desc: L({
+                pt: 'Artigo científico ou página pública limpa em modo leitura.',
+                en: 'Scientific article or public web page cleaned in reader mode.',
+                fr: 'Article scientifique ou page web publique en mode lecture.',
+              }),
+              foot: L({ pt: 'Reader · Próxima fase', en: 'Reader · Next phase', fr: 'Lecteur · Prochaine phase' }),
               icon: <Globe className="h-4 w-4" />,
             },
           ].map((card) => (
@@ -565,7 +923,7 @@ export function ImportSourceView() {
                   {card.icon}
                 </div>
                 <span className="rounded bg-[var(--color-bg-surface)] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-[var(--color-text-muted)]">
-                  Em breve
+                  {L({ pt: 'Em breve', en: 'Soon', fr: 'Bientôt' })}
                 </span>
               </div>
               <div className="mt-3">
@@ -588,12 +946,20 @@ export function ImportSourceView() {
       <section className="space-y-3">
         <div className="flex items-center gap-2.5">
           <span className="rounded-md bg-[var(--color-bg-navy)] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-            Passo 2
+            {L({ pt: 'Passo 2', en: 'Step 2', fr: 'Étape 2' })}
           </span>
           <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
             {sourceMode === 'document'
-              ? 'Carrega os teus ficheiros PDF ou TXT'
-              : 'Escreve ou cola o teu apontamento de estudo'}
+              ? L({
+                  pt: 'Carrega os teus ficheiros PDF, TXT, Excel ou PowerPoint',
+                  en: 'Upload your PDF, TXT, Excel, or PowerPoint files',
+                  fr: 'Téléversez vos fichiers PDF, TXT, Excel ou PowerPoint',
+                })
+              : L({
+                  pt: 'Escreve ou cola o teu apontamento de estudo',
+                  en: 'Write or paste your study note',
+                  fr: 'Rédigez ou collez votre note d’étude',
+                })}
           </h2>
         </div>
 
@@ -604,7 +970,7 @@ export function ImportSourceView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                  Disciplina / Cadeira
+                  {L({ pt: 'Disciplina / Cadeira', en: 'Subject / Course', fr: 'Matière / Cours' })}
                 </label>
                 <select
                   value={discipline}
@@ -620,13 +986,21 @@ export function ImportSourceView() {
               </div>
               <div>
                 <label className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                  Ou criar nova disciplina (opcional)
+                  {L({
+                    pt: 'Ou criar nova disciplina (opcional)',
+                    en: 'Or create new subject (optional)',
+                    fr: 'Ou créer une nouvelle matière (optionnel)',
+                  })}
                 </label>
                 <input
                   type="text"
                   value={customDiscipline}
                   onChange={(e) => setCustomDiscipline(e.target.value)}
-                  placeholder="ex: Microeconomia II"
+                  placeholder={L({
+                    pt: 'ex: Microeconomia II',
+                    en: 'e.g. Microeconomics II',
+                    fr: 'ex. Microéconomie II',
+                  })}
                   className="h-9 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 />
               </div>
@@ -651,7 +1025,7 @@ export function ImportSourceView() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".pdf,.txt,application/pdf,text/plain"
+                    accept=".pdf,.txt,.md,.xlsx,.xlsm,.xls,.csv,.pptx,application/pdf,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroenabled.12,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                     multiple
                     className="hidden"
                     onChange={(e) => {
@@ -665,11 +1039,18 @@ export function ImportSourceView() {
                     <CloudUpload className="h-6 w-6" />
                   </div>
                   <h3 className="mt-3.5 text-sm font-bold text-[var(--color-text-primary)]">
-                    Arrasta os teus ficheiros para aqui
+                    {L({
+                      pt: 'Arrasta os teus ficheiros para aqui',
+                      en: 'Drag and drop your files here',
+                      fr: 'Glissez et déposez vos fichiers ici',
+                    })}
                   </h3>
                   <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                    Suporta múltiplos documentos <strong>PDF (.pdf)</strong> (texto e apresentações) e{' '}
-                    <strong>Texto (.txt)</strong> até {MAX_CLIENT_UPLOAD_MB} MB por ficheiro.
+                    {L({
+                      pt: `Suporta PDF (.pdf), Excel (.xlsx, .xlsm, .xls, .csv), PowerPoint (.pptx) e Texto (.txt) até ${MAX_CLIENT_UPLOAD_MB} MB por ficheiro.`,
+                      en: `Supports PDF (.pdf), Excel (.xlsx, .xlsm, .xls, .csv), PowerPoint (.pptx), and Text (.txt) up to ${MAX_CLIENT_UPLOAD_MB} MB per file.`,
+                      fr: `Prend en charge PDF (.pdf), Excel (.xlsx, .xlsm, .xls, .csv), PowerPoint (.pptx) et Texte (.txt) jusqu’à ${MAX_CLIENT_UPLOAD_MB} Mo par fichier.`,
+                    })}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                     <button
@@ -678,17 +1059,65 @@ export function ImportSourceView() {
                       className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 text-xs font-semibold text-[var(--color-text-primary)] shadow-2xs hover:bg-[var(--color-bg-container)] cursor-pointer"
                     >
                       <CloudUpload className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
-                      <span>Escolher ficheiros do computador</span>
+                      <span>
+                        {L({
+                          pt: 'Escolher ficheiros do computador',
+                          en: 'Choose files from computer',
+                          fr: 'Choisir des fichiers sur l’ordinateur',
+                        })}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setSourceMode('pasted')}
                       className="text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-action-primary)] cursor-pointer"
                     >
-                      ou cola texto directamente
+                      {L({
+                        pt: 'ou cola texto directamente',
+                        en: 'or paste text directly',
+                        fr: 'ou collez du texte directement',
+                      })}
                     </button>
                   </div>
                 </div>
+
+                {uploadProgress && (
+                  <div className="rounded-xl border border-[var(--color-action-primary)]/30 bg-[var(--color-bg-subtle)] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-semibold text-[var(--color-text-primary)]">
+                        {uploadProgress.filename}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-bold text-[var(--color-action-primary)] tabular-nums">
+                        {uploadProgress.percent}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-container)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--color-action-primary)] transition-all duration-200"
+                        style={{ width: `${Math.max(4, Math.min(100, uploadProgress.percent))}%` }}
+                      />
+                    </div>
+                    <p className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                      {uploadProgress.phase === 'reading'
+                        ? L({
+                            pt: 'A preparar cópia segura em memória...',
+                            en: 'Preparing secure in-memory snapshot...',
+                            fr: 'Préparation de la copie sécurisée en mémoire...',
+                          })
+                        : uploadProgress.phase === 'uploading'
+                          ? L({
+                              pt: `Envio segmentado em curso (${uploadProgress.uploadedChunks ?? 0}/${uploadProgress.totalChunks ?? 1} blocos com recuperação automática)`,
+                              en: `Chunked upload in progress (${uploadProgress.uploadedChunks ?? 0}/${uploadProgress.totalChunks ?? 1} chunks with automatic retry)`,
+                              fr: `Envoi segmenté en cours (${uploadProgress.uploadedChunks ?? 0}/${uploadProgress.totalChunks ?? 1} blocs avec reprise automatique)`,
+                            })
+                          : L({
+                              pt: 'A validar integridade, extrair texto e indexar na Smart Library...',
+                              en: 'Validating integrity, extracting text, and indexing in Smart Library...',
+                              fr: 'Validation d’intégrité, extraction du texte et indexation dans la Smart Library...',
+                            })}
+                    </p>
+                  </div>
+                )}
 
                 {uploadErrors.length > 0 && (
                   <div
@@ -698,12 +1127,22 @@ export function ImportSourceView() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-[var(--color-status-error)]">
                         <AlertTriangle className="h-4 w-4 shrink-0" />
-                        <span>Diagnóstico de falha na importação</span>
+                        <span>
+                          {L({
+                            pt: 'Diagnóstico de falha na importação',
+                            en: 'Import failure diagnostics',
+                            fr: 'Diagnostic d’échec d’importation',
+                          })}
+                        </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setUploadErrors([])}
-                        aria-label="Fechar aviso de erro"
+                        aria-label={L({
+                          pt: 'Fechar aviso de erro',
+                          en: 'Dismiss error notice',
+                          fr: 'Fermer l’avis d’erreur',
+                        })}
                         className="text-[var(--color-status-error)] hover:opacity-75 cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -723,17 +1162,27 @@ export function ImportSourceView() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider">
                     <span className="font-semibold text-[var(--color-text-muted)]">
-                      FICHEIROS CARREGADOS (FILA DE INGESTÃO)
+                      {L({
+                        pt: 'FICHEIROS CARREGADOS (FILA DE INGESTÃO)',
+                        en: 'STAGED FILES (INGESTION QUEUE)',
+                        fr: 'FICHIERS PRÉPARÉS (FILE D’INGESTION)',
+                      })}
                     </span>
                     <span className="font-semibold text-[var(--color-action-primary)]">
                       {validQueue.length}{' '}
-                      {validQueue.length === 1 ? 'Item Pronto' : 'Itens Prontos'}
+                      {validQueue.length === 1
+                        ? L({ pt: 'Item Pronto', en: 'Item Ready', fr: 'Élément prêt' })
+                        : L({ pt: 'Itens Prontos', en: 'Items Ready', fr: 'Éléments prêts' })}
                     </span>
                   </div>
 
                   {queuedFiles.length === 0 ? (
                     <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-4 py-3 text-xs text-[var(--color-text-muted)]">
-                      Nenhum ficheiro em fila. Seleccione um PDF ou TXT acima para iniciar.
+                      {L({
+                        pt: 'Nenhum ficheiro em fila. Seleccione um PDF, Excel, PowerPoint ou TXT acima para iniciar.',
+                        en: 'No files queued. Select a PDF, Excel, PowerPoint, or TXT file above to start.',
+                        fr: 'Aucun fichier en attente. Sélectionnez un PDF, Excel, PowerPoint ou TXT ci-dessus pour commencer.',
+                      })}
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
@@ -757,7 +1206,7 @@ export function ImportSourceView() {
                                 {item.file.name}
                               </p>
                               <p className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                                {formatBytes(item.file.size)} ·{' '}
+                                {formatBytes(item.file.size, locale)} ·{' '}
                                 <span
                                   className={
                                     item.valid
@@ -772,7 +1221,11 @@ export function ImportSourceView() {
                           </div>
                           <button
                             type="button"
-                            aria-label={`Remover ${item.file.name}`}
+                            aria-label={L({
+                              pt: `Remover ${item.file.name}`,
+                              en: `Remove ${item.file.name}`,
+                              fr: `Retirer ${item.file.name}`,
+                            })}
                             onClick={() => removeQueued(item.id)}
                             className="rounded-lg p-1 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-surface)] hover:text-[var(--color-text-primary)] cursor-pointer"
                           >
@@ -783,7 +1236,7 @@ export function ImportSourceView() {
                     </div>
                   )}
 
-                  {/* Optional Error-State Test Toggle for F1 QA */}
+                  {/* Optional Error-State Test Toggle */}
                   <label className="flex items-center gap-2 pt-1 text-[11px] text-[var(--color-text-muted)] cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -792,7 +1245,11 @@ export function ImportSourceView() {
                       className="rounded accent-[var(--color-action-primary)]"
                     />
                     <span>
-                      Simular erro na Etapa 02 (para validar o estado de erro e o botão Reprocessar)
+                      {L({
+                        pt: 'Simular erro na Etapa 02 (para validar o estado de erro e o botão Reprocessar)',
+                        en: 'Simulate Stage 02 error (to verify error handling and Reprocess action)',
+                        fr: 'Simuler une erreur à l’étape 02 (pour tester la gestion d’erreur et le bouton Retraiter)',
+                      })}
                     </span>
                   </label>
                 </div>
@@ -802,25 +1259,33 @@ export function ImportSourceView() {
               <div className="space-y-3">
                 <div>
                   <label className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                    Título do apontamento
+                    {L({ pt: 'Título do apontamento', en: 'Note title', fr: 'Titre de la note' })}
                   </label>
                   <input
                     type="text"
                     value={noteTitle}
                     onChange={(e) => setNoteTitle(e.target.value)}
-                    placeholder="ex: Resumo — Capítulo 3: Elasticidade e Procura"
+                    placeholder={L({
+                      pt: 'ex: Resumo — Capítulo 3: Elasticidade e Procura',
+                      en: 'e.g. Summary — Chapter 3: Elasticity and Demand',
+                      fr: 'ex. Résumé — Chapitre 3 : Élasticité et demande',
+                    })}
                     className="h-10 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                    Conteúdo de texto
+                    {L({ pt: 'Conteúdo de texto', en: 'Text content', fr: 'Contenu texte' })}
                   </label>
                   <textarea
                     rows={7}
                     value={noteContent}
                     onChange={(e) => setNoteContent(e.target.value)}
-                    placeholder="Cole aqui os seus apontamentos de aula, resumo ou excerto bibliográfico..."
+                    placeholder={L({
+                      pt: 'Cole aqui os seus apontamentos de aula, resumo ou excerto bibliográfico...',
+                      en: 'Paste your lecture notes, summary, or bibliographic excerpt here...',
+                      fr: 'Collez ici vos notes de cours, résumé ou extrait bibliographique...',
+                    })}
                     className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-3.5 text-sm leading-relaxed text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none resize-y"
                   />
                 </div>
@@ -831,67 +1296,132 @@ export function ImportSourceView() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-4">
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--color-text-muted)]">
                 <Lock className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
-                Isolamento privado por conta · Validação SHA-256
+                {L({
+                  pt: 'Isolamento privado por conta · Validação SHA-256',
+                  en: 'Private account isolation · SHA-256 validation',
+                  fr: 'Isolation privée par compte · Validation SHA-256',
+                })}
               </span>
 
               <button
                 type="button"
                 disabled={isProcessing}
                 onClick={handleProcessDocuments}
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-action-dark)] px-5 text-xs font-semibold text-[var(--color-action-dark-text)] shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[var(--color-action-dark)] px-5 text-xs font-semibold text-[var(--color-action-dark-text)] shadow-sm hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <span>
                   {isProcessing
-                    ? processingLabel || 'A processar...'
+                    ? processingLabel ||
+                      L({ pt: 'A processar...', en: 'Processing...', fr: 'Traitement...' })
                     : sourceMode === 'document'
-                      ? 'Processar fontes com a Kudula'
-                      : 'Guardar apontamento na Biblioteca'}
+                      ? L({
+                          pt: 'Processar fontes com a Kudula',
+                          en: 'Process sources with Kudula',
+                          fr: 'Traiter les sources avec Kudula',
+                        })
+                      : L({
+                          pt: 'Guardar apontamento na Biblioteca',
+                          en: 'Save note to Library',
+                          fr: 'Enregistrer la note dans la bibliothèque',
+                        })}
                 </span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Right 5-col Deep Navy Extraction Capabilities Card (Exact SCR-11 match) */}
+          {/* Right 5-col Deep Navy Extraction Capabilities Card */}
           <div className="lg:col-span-5 rounded-2xl bg-[var(--color-bg-navy)] p-6 text-white shadow-sm flex flex-col justify-between gap-5">
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  CAPACIDADES DE EXTRACÇÃO
+                  {L({
+                    pt: 'CAPACIDADES DE EXTRACÇÃO',
+                    en: 'EXTRACTION CAPABILITIES',
+                    fr: 'CAPACITÉS D’EXTRACTION',
+                  })}
                 </span>
                 <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#39B8FD]">
-                  CORE F1
+                  STUDIO F3
                 </span>
               </div>
 
               <h3 className="mt-3 text-xl font-bold text-white">
-                O que a Kudula extrai e prepara
+                {L({
+                  pt: 'O que a Kudula extrai e prepara',
+                  en: 'What Kudula extracts and prepares',
+                  fr: 'Ce que Kudula extrait et prépare',
+                })}
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                Cada documento PDF ou TXT passa por validação estrutural, extracção textual real e armazenamento persistente na sua biblioteca privada.
+                {L({
+                  pt: 'Cada PDF, folha Excel, apresentação PowerPoint ou ficheiro TXT passa por validação estrutural, extracção textual real e armazenamento persistente na tua biblioteca privada.',
+                  en: 'Every PDF, Excel workbook, PowerPoint deck, or TXT file goes through structural validation, real text extraction, and persistent storage in your private library.',
+                  fr: 'Chaque PDF, classeur Excel, présentation PowerPoint ou fichier TXT passe par une validation structurelle, une extraction réelle et un stockage persistant dans votre bibliothèque privée.',
+                })}
               </p>
 
               <ul className="mt-5 space-y-3.5">
                 {[
                   {
-                    title: 'Texto integral e paginação de documentos PDF',
-                    sub: 'Extracção directa da camada textual preservando parágrafos e páginas.',
+                    title: L({
+                      pt: 'Texto integral e paginação de documentos PDF',
+                      en: 'Full text and pagination for PDF documents',
+                      fr: 'Texte intégral et pagination des documents PDF',
+                    }),
+                    sub: L({
+                      pt: 'Extracção directa da camada textual e leitura multimodal assistida de slides.',
+                      en: 'Direct text-layer extraction plus assisted multimodal reading for image slides.',
+                      fr: 'Extraction directe de la couche texte et lecture multimodale assistée des diapositives.',
+                    }),
                   },
                   {
-                    title: 'Normalização limpa de ficheiros TXT e notas',
-                    sub: 'Descodificação UTF-8 com contagem exacta de palavras e caracteres.',
+                    title: L({
+                      pt: 'Folhas e tabelas de Excel (.xlsx, .xls, .csv)',
+                      en: 'Excel sheets and tables (.xlsx, .xls, .csv)',
+                      fr: 'Feuilles et tableaux Excel (.xlsx, .xls, .csv)',
+                    }),
+                    sub: L({
+                      pt: 'Conversão estruturada folha a folha com cabeçalhos e linhas pesquisáveis pelo Tutor Kudu.',
+                      en: 'Structured sheet-by-sheet conversion with headers and rows searchable by Tutor Kudu.',
+                      fr: 'Conversion structurée feuille par feuille avec en-têtes et lignes consultables par Tuteur Kudu.',
+                    }),
                   },
                   {
-                    title: 'Assinatura de integridade SHA-256',
-                    sub: 'Validação de cabeçalho binário (%PDF-) e protecção contra ficheiros inválidos.',
+                    title: L({
+                      pt: 'Diapositivos e notas de PowerPoint (.pptx)',
+                      en: 'PowerPoint slides and speaker notes (.pptx)',
+                      fr: 'Diapositives et notes PowerPoint (.pptx)',
+                    }),
+                    sub: L({
+                      pt: 'Extracção ordenada por diapositivo, títulos e notas do orador prontas para resumo.',
+                      en: 'Ordered extraction by slide, titles, and speaker notes ready for summarization.',
+                      fr: 'Extraction ordonnée par diapositive, titres et notes du présentateur prêts à être résumés.',
+                    }),
                   },
                   {
-                    title: 'Pesquisa imediata por conteúdo e disciplina',
-                    sub: 'Encontre qualquer termo dentro do texto extraído na Smart Library.',
+                    title: L({
+                      pt: 'Assinatura de integridade SHA-256 & normalização TXT',
+                      en: 'SHA-256 integrity signature & TXT normalization',
+                      fr: 'Signature d’intégrité SHA-256 et normalisation TXT',
+                    }),
+                    sub: L({
+                      pt: 'Validação de cabeçalhos binários e protecção contra ficheiros inválidos.',
+                      en: 'Binary header validation and protection against corrupted or invalid files.',
+                      fr: 'Validation des en-têtes binaires et protection contre les fichiers invalides.',
+                    }),
                   },
                   {
-                    title: 'Recuperação entre sessões e reprocessamento',
-                    sub: 'Saia e volte a entrar: os seus documentos mantêm-se intactos e recuperáveis.',
+                    title: L({
+                      pt: 'Integração imediata com Tutor RAG, Resumo e Modo Ouvir',
+                      en: 'Immediate integration with RAG Tutor, Summary, and Listen Mode',
+                      fr: 'Intégration immédiate avec Tuteur RAG, Résumé et Mode Écoute',
+                    }),
+                    sub: L({
+                      pt: 'Abre qualquer documento importado directamente no Learning Studio.',
+                      en: 'Open any imported document directly inside Learning Studio.',
+                      fr: 'Ouvrez tout document importé directement dans le Learning Studio.',
+                    }),
                   },
                 ].map((row) => (
                   <li key={row.title} className="flex items-start gap-2.5">
@@ -907,36 +1437,57 @@ export function ImportSourceView() {
 
             <div className="rounded-xl bg-white/8 px-3.5 py-2.5 font-mono text-[11px] text-slate-300 flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#39B8FD]" />
-              <span>PDF e TXT activos na F1 · DOCX, OCR e multimédia na Fase F2</span>
+              <span>
+                {L({
+                  pt: 'PDF, TXT, Excel e PowerPoint activos · Áudio/Vídeo na próxima fase',
+                  en: 'PDF, TXT, Excel, and PowerPoint active · Audio/Video in next phase',
+                  fr: 'PDF, TXT, Excel et PowerPoint actifs · Audio/Vidéo à la prochaine phase',
+                })}
+              </span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* PASSO 3: 6-Stage Processing Pipeline Visualizer (Exact SCR-11 horizontal strip) */}
+      {/* PASSO 3: 6-Stage Processing Pipeline Visualizer */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="rounded-md bg-[var(--color-bg-navy)] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-              Passo 3
+              {L({ pt: 'Passo 3', en: 'Step 3', fr: 'Étape 3' })}
             </span>
             <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Pipeline de Processamento
+              {L({
+                pt: 'Pipeline de Processamento',
+                en: 'Processing Pipeline',
+                fr: 'Pipeline de traitement',
+              })}
             </h2>
             <span className="text-xs text-[var(--color-text-muted)]">
-              (as 6 etapas de cada fonte)
+              {L({
+                pt: '(as 6 etapas de cada fonte)',
+                en: '(the 6 stages for each source)',
+                fr: '(les 6 étapes pour chaque source)',
+              })}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
             {lastProcessedDoc && (
               <span className="font-mono text-[11px] text-[var(--color-text-secondary)]">
-                Último: <strong className="text-[var(--color-text-primary)]">{lastProcessedDoc.title}</strong>
+                {L({ pt: 'Último:', en: 'Latest:', fr: 'Dernier :' })}{' '}
+                <strong className="text-[var(--color-text-primary)]">{lastProcessedDoc.title}</strong>
               </span>
             )}
             <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--color-action-primary)]">
               <RefreshCw className={`h-3 w-3 ${isProcessing ? 'animate-spin' : ''}`} />
-              <span>Etapas: {completedStepsCount} / 6</span>
+              <span>
+                {L({
+                  pt: `Etapas: ${completedStepsCount} / 6`,
+                  en: `Stages: ${completedStepsCount} / 6`,
+                  fr: `Étapes : ${completedStepsCount} / 6`,
+                })}
+              </span>
             </span>
           </div>
         </div>
@@ -959,7 +1510,9 @@ export function ImportSourceView() {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                    <span className="text-[var(--color-text-muted)]">Etapa 0{stage.step}</span>
+                    <span className="text-[var(--color-text-muted)]">
+                      {L({ pt: `Etapa 0${stage.step}`, en: `Stage 0${stage.step}`, fr: `Étape 0${stage.step}` })}
+                    </span>
                     {isDone && (
                       <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-action-primary)]">
                         <CheckCircle2 className="h-3 w-3" />
@@ -968,17 +1521,19 @@ export function ImportSourceView() {
                     )}
                     {isActive && (
                       <span className="font-semibold text-[var(--color-action-primary)]">
-                        Em curso
+                        {L({ pt: 'Em curso', en: 'Running', fr: 'En cours' })}
                       </span>
                     )}
                     {isFailed && (
                       <span className="inline-flex items-center gap-1 font-semibold text-[var(--color-status-error)]">
                         <AlertTriangle className="h-3 w-3" />
-                        Falhou
+                        {L({ pt: 'Falhou', en: 'Failed', fr: 'Échec' })}
                       </span>
                     )}
                     {stage.status === 'pending' && (
-                      <span className="text-[var(--color-text-muted)]">A aguardar</span>
+                      <span className="text-[var(--color-text-muted)]">
+                        {L({ pt: 'A aguardar', en: 'Pending', fr: 'En attente' })}
+                      </span>
                     )}
                   </div>
 
@@ -1005,7 +1560,7 @@ export function ImportSourceView() {
                     />
                   </div>
                   <p className="truncate font-mono text-[10px] text-[var(--color-text-muted)]">
-                    {stage.detail || 'Pendente'}
+                    {stage.detail || L({ pt: 'Pendente', en: 'Pending', fr: 'En attente' })}
                   </p>
                 </div>
               </div>
@@ -1013,7 +1568,7 @@ export function ImportSourceView() {
           })}
         </div>
 
-        {/* Immediate Result Banner (Success or Error + Reprocess) */}
+        {/* Immediate Result Banner */}
         {batchResults.length > 0 && (
           <div className="space-y-2 pt-1">
             {batchResults.slice(0, 3).map((doc) => (
@@ -1038,10 +1593,26 @@ export function ImportSourceView() {
                         ({doc.format.toUpperCase()} · {doc.discipline})
                       </span>
                     </p>
-                    <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
+                    <p
+                      className={`${
+                        doc.status === 'failed' ? 'break-words leading-relaxed' : 'truncate'
+                      } text-[11px] text-[var(--color-text-secondary)]`}
+                    >
                       {doc.status === 'failed'
                         ? doc.errorMessage
-                        : `${doc.wordCount.toLocaleString('pt-PT')} palavras extraídas · Guardado permanentemente na Biblioteca`}
+                        : `${formatNumber(doc.wordCount, locale)} ${L({
+                            pt: 'palavras extraídas',
+                            en: 'words extracted',
+                            fr: 'mots extraits',
+                          })} · ${
+                            doc.pipeline?.[1]?.detail?.includes('segundo plano')
+                              ? doc.pipeline[1].detail
+                              : L({
+                                  pt: 'Guardado permanentemente na Biblioteca',
+                                  en: 'Permanently saved to Library',
+                                  fr: 'Enregistré durablement dans la bibliothèque',
+                                })
+                          }`}
                     </p>
                   </div>
                 </div>
@@ -1057,7 +1628,9 @@ export function ImportSourceView() {
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${reprocessingId === doc.id ? 'animate-spin' : ''}`}
                       />
-                      <span>Reprocessar agora</span>
+                      <span>
+                        {L({ pt: 'Reprocessar agora', en: 'Reprocess now', fr: 'Retraiter maintenant' })}
+                      </span>
                     </button>
                   ) : (
                     <>
@@ -1066,14 +1639,14 @@ export function ImportSourceView() {
                         onClick={() => openDocumentReader(doc.id)}
                         className="rounded-lg bg-[var(--color-action-primary)] px-3 py-1.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-90 cursor-pointer"
                       >
-                        Abrir Leitor
+                        {L({ pt: 'Abrir Leitor', en: 'Open Reader', fr: 'Ouvrir le lecteur' })}
                       </button>
                       <button
                         type="button"
                         onClick={() => navigate('library')}
                         className="rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] cursor-pointer"
                       >
-                        Ver na Biblioteca
+                        {L({ pt: 'Ver na Biblioteca', en: 'View in Library', fr: 'Voir dans la bibliothèque' })}
                       </button>
                     </>
                   )}
@@ -1084,80 +1657,137 @@ export function ImportSourceView() {
         )}
       </section>
 
-      {/* PASSO 4: Estuda de todas as formas (7-card destination strip + 2 bottom banners matching SCR-11) */}
+      {/* PASSO 4: Estuda de todas as formas */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="rounded-md bg-[var(--color-bg-navy)] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
-              Passo 4
+              {t('import.step4')}
             </span>
             <h2 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Estuda de todas as formas
+              {t('import.step4Title')}
             </h2>
             <span className="text-xs text-[var(--color-text-muted)]">
-              (Destinos conectados à tua biblioteca)
+              {t('import.step4Sub')}
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-          {[
-            {
-              title: 'Reading Workspace',
-              desc: 'Leitura directa do texto extraído com progresso guardado.',
-              cta: 'Abrir Biblioteca',
-              active: true,
-              onClick: () => navigate('library'),
-              icon: <BookOpen className="h-4 w-4" />,
-            },
-            {
-              title: 'Estúdio Cognitivo',
-              desc: 'Organização de fontes e tarefas assíncronas do workspace.',
-              cta: 'Abrir Estúdio',
-              active: true,
-              onClick: () => navigate('studio'),
-              icon: <Layers className="h-4 w-4" />,
-            },
-            {
-              title: 'Tutor Kudu RAG',
-              desc: 'Perguntas com citação directa nas tuas fontes.',
-              cta: 'Fase F2',
-              active: false,
-              icon: <Sparkles className="h-4 w-4" />,
-            },
-            {
-              title: 'Resumo em 3 Níveis',
-              desc: 'Express, Essencial e Exaustivo para exame.',
-              cta: 'Fase F2',
-              active: false,
-              icon: <FileText className="h-4 w-4" />,
-            },
-            {
-              title: 'Quizzes Calibrados',
-              desc: 'Validação conceptual com medição de certeza.',
-              cta: 'Fase F2',
-              active: false,
-              icon: <CheckCircle2 className="h-4 w-4" />,
-            },
-            {
-              title: 'Cartões FSRS',
-              desc: 'Repetição espaçada por disciplina.',
-              cta: 'Fase F2',
-              active: false,
-              icon: <StickyNote className="h-4 w-4" />,
-            },
-            {
-              title: 'Áudio Reflexivo',
-              desc: 'Sínteses em áudio para revisão móvel.',
-              cta: 'Fase F2',
-              active: false,
-              icon: <Headphones className="h-4 w-4" />,
-            },
-          ].map((dest) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          {(() => {
+            const latestReadyDoc =
+              (lastProcessedDoc?.status === 'ready' ? lastProcessedDoc : null) ??
+              batchResults.find((d) => d.status === 'ready') ??
+              documents.find((d) => d.status === 'ready') ??
+              null;
+
+            const launchStudioDestination = (
+              tab: 'reading' | 'overview' | 'summary' | 'listen',
+              openTutor = false,
+            ) => {
+              if (latestReadyDoc) {
+                openDocumentInStudio(latestReadyDoc.id, { tab, openTutor });
+              } else {
+                setStudioTab(tab);
+                if (openTutor) setTutorDockState('expanded');
+                navigate('studio');
+              }
+            };
+
+            return [
+              {
+                title: t('import.dest.reading'),
+                desc: L({
+                  pt: 'Leitura directa do texto extraído com notas marginais e progresso guardado.',
+                  en: 'Direct reading of extracted text with margin notes and saved progress.',
+                  fr: 'Lecture directe du texte extrait avec notes marginales et progression enregistrée.',
+                }),
+                cta: t('import.dest.readingCta'),
+                active: true,
+                onClick: () =>
+                  latestReadyDoc
+                    ? openDocumentInStudio(latestReadyDoc.id, { tab: 'reading', openTutor: false })
+                    : navigate('library'),
+                icon: <BookOpen className="h-4 w-4" />,
+              },
+              {
+                title: t('import.dest.studio'),
+                desc: L({
+                  pt: 'Organização de fontes, análise crítica, grafos e tarefas do workspace.',
+                  en: 'Source organization, critical analysis, graphs, and workspace tasks.',
+                  fr: 'Organisation des sources, analyse critique, graphes et tâches de l’espace.',
+                }),
+                cta: t('import.dest.studioCta'),
+                active: true,
+                onClick: () => launchStudioDestination('overview', false),
+                icon: <Layers className="h-4 w-4" />,
+              },
+              {
+                title: t('import.dest.tutorRag'),
+                desc: L({
+                  pt: 'Perguntas em tempo real com citação directa nas tuas fontes.',
+                  en: 'Real-time questions with direct citations grounded in your sources.',
+                  fr: 'Questions en temps réel avec citations directes ancrées dans vos sources.',
+                }),
+                cta: t('import.dest.tutorRagCta'),
+                active: true,
+                onClick: () => launchStudioDestination('reading', true),
+                icon: <Sparkles className="h-4 w-4" />,
+              },
+              {
+                title: t('import.dest.summary'),
+                desc: L({
+                  pt: 'Em 1 minuto, Essencial e Detalhado com rastreio por página.',
+                  en: '1-Minute, Essential, and Detailed summaries with page tracking.',
+                  fr: 'Résumés En 1 minute, Essentiel et Détaillé avec suivi par page.',
+                }),
+                cta: t('import.dest.summaryCta'),
+                active: true,
+                onClick: () => launchStudioDestination('summary', false),
+                icon: <FileText className="h-4 w-4" />,
+              },
+              {
+                title: t('import.dest.audio'),
+                desc: L({
+                  pt: 'Vozes naturais no teu idioma com teleprompter e pausas socráticas.',
+                  en: 'Natural voices in your language with teleprompter and Socratic pauses.',
+                  fr: 'Voix naturelles dans votre langue avec téléprompteur et pauses socratiques.',
+                }),
+                cta: t('import.dest.audioCta'),
+                active: true,
+                onClick: () => launchStudioDestination('listen', false),
+                icon: <Headphones className="h-4 w-4" />,
+              },
+              {
+                title: t('import.dest.quizzes'),
+                desc: L({
+                  pt: 'Validação conceptual calibrada com medição de certeza.',
+                  en: 'Calibrated concept checks with confidence measurement.',
+                  fr: 'Validation conceptuelle calibrée avec mesure de certitude.',
+                }),
+                cta: t('import.dest.phaseF5'),
+                active: false,
+                icon: <CheckCircle2 className="h-4 w-4" />,
+              },
+              {
+                title: t('import.dest.fsrs'),
+                desc: L({
+                  pt: 'Repetição espaçada inteligente por disciplina.',
+                  en: 'Smart spaced repetition organized by subject.',
+                  fr: 'Répétition espacée intelligente par matière.',
+                }),
+                cta: t('import.dest.phaseF5'),
+                active: false,
+                icon: <StickyNote className="h-4 w-4" />,
+              },
+            ];
+          })().map((dest) => (
             <div
               key={dest.title}
-              className={`rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 flex flex-col justify-between gap-3 ${
-                dest.active ? '' : 'opacity-75'
+              className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-colors ${
+                dest.active
+                  ? 'border-[var(--color-border-default)] bg-[var(--color-bg-surface)] hover:border-[var(--color-action-primary)]/60'
+                  : 'border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/55 opacity-75'
               }`}
             >
               <div>
@@ -1175,10 +1805,10 @@ export function ImportSourceView() {
                 <button
                   type="button"
                   onClick={dest.onClick}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer text-left"
                 >
                   <span>{dest.cta}</span>
-                  <ArrowRight className="h-3 w-3" />
+                  <ArrowRight className="h-3 w-3 shrink-0" />
                 </button>
               ) : (
                 <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
@@ -1189,18 +1819,30 @@ export function ImportSourceView() {
           ))}
         </div>
 
-        {/* Bottom 2-Col Info Callouts (Exact SCR-11 bottom strip) */}
+        {/* Bottom 2-Col Info Callouts */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] p-5 flex items-center justify-between gap-4">
             <div>
               <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--color-action-primary)]">
-                Organização por Cadeira
+                {L({
+                  pt: 'Organização por Cadeira',
+                  en: 'Subject Organization',
+                  fr: 'Organisation par matière',
+                })}
               </p>
               <h3 className="mt-1 text-sm font-bold text-[var(--color-text-primary)]">
-                Junta PDFs e apontamentos no mesmo espaço
+                {L({
+                  pt: 'Junta PDFs e apontamentos no mesmo espaço',
+                  en: 'Combine PDFs and notes in one space',
+                  fr: 'Regroupez PDF et notes dans un même espace',
+                })}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                Agrupa o manual oficial em PDF com os teus apontamentos em texto (.txt) na mesma disciplina para pesquisar tudo num só lugar.
+                {L({
+                  pt: 'Agrupa o manual oficial em PDF com os teus apontamentos em texto (.txt) na mesma disciplina para pesquisar tudo num só lugar.',
+                  en: 'Group your official PDF handbook together with your text notes (.txt) under the same subject to search everything in one place.',
+                  fr: 'Regroupez votre manuel officiel PDF et vos notes texte (.txt) sous la même matière pour tout rechercher au même endroit.',
+                })}
               </p>
             </div>
             <div className="hidden sm:flex items-center gap-2 shrink-0">
@@ -1219,10 +1861,18 @@ export function ImportSourceView() {
             </div>
             <div>
               <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-                E se o ficheiro PDF estiver protegido ou corrompido?
+                {L({
+                  pt: 'E se o ficheiro PDF estiver protegido ou corrompido?',
+                  en: 'What if a PDF file is protected or corrupted?',
+                  fr: 'Et si un fichier PDF est protégé ou corrompu ?',
+                })}
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                A Kudula regista exactamente em que etapa ocorreu o problema sem perder o ficheiro, permitindo reprocessar ou substituir sem bloquear a tua biblioteca.
+                {L({
+                  pt: 'A Kudula regista exactamente em que etapa ocorreu o problema sem perder o ficheiro, permitindo reprocessar ou substituir sem bloquear a tua biblioteca.',
+                  en: 'Kudula logs the exact stage where the issue occurred without losing your file, allowing you to reprocess or replace it without blocking your library.',
+                  fr: 'Kudula indique précisément à quelle étape le problème s’est produit sans perdre le fichier, vous permettant de le retraiter ou le remplacer sans bloquer votre bibliothèque.',
+                })}
               </p>
             </div>
           </div>

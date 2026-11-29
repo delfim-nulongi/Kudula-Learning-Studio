@@ -9,6 +9,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { formatNumber, pickLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 import type {
   LibraryDocument,
   StudioArtifact,
@@ -46,6 +48,8 @@ export function OverviewTab({
   onOpenApprovals,
   onSelectArtifact,
 }: OverviewTabProps) {
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
   const pendingCount = session.approvals.filter((a) => a.status === 'pending').length;
 
   return (
@@ -55,15 +59,21 @@ export function OverviewTab({
         <section className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-default)] pb-5">
           <div className="min-w-0">
             <p className="font-mono text-[11px] text-[var(--color-text-muted)]">
-              Visão Geral do Workspace · {linkedDocuments.length} fonte
-              {linkedDocuments.length === 1 ? '' : 's'} ligada
-              {linkedDocuments.length === 1 ? '' : 's'}
+              {L({
+                pt: `Visão Geral do Workspace · ${linkedDocuments.length} ${linkedDocuments.length === 1 ? 'fonte ligada' : 'fontes ligadas'}`,
+                en: `Workspace Overview · ${linkedDocuments.length} ${linkedDocuments.length === 1 ? 'linked source' : 'linked sources'}`,
+                fr: `Vue d'ensemble de l'espace · ${linkedDocuments.length} ${linkedDocuments.length === 1 ? 'source liée' : 'sources liées'}`,
+              })}
             </p>
             <h2 className="mt-1 text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
               {workspaceName}
             </h2>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-              Síntese consolidada das suas fontes, decisões pedagógicas e artefactos guardados.
+              {L({
+                pt: 'Síntese consolidada das suas fontes, decisões pedagógicas e artefactos guardados.',
+                en: 'Consolidated synthesis of your sources, pedagogical decisions, and saved artifacts.',
+                fr: 'Synthèse consolidée de vos sources, décisions pédagogiques et artefacts enregistrés.',
+              })}
             </p>
           </div>
 
@@ -74,7 +84,7 @@ export function OverviewTab({
               leftIcon={<Plus className="h-3.5 w-3.5" />}
               onClick={onOpenAddSources}
             >
-              Gerir fontes
+              {L({ pt: 'Gerir fontes', en: 'Manage sources', fr: 'Gérer les sources' })}
             </Button>
             <Button
               size="sm"
@@ -84,7 +94,17 @@ export function OverviewTab({
               leftIcon={<Sparkles className="h-3.5 w-3.5" />}
               onClick={onGenerateOverview}
             >
-              {session.overviewSummary ? 'Actualizar Visão Geral' : 'Gerar Visão Geral'}
+              {session.overviewSummary
+                ? L({
+                    pt: 'Actualizar Visão Geral',
+                    en: 'Update Overview',
+                    fr: "Mettre à jour la vue d'ensemble",
+                  })
+                : L({
+                    pt: 'Gerar Visão Geral',
+                    en: 'Generate Overview',
+                    fr: "Générer la vue d'ensemble",
+                  })}
             </Button>
           </div>
         </section>
@@ -94,10 +114,17 @@ export function OverviewTab({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-action-primary)]/40 bg-[var(--color-bg-subtle)] px-4 py-3">
             <div className="text-xs text-[var(--color-text-primary)]">
               <strong>
-                {pendingCount} proposta{pendingCount > 1 ? 's' : ''} do Tutor Kudu aguarda
-                {pendingCount > 1 ? 'm' : ''} a sua aprovação (SCR-98).
+                {L({
+                  pt: `${pendingCount} ${pendingCount === 1 ? 'proposta do Tutor Kudu aguarda' : 'propostas do Tutor Kudu aguardam'} a sua aprovação (SCR-98).`,
+                  en: `${pendingCount} Tutor Kudu ${pendingCount === 1 ? 'proposal awaits' : 'proposals await'} your approval (SCR-98).`,
+                  fr: `${pendingCount} ${pendingCount === 1 ? 'proposition du Tuteur Kudu attend' : 'propositions du Tuteur Kudu attendent'} votre approbation (SCR-98).`,
+                })}
               </strong>{' '}
-              Reveja o contraste antes de aplicar ao workspace.
+              {L({
+                pt: 'Reveja o contraste antes de aplicar ao workspace.',
+                en: 'Review the diff before applying it to the workspace.',
+                fr: "Examinez les différences avant de les appliquer à l'espace de travail.",
+              })}
             </div>
             <Button
               size="sm"
@@ -105,7 +132,7 @@ export function OverviewTab({
               onClick={onOpenApprovals}
               rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
             >
-              Rever agora
+              {L({ pt: 'Rever agora', en: 'Review now', fr: 'Examiner maintenant' })}
             </Button>
           </div>
         )}
@@ -114,12 +141,22 @@ export function OverviewTab({
         <section className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Síntese Consolidada das Fontes
+              {L({
+                pt: 'Síntese Consolidada das Fontes',
+                en: 'Consolidated Source Synthesis',
+                fr: 'Synthèse consolidée des sources',
+              })}
             </h3>
             {user?.safetyProfile?.minorSafeMode && (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-status-success)]">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>Modo Seguro aplicado</span>
+                <span>
+                  {L({
+                    pt: 'Modo Seguro aplicado',
+                    en: 'Safe Mode active',
+                    fr: 'Mode sécurisé actif',
+                  })}
+                </span>
               </span>
             )}
           </div>
@@ -134,7 +171,11 @@ export function OverviewTab({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-[var(--color-border-default)]">
                   <div>
                     <h4 className="text-xs font-bold text-[var(--color-text-primary)] mb-2.5">
-                      Pontos-Chave Identificados
+                      {L({
+                        pt: 'Pontos-Chave Identificados',
+                        en: 'Key Takeaways Identified',
+                        fr: 'Points clés identifiés',
+                      })}
                     </h4>
                     <ul className="space-y-2">
                       {session.keyTakeaways.map((item, idx) => (
@@ -151,7 +192,11 @@ export function OverviewTab({
 
                   <div>
                     <h4 className="text-xs font-bold text-[var(--color-text-primary)] mb-2.5">
-                      Próximos Passos de Estudo
+                      {L({
+                        pt: 'Próximos Passos de Estudo',
+                        en: 'Next Study Steps',
+                        fr: "Prochaines étapes d'étude",
+                      })}
                     </h4>
                     <ol className="space-y-2">
                       {session.nextSteps.map((step, idx) => (
@@ -174,8 +219,16 @@ export function OverviewTab({
             <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] p-6">
               <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
                 {linkedDocuments.length > 0
-                  ? 'Clique em "Gerar Visão Geral" acima para o Tutor Kudu sintetizar as suas fontes ligadas e submeter uma proposta pronta para a sua aprovação em SCR-98.'
-                  : 'Vincule um ou mais PDFs/TXTs da Smart Library para gerar uma síntese estruturada, pontos-chave e próximos passos de estudo.'}
+                  ? L({
+                      pt: 'Clique em "Gerar Visão Geral" acima para o Tutor Kudu sintetizar as suas fontes ligadas e submeter uma proposta pronta para a sua aprovação em SCR-98.',
+                      en: 'Click "Generate Overview" above for Tutor Kudu to synthesize your linked sources and submit a proposal ready for your approval in SCR-98.',
+                      fr: 'Cliquez sur « Générer la vue d\'ensemble » ci-dessus pour que le Tuteur Kudu synthétise vos sources liées et soumette une proposition à votre approbation dans SCR-98.',
+                    })
+                  : L({
+                      pt: 'Vincule um ou mais PDFs/TXTs da Smart Library para gerar uma síntese estruturada, pontos-chave e próximos passos de estudo.',
+                      en: 'Link one or more PDF/TXT files from Smart Library to generate a structured synthesis, key takeaways, and next study steps.',
+                      fr: 'Associez un ou plusieurs fichiers PDF/TXT de la Smart Library pour générer une synthèse structurée, des points clés et les prochaines étapes d’étude.',
+                    })}
               </p>
             </div>
           )}
@@ -185,18 +238,29 @@ export function OverviewTab({
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Fontes Vinculadas neste Estúdio
+              {L({
+                pt: 'Fontes Vinculadas neste Estúdio',
+                en: 'Linked Sources in this Studio',
+                fr: 'Sources liées dans ce Studio',
+              })}
             </h3>
             <span className="font-mono text-xs tabular-nums text-[var(--color-text-muted)]">
-              {linkedDocuments.length} activa{linkedDocuments.length === 1 ? '' : 's'}
+              {L({
+                pt: `${linkedDocuments.length} ${linkedDocuments.length === 1 ? 'activa' : 'activas'}`,
+                en: `${linkedDocuments.length} active`,
+                fr: `${linkedDocuments.length} ${linkedDocuments.length === 1 ? 'active' : 'actives'}`,
+              })}
             </span>
           </div>
 
           {linkedDocuments.length === 0 ? (
             <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 text-center">
               <p className="text-xs text-[var(--color-text-secondary)]">
-                Sem documentos vinculados. Pode conversar com o Tutor Kudu em modo geral ou ligar
-                documentos da Smart Library.
+                {L({
+                  pt: 'Sem documentos vinculados. Pode conversar com o Tutor Kudu em modo geral ou ligar documentos da Smart Library.',
+                  en: 'No linked documents. You can chat with Tutor Kudu in general mode or link documents from Smart Library.',
+                  fr: 'Aucun document lié. Vous pouvez discuter avec le Tuteur Kudu en mode général ou associer des documents depuis la Smart Library.',
+                })}
               </p>
               <Button
                 size="sm"
@@ -205,7 +269,7 @@ export function OverviewTab({
                 leftIcon={<Plus className="h-3.5 w-3.5" />}
                 onClick={onOpenAddSources}
               >
-                Adicionar fontes
+                {L({ pt: 'Adicionar fontes', en: 'Add sources', fr: 'Ajouter des sources' })}
               </Button>
             </div>
           ) : (
@@ -217,8 +281,12 @@ export function OverviewTab({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--color-text-muted)]">
-                      <span>{doc.format.toUpperCase()} · {doc.discipline}</span>
-                      <span className="tabular-nums">{doc.pageCount ?? 1} pág.</span>
+                      <span>
+                        {doc.format.toUpperCase()} · {doc.discipline}
+                      </span>
+                      <span className="tabular-nums">
+                        {doc.pageCount ?? 1} {L({ pt: 'pág.', en: 'pp.', fr: 'p.' })}
+                      </span>
                     </div>
                     <h4 className="mt-1.5 text-sm font-bold text-[var(--color-text-primary)] line-clamp-1">
                       {doc.title}
@@ -230,7 +298,8 @@ export function OverviewTab({
 
                   <div className="flex items-center justify-between border-t border-[var(--color-border-default)] pt-2.5">
                     <span className="font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
-                      {doc.wordCount.toLocaleString('pt-PT')} palavras
+                      {formatNumber(doc.wordCount, locale)}{' '}
+                      {L({ pt: 'palavras', en: 'words', fr: 'mots' })}
                     </span>
                     <button
                       type="button"
@@ -238,7 +307,13 @@ export function OverviewTab({
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
                     >
                       <BookOpen className="h-3.5 w-3.5" />
-                      <span>Abrir no Leitor</span>
+                      <span>
+                        {L({
+                          pt: 'Abrir no Leitor',
+                          en: 'Open in Reader',
+                          fr: 'Ouvrir dans le lecteur',
+                        })}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -251,7 +326,11 @@ export function OverviewTab({
         {session.artifacts.length > 0 && (
           <section className="space-y-3">
             <h3 className="text-sm font-bold text-[var(--color-text-primary)]">
-              Artefactos Guardados na Sessão ({session.artifacts.length})
+              {L({
+                pt: `Artefactos Guardados na Sessão (${session.artifacts.length})`,
+                en: `Saved Session Artifacts (${session.artifacts.length})`,
+                fr: `Artefacts enregistrés dans la session (${session.artifacts.length})`,
+              })}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {session.artifacts.slice(0, 4).map((art) => (

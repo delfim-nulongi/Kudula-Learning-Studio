@@ -9,6 +9,8 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { formatNumber, pickLocale } from '@/src/lib/i18n';
+import { useApp } from '@/src/stores/appContext';
 import type { LibraryDocument } from '@/src/types/contracts';
 
 interface AddSourcesModalProps {
@@ -22,11 +24,6 @@ interface AddSourcesModalProps {
   onNavigateImport: () => void;
 }
 
-/**
- * SCR-46 — Modal Adicionar Fontes da Smart Library
- * Allows searching, filtering, and attaching/detaching the user's private ready PDF/TXT
- * documents into the active Learning Studio workspace.
- */
 export function AddSourcesModal({
   open,
   documents,
@@ -37,9 +34,12 @@ export function AddSourcesModal({
   onSaveSources,
   onNavigateImport,
 }: AddSourcesModalProps) {
+  const { locale } = useApp();
+  const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
   const [selectedIds, setSelectedIds] = useState<string[]>(linkedDocumentIds);
   const [query, setQuery] = useState('');
-  const [formatFilter, setFormatFilter] = useState<'all' | 'pdf' | 'txt'>('all');
+  const [formatFilter, setFormatFilter] = useState<'all' | 'pdf' | 'txt' | 'xlsx' | 'pptx'>('all');
   const [disciplineFilter, setDisciplineFilter] = useState('all');
 
   React.useEffect(() => {
@@ -53,8 +53,8 @@ export function AddSourcesModal({
     for (const d of documents) {
       if (d.discipline) set.add(d.discipline);
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt'));
-  }, [documents]);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, locale));
+  }, [documents, locale]);
 
   const filteredDocs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -100,17 +100,29 @@ export function AddSourcesModal({
               id="scr46-modal-title"
               className="text-base font-bold text-[var(--color-text-primary)]"
             >
-              Adicionar Fontes da Smart Library
+              {L({
+                pt: 'Adicionar Fontes da Smart Library',
+                en: 'Add Sources from Smart Library',
+                fr: 'Ajouter des sources de la Smart Library',
+              })}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-              Seleccione os documentos PDF ou TXT que o Tutor Kudu deve consultar em{' '}
+              {L({
+                pt: 'Seleccione os documentos que o Tutor Kudu deve consultar em ',
+                en: 'Select the documents Tutor Kudu should consult in ',
+                fr: 'Sélectionnez les documents que Tuteur Kudu doit consulter dans ',
+              })}
               <strong className="text-[var(--color-text-primary)]">{workspaceName}</strong>.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fechar selector de fontes"
+            aria-label={L({
+              pt: 'Fechar selector de fontes',
+              en: 'Close source selector',
+              fr: 'Fermer le sélecteur de sources',
+            })}
             className="rounded-lg p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -125,13 +137,17 @@ export function AddSourcesModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Pesquisar na tua biblioteca por título, disciplina ou conteúdo..."
+              placeholder={L({
+                pt: 'Pesquisar na tua biblioteca por título, disciplina ou conteúdo...',
+                en: 'Search your library by title, subject, or content...',
+                fr: 'Rechercher dans votre bibliothèque par titre, matière ou contenu...',
+              })}
               className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] pl-8 pr-3 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
             />
           </div>
 
           <div className="inline-flex items-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-0.5">
-            {(['all', 'pdf', 'txt'] as const).map((fmt) => (
+            {(['all', 'pdf', 'xlsx', 'pptx', 'txt'] as const).map((fmt) => (
               <button
                 key={fmt}
                 type="button"
@@ -142,19 +158,21 @@ export function AddSourcesModal({
                     : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
-                {fmt === 'all' ? 'Todos' : fmt.toUpperCase()}
+                {fmt === 'all' ? L({ pt: 'Todos', en: 'All', fr: 'Tous' }) : fmt.toUpperCase()}
               </button>
             ))}
           </div>
 
           {disciplines.length > 0 && (
             <select
-              aria-label="Filtrar por disciplina"
+              aria-label={L({ pt: 'Filtrar por disciplina', en: 'Filter by subject', fr: 'Filtrer par matière' })}
               value={disciplineFilter}
               onChange={(e) => setDisciplineFilter(e.target.value)}
               className="h-9 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none cursor-pointer"
             >
-              <option value="all">Todas as disciplinas</option>
+              <option value="all">
+                {L({ pt: 'Todas as disciplinas', en: 'All subjects', fr: 'Toutes les matières' })}
+              </option>
               {disciplines.map((disc) => (
                 <option key={disc} value={disc}>
                   {disc}
@@ -170,10 +188,18 @@ export function AddSourcesModal({
             <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-6 py-10 text-center">
               <BookOpen className="mx-auto h-7 w-7 text-[var(--color-text-muted)]" />
               <p className="mt-3 text-sm font-semibold text-[var(--color-text-primary)]">
-                A tua Smart Library ainda não tem documentos
+                {L({
+                  pt: 'A tua Smart Library ainda não tem documentos',
+                  en: 'Your Smart Library has no documents yet',
+                  fr: 'Votre Smart Library ne contient pas encore de documents',
+                })}
               </p>
               <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                Importa um ficheiro PDF ou texto (.txt) para fundamentar as respostas do Tutor Kudu.
+                {L({
+                  pt: 'Importa um ficheiro PDF, Excel, PowerPoint ou texto (.txt) para fundamentar as respostas do Tutor Kudu.',
+                  en: 'Import a PDF, Excel, PowerPoint, or text (.txt) file to ground Tutor Kudu’s answers.',
+                  fr: 'Importez un fichier PDF, Excel, PowerPoint ou texte (.txt) pour fonder les réponses de Tuteur Kudu.',
+                })}
               </p>
               <Button
                 size="sm"
@@ -185,12 +211,20 @@ export function AddSourcesModal({
                   onNavigateImport();
                 }}
               >
-                Importar documento agora
+                {L({
+                  pt: 'Importar documento agora',
+                  en: 'Import document now',
+                  fr: 'Importer un document maintenant',
+                })}
               </Button>
             </div>
           ) : filteredDocs.length === 0 ? (
             <div className="py-10 text-center text-xs text-[var(--color-text-secondary)]">
-              Nenhum documento encontrado para os filtros seleccionados.
+              {L({
+                pt: 'Nenhum documento encontrado para os filtros seleccionados.',
+                en: 'No documents match the selected filters.',
+                fr: 'Aucun document ne correspond aux filtres sélectionnés.',
+              })}
             </div>
           ) : (
             <div className="space-y-2">
@@ -228,8 +262,11 @@ export function AddSourcesModal({
                         </p>
                         <span className="font-mono text-[11px] tabular-nums text-[var(--color-text-muted)]">
                           {doc.format.toUpperCase()} ·{' '}
-                          {doc.pageCount ? `${doc.pageCount} pág.` : 'Texto'} ·{' '}
-                          {doc.wordCount.toLocaleString('pt-PT')} palavras
+                          {doc.pageCount
+                            ? `${doc.pageCount} ${L({ pt: 'pág.', en: 'p.', fr: 'p.' })}`
+                            : L({ pt: 'Texto', en: 'Text', fr: 'Texte' })}{' '}
+                          · {formatNumber(doc.wordCount, locale)}{' '}
+                          {L({ pt: 'palavras', en: 'words', fr: 'mots' })}
                         </span>
                       </div>
                       <p className="mt-1 line-clamp-1 text-xs text-[var(--color-text-secondary)]">
@@ -239,7 +276,11 @@ export function AddSourcesModal({
                         <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-status-error)]">
                           <AlertTriangle className="h-3 w-3" />
                           <span>
-                            Documento com erro na extracção — reprocesse na Smart Library antes de vincular.
+                            {L({
+                              pt: 'Documento com erro na extracção — reprocesse na Smart Library antes de vincular.',
+                              en: 'Document extraction failed — reprocess it in Smart Library before linking.',
+                              fr: 'Erreur d’extraction — retraitez ce document dans la Smart Library avant de le lier.',
+                            })}
                           </span>
                         </p>
                       )}
@@ -257,9 +298,13 @@ export function AddSourcesModal({
             <FileText className="h-4 w-4 text-[var(--color-action-primary)]" />
             <span className="font-mono tabular-nums">
               <strong className="text-[var(--color-text-primary)]">{selectedIds.length}</strong>{' '}
-              fonte{selectedIds.length === 1 ? '' : 's'} seleccionada
-              {selectedIds.length === 1 ? '' : 's'} ·{' '}
-              {selectedWordCount.toLocaleString('pt-PT')} palavras disponíveis
+              {L({
+                pt: `fonte${selectedIds.length === 1 ? '' : 's'} seleccionada${selectedIds.length === 1 ? '' : 's'}`,
+                en: `source${selectedIds.length === 1 ? '' : 's'} selected`,
+                fr: `source${selectedIds.length === 1 ? '' : 's'} sélectionnée${selectedIds.length === 1 ? '' : 's'}`,
+              })}{' '}
+              · {formatNumber(selectedWordCount, locale)}{' '}
+              {L({ pt: 'palavras disponíveis', en: 'words available', fr: 'mots disponibles' })}
             </span>
           </div>
 
@@ -273,10 +318,14 @@ export function AddSourcesModal({
                 onNavigateImport();
               }}
             >
-              Importar novo ficheiro
+              {L({
+                pt: 'Importar novo ficheiro',
+                en: 'Import new file',
+                fr: 'Importer un nouveau fichier',
+              })}
             </Button>
             <Button size="sm" variant="secondary" onClick={onClose} disabled={isSaving}>
-              Cancelar
+              {L({ pt: 'Cancelar', en: 'Cancel', fr: 'Annuler' })}
             </Button>
             <Button
               size="sm"
@@ -284,7 +333,11 @@ export function AddSourcesModal({
               loading={isSaving}
               onClick={() => onSaveSources(selectedIds)}
             >
-              Aplicar fontes ({selectedIds.length})
+              {L({
+                pt: `Aplicar fontes (${selectedIds.length})`,
+                en: `Apply sources (${selectedIds.length})`,
+                fr: `Appliquer les sources (${selectedIds.length})`,
+              })}
             </Button>
           </div>
         </div>

@@ -1,11 +1,22 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import type { SystemReadiness } from '../../src/types/contracts.ts';
+import type {
+  SystemReadiness,
+  WaitlistEntry,
+  WaitlistProfileId,
+} from '../../src/types/contracts.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { sendEnvelope } from '../middleware/requestContext.ts';
 import { foundationStore } from '../repositories/store.ts';
 import { aiOrchestrator } from '../services/ai/modelRegistry.ts';
+import {
+  normalizeAppLocale,
+  pickServerLocale,
+  resolveRequestLocale,
+} from '../services/ai/localePrompt.ts';
 import {
   createFoundationSession,
   loginWithPassword,
@@ -18,10 +29,49 @@ import {
   verifyRecoveryOtp,
 } from '../services/authService.ts';
 import {
+  deleteUserAvatarFileByUrl,
+  MAX_AVATAR_BYTES,
+  resolveUserAvatarFile,
+  saveUserAvatarFile,
+} from '../services/avatarService.ts';
+import {
+  deleteKuduStateVideo,
+  listKuduVideoCatalog,
+  MAX_KUDU_VIDEO_BYTES,
+  resolveKuduStateVideoFile,
+  saveKuduStateVideo,
+} from '../services/kuduVideoService.ts';
+import {
   getCareerHubOverviewForUser,
   getOrCreateCareerProfile,
   updateCareerProfileForUser,
 } from '../services/careerService.ts';
+import {
+  approveCourseForUser,
+  createCourseForUser,
+  deleteCourseForUser,
+  generateCourseCurriculum,
+  getCourseDetailForUser,
+  listCoursesForUser,
+  suggestCourseObjectives,
+  updateCourseForUser,
+} from '../services/courseService.ts';
+import {
+  completeFlashcardSession,
+  completeQuizAttempt,
+  deleteExerciseForUser,
+  generateFlashcardsExercise,
+  generateQuizExercise,
+  getCourseProgressForUser,
+  getExerciseForUser,
+  getLessonProgressForUser,
+  listExercisesForUser,
+  listTelemetryForUser,
+  recordFlashcardReview,
+  recordTelemetryForUser,
+  startExerciseAttempt,
+  submitQuizAnswer,
+} from '../services/activeLearningService.ts';
 import {
   createPastedTextDocument,
   deleteDocumentForUser,
@@ -55,6 +105,8 @@ import {
 import {
   addStudioMarginNote,
   askTutorKudu,
+  askTutorKuduStream,
+  completeSocraticSession,
   decideApprovalProposal,
   deleteStudioArtifact,
   deleteStudioMarginNote,
@@ -63,10 +115,39 @@ import {
   getDocumentChunksForUser,
   getOrCreateStudioSession,
   saveStudioArtifact,
+  updateStudioChatMessage,
   updateStudioProgramManual,
   updateStudioSources,
+  updateTutorPedagogicalMode,
 } from '../services/studioService.ts';
 import { taskEngine } from '../services/taskService.ts';
+import {
+  abortChunkedUploadSession,
+  appendChunkToUploadSession,
+  completeChunkedUploadSession,
+  initChunkedUploadSession,
+} from '../services/uploadSessionService.ts';
+import {
+  clearKuiBehavioralDataForUser,
+  getKuiOverviewForUser,
+  getKuiProfileForUser,
+  recordBehavioralEventForUser,
+  reviewKuiInferenceForUser,
+  submitAssessmentForUser,
+  updateDeclaredPreferencesForUser,
+  updateKuiConsentForUser,
+} from '../services/kui/kuiService.ts';
+import {
+  completeKuduVoiceSession,
+  getKuduVoiceCapabilitiesForUser,
+  issueVoiceSessionTicket,
+  listVoiceSessionsForWorkspace,
+  saveVoiceSessionAsStudioArtifact,
+} from '../services/voice/kuduVoiceService.ts';
+import {
+  listLearningVoiceContextsForUser,
+  recordLearningVoiceSessionAction,
+} from '../services/voice/learningVoiceOrchestrator.ts';
 
 const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
@@ -82,6 +163,7 @@ const createSessionSchema = z
     email: z.string().trim().email('Introduza um endereço de e-mail válido.').max(120).optional(),
     role: z.enum(['student', 'educator', 'researcher', 'admin']).optional(),
     institution: z.string().trim().min(2).max(120).optional(),
+    locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
   })
   .optional();
 
@@ -108,6 +190,7 @@ const registerSchema = z.object({
   gradeLevel: z.string().trim().max(40).optional(),
   ageBand: z.enum(['under_16', '16_to_17', '18_plus', 'unspecified']).optional(),
   guardianContactEmail: optionalGuardianEmailSchema,
+  locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
   password: z
     .string()
     .min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.')
@@ -181,11 +264,14 @@ const updatePreferencesSchema = z.object({
   maxInterruptionsPerDoc: z.number().int().min(0).max(10).optional(),
   fsrsTargetRetention: z.number().int().min(70).max(99).optional(),
   dailyNewCards: z.number().int().min(1).max(100).optional(),
+  kuduMascotVisible: z.boolean().optional(),
+  kuduAnimationMode: z.enum(['full', 'reduced', 'static']).optional(),
+  kuduSoundEffects: z.boolean().optional(),
 });
 
 const updateOnboardingSchema = z.object({
   status: z.enum(['not_started', 'in_progress', 'deferred', 'completed']).optional(),
-  currentStep: z.number().int().min(1).max(4).optional(),
+  currentStep: z.number().int().min(1).max(5).optional(),
   archetype: z.enum(['polymath', 'deep_diver', 'pragmatic']).optional(),
   focusDomains: z.array(z.string().trim().min(1).max(80)).max(12).optional(),
   weeklyRhythm: z.enum(['fluid', 'moderate', 'immersion']).optional(),
@@ -295,11 +381,28 @@ const createTextDocumentSchema = z.object({
   content: z.string().trim().min(10, 'Introduza pelo menos 10 caracteres de conteúdo.').max(250000),
 });
 
+const initChunkedUploadSchema = z.object({
+  workspaceId: z.string().trim().min(2).max(64).optional(),
+  originalFilename: z.string().trim().min(1).max(260),
+  mimeType: z.string().trim().max(160).default('application/octet-stream'),
+  totalBytes: z.number().int().min(1).max(MAX_DOCUMENT_BYTES),
+  totalChunks: z.number().int().min(1).max(420),
+  discipline: z.string().trim().max(64).optional(),
+  title: z.string().trim().max(120).optional(),
+  simulateError: z.boolean().optional(),
+});
+
+const appendUploadChunkSchema = z.object({
+  chunkIndex: z.number().int().min(0).max(420),
+  dataBase64: z.string().min(1).max(1_200_000),
+});
+
 const updateDocumentSchema = z.object({
   title: z.string().trim().min(2).max(120).optional(),
   discipline: z.string().trim().min(1).max(64).optional(),
   readingProgress: z.number().min(0).max(100).optional(),
   markOpened: z.boolean().optional(),
+  extractedText: z.string().max(400_000).optional(),
 });
 
 const createTaskSchema = z.object({
@@ -328,7 +431,23 @@ const studioTutorAskSchema = z.object({
   actionKind: z
     .enum(['chat', 'simplify', 'example', 'summarize', 'exercise', 'compare'])
     .optional(),
+  pedagogicalMode: z.enum(['normal', 'socratic']).optional(),
+  oneOffSocratic: z.boolean().optional(),
+  socraticIntent: z
+    .enum(['standard', 'request_hint', 'request_direct_answer', 'formulate_conclusion'])
+    .optional(),
 });
+
+const studioTutorModeSchema = z.object({
+  mode: z.enum(['normal', 'socratic']),
+});
+
+const studioSocraticCompleteSchema = z
+  .object({
+    studentConclusion: z.string().trim().max(2000).optional(),
+    switchToNormal: z.boolean().optional(),
+  })
+  .optional();
 
 const studioProgramProposalSchema = z
   .object({
@@ -344,7 +463,9 @@ const studioApprovalDecisionSchema = z.object({
 const studioArtifactSchema = z.object({
   title: z.string().trim().min(2, 'Indique um título para o artefacto.').max(140),
   content: z.string().trim().min(5, 'O conteúdo do artefacto não pode estar vazio.').max(40000),
-  kind: z.enum(['summary', 'note', 'exercise', 'program_snapshot']).default('summary'),
+  kind: z
+    .enum(['summary', 'note', 'exercise', 'program_snapshot', 'voice_summary', 'socratic_summary'])
+    .default('summary'),
   messageId: z.string().trim().max(64).optional(),
   citationIds: z.array(z.string().trim().max(64)).max(20).optional(),
 });
@@ -413,7 +534,13 @@ export function createV1Router(): Router {
   router.post('/auth/register', (req, res, next) => {
     try {
       const parsed = registerSchema.parse(req.body);
-      const session = registerAccount(parsed);
+      const headerLoc = req.header('X-Kudula-Locale');
+      const locale =
+        parsed.locale ??
+        (headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
+          ? headerLoc
+          : undefined);
+      const session = registerAccount({ ...parsed, locale });
       sendEnvelope(res, 201, session);
     } catch (err) {
       next(err);
@@ -474,7 +601,13 @@ export function createV1Router(): Router {
   router.post('/auth/session', (req, res, next) => {
     try {
       const parsed = createSessionSchema.parse(req.body ?? {});
-      const session = createFoundationSession(parsed);
+      const headerLoc = req.header('X-Kudula-Locale');
+      const locale =
+        parsed?.locale ??
+        (headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
+          ? headerLoc
+          : undefined);
+      const session = createFoundationSession({ ...(parsed ?? {}), locale });
       sendEnvelope(res, 201, session);
     } catch (err) {
       next(err);
@@ -547,6 +680,151 @@ export function createV1Router(): Router {
     }
   });
 
+  // --- User Profile Avatar Upload, Reset & Confinement-Safe Serving ---
+  const avatarUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_AVATAR_BYTES },
+  });
+
+  router.post(
+    '/users/me/avatar',
+    requireAuth,
+    avatarUpload.single('file'),
+    (req, res, next) => {
+      try {
+        if (!req.file?.buffer) {
+          throw new ApiProblemError({
+            status: 400,
+            code: 'AVATAR_FILE_REQUIRED',
+            title: 'Ficheiro de imagem em falta',
+            detail: 'Seleccione uma imagem PNG, JPG ou WebP até 2 MB.',
+          });
+        }
+        const saved = saveUserAvatarFile(
+          req.authUser!.id,
+          req.file.buffer,
+          req.authUser!.avatarUrl,
+        );
+        const updated = foundationStore.userRepo.updateAvatar(
+          req.authUser!.id,
+          saved.avatarUrl,
+        );
+        if (!updated) {
+          throw new ApiProblemError({
+            status: 404,
+            code: 'USER_NOT_FOUND',
+            title: 'Utilizador não encontrado',
+            detail: 'Não foi possível actualizar o avatar do utilizador.',
+          });
+        }
+        sendEnvelope(res, 200, updated);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.delete('/users/me/avatar', requireAuth, (req, res, next) => {
+    try {
+      deleteUserAvatarFileByUrl(req.authUser!.avatarUrl);
+      const updated = foundationStore.userRepo.updateAvatar(req.authUser!.id, null);
+      if (!updated) {
+        throw new ApiProblemError({
+          status: 404,
+          code: 'USER_NOT_FOUND',
+          title: 'Utilizador não encontrado',
+          detail: 'Não foi possível repor o avatar do utilizador.',
+        });
+      }
+      sendEnvelope(res, 200, updated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/avatars/:filename', (req, res, next) => {
+    try {
+      const resolved = resolveUserAvatarFile(req.params.filename);
+      if (!resolved) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', resolved.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.sendFile(resolved.filePath);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- KUDU Mascot Short State Videos (Server-Cached MP4/WebM Clips) ---
+  const kuduVideoUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_KUDU_VIDEO_BYTES },
+  });
+
+  router.get('/kudu/videos', (_req, res, next) => {
+    try {
+      sendEnvelope(res, 200, listKuduVideoCatalog());
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/kudu/videos/:stateId',
+    requireAuth,
+    kuduVideoUpload.single('file'),
+    (req, res, next) => {
+      try {
+        if (!req.file?.buffer) {
+          throw new ApiProblemError({
+            status: 400,
+            code: 'VIDEO_FILE_REQUIRED',
+            title: 'Ficheiro de vídeo em falta',
+            detail: 'Envie um clipe MP4 ou WebM até 8 MB para este estado do KUDU.',
+          });
+        }
+        const saved = saveKuduStateVideo(req.params.stateId, req.file.buffer);
+        sendEnvelope(res, 200, {
+          item: saved,
+          catalog: listKuduVideoCatalog(),
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.delete('/kudu/videos/:stateId', requireAuth, (req, res, next) => {
+    try {
+      const result = deleteKuduStateVideo(req.params.stateId);
+      sendEnvelope(res, 200, {
+        ...result,
+        catalog: listKuduVideoCatalog(),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/kudu/videos/:stateId/media', (req, res, next) => {
+    try {
+      const found = resolveKuduStateVideoFile(req.params.stateId);
+      if (!found) {
+        res.status(404).end();
+        return;
+      }
+      res.setHeader('Content-Type', found.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.sendFile(found.filePath);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.patch('/users/me/onboarding', requireAuth, (req, res, next) => {
     try {
       const patch = updateOnboardingSchema.parse(req.body);
@@ -582,12 +860,14 @@ export function createV1Router(): Router {
       updatedAt: d.updatedAt,
     }));
     const careerProfile = getOrCreateCareerProfile(req.authUser!);
+    const userIntelligence = getKuiProfileForUser(req.authUser!);
     sendEnvelope(res, 200, {
       exportedAt: new Date().toISOString(),
       schemaVersion: 'kudula-f2-export-v1',
       compliance: 'Lei n.º 22/11 (APD Angola)',
       user: req.authUser!,
       careerProfile,
+      userIntelligence,
       workspaces,
       documents,
     });
@@ -689,6 +969,67 @@ export function createV1Router(): Router {
     },
   );
 
+  // Resumable chunked JSON upload pipeline (proxy-safe for PDF, Excel, PowerPoint, TXT up to 25 MB)
+  router.post('/documents/uploads/init', requireAuth, (req, res, next) => {
+    try {
+      const parsed = initChunkedUploadSchema.parse(req.body);
+      const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
+      const workspaceId =
+        workspaces.find((w) => w.id === parsed.workspaceId)?.id ?? workspaces[0]?.id ?? 'ws_default';
+
+      const session = initChunkedUploadSession({
+        ownerId: req.authUser!.id,
+        workspaceId,
+        originalFilename: parsed.originalFilename,
+        mimeType: parsed.mimeType,
+        totalBytes: parsed.totalBytes,
+        totalChunks: parsed.totalChunks,
+        discipline: parsed.discipline,
+        title: parsed.title,
+        simulateError: parsed.simulateError,
+      });
+      sendEnvelope(res, 201, session);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/documents/uploads/:uploadId/chunk', requireAuth, (req, res, next) => {
+    try {
+      const parsed = appendUploadChunkSchema.parse(req.body);
+      const ack = appendChunkToUploadSession({
+        uploadId: req.params.uploadId,
+        ownerId: req.authUser!.id,
+        chunkIndex: parsed.chunkIndex,
+        dataBase64: parsed.dataBase64,
+      });
+      sendEnvelope(res, 200, ack);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/documents/uploads/:uploadId/complete', requireAuth, async (req, res, next) => {
+    try {
+      const created = await completeChunkedUploadSession({
+        uploadId: req.params.uploadId,
+        ownerId: req.authUser!.id,
+      });
+      sendEnvelope(res, 201, created);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/documents/uploads/:uploadId', requireAuth, (req, res, next) => {
+    try {
+      const result = abortChunkedUploadSession(req.params.uploadId, req.authUser!.id);
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/documents/text', requireAuth, async (req, res, next) => {
     try {
       const parsed = createTextDocumentSchema.parse(req.body);
@@ -722,6 +1063,15 @@ export function createV1Router(): Router {
     try {
       const patch = updateDocumentSchema.parse(req.body);
       const updated = updateDocumentForUser(req.params.id, req.authUser!.id, patch);
+      if (patch.markOpened) {
+        recordBehavioralEventForUser(req.authUser!, {
+          eventType: 'document_opened',
+          module: 'library',
+          activityId: updated.id,
+          properties: { format: updated.format, discipline: updated.discipline },
+          source: 'backend',
+        });
+      }
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
@@ -793,8 +1143,184 @@ export function createV1Router(): Router {
   router.post('/studio/:workspaceId/tutor/ask', requireAuth, async (req, res, next) => {
     try {
       const parsed = studioTutorAskSchema.parse(req.body);
-      const result = await askTutorKudu(req.params.workspaceId, req.authUser!, parsed);
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const userWithLocale = {
+        ...req.authUser!,
+        preferences: { ...req.authUser!.preferences, locale: effectiveLocale },
+      };
+      const result = await askTutorKudu(req.params.workspaceId, userWithLocale, parsed);
       sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Real-time SSE streaming Tutor Kudu endpoint (prevents proxy timeouts and streams tokens live)
+  router.post('/studio/:workspaceId/tutor/ask-stream', requireAuth, async (req, res) => {
+    const reqLocale = resolveRequestLocale(
+      undefined,
+      req.header('x-kudula-locale'),
+      req.authUser?.preferences?.locale,
+    );
+    let parsed: z.infer<typeof studioTutorAskSchema>;
+    try {
+      parsed = studioTutorAskSchema.parse(req.body);
+    } catch (err) {
+      res.status(400).json({
+        type: 'https://kudula.ao/problems/validation_error',
+        title: pickServerLocale(reqLocale, {
+          pt: 'Pedido inválido',
+          en: 'Invalid request',
+          fr: 'Requête invalide',
+        }),
+        status: 400,
+        detail:
+          err instanceof Error
+            ? err.message
+            : pickServerLocale(reqLocale, {
+                pt: 'Dados inválidos para o Tutor Kudu.',
+                en: 'Invalid payload for Tutor Kudu.',
+                fr: 'Données invalides pour le Tuteur Kudu.',
+              }),
+        instance: req.originalUrl,
+        code: 'VALIDATION_ERROR',
+        requestId: res.locals.requestId ?? 'req_stream',
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const writeEvent = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const abortController = new AbortController();
+    // In Node 18+, req.on('close') fires as soon as the POST body finishes reading;
+    // listen on res.on('close') to detect actual client disconnect before res.end().
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
+    const keepalive = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 8_000);
+
+    try {
+      const userWithLocale = {
+        ...req.authUser!,
+        preferences: { ...req.authUser!.preferences, locale: reqLocale },
+      };
+      const result = await askTutorKuduStream(
+        req.params.workspaceId,
+        userWithLocale,
+        parsed,
+        {
+          onStatus: (stage, detail) => writeEvent('status', { stage, detail }),
+          onDelta: (text) => writeEvent('delta', { text }),
+          signal: abortController.signal,
+        },
+      );
+      writeEvent('done', result);
+    } catch (err) {
+      const detail =
+        err instanceof ApiProblemError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : pickServerLocale(reqLocale, {
+                pt: 'Não foi possível concluir a resposta em tempo real.',
+                en: 'Could not complete the real-time response.',
+                fr: 'Impossible de terminer la réponse en temps réel.',
+              });
+      const code = err instanceof ApiProblemError ? err.code : 'AI_STREAM_ERROR';
+      const title =
+        err instanceof ApiProblemError
+          ? err.title
+          : pickServerLocale(reqLocale, {
+              pt: 'Falha temporária no Tutor Kudu',
+              en: 'Temporary Tutor Kudu failure',
+              fr: 'Défaillance temporaire du Tuteur Kudu',
+            });
+      writeEvent('error', { code, title, detail });
+    } finally {
+      clearInterval(keepalive);
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  // Switch Tutor Kudu pedagogical mode (Normal <-> Socratic) preserving conversation history
+  router.patch('/studio/:workspaceId/tutor/mode', requireAuth, (req, res, next) => {
+    try {
+      const parsed = studioTutorModeSchema.parse(req.body ?? {});
+      const updated = updateTutorPedagogicalMode(
+        req.params.workspaceId,
+        req.authUser!.id,
+        parsed.mode,
+      );
+      sendEnvelope(res, 200, updated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Complete active Socratic exploration and generate structured 6-section synthesis + evidence
+  router.post(
+    '/studio/:workspaceId/tutor/socratic/complete',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const parsed = studioSocraticCompleteSchema.parse(req.body ?? {});
+        const effectiveLocale = resolveRequestLocale(
+          undefined,
+          req.header('x-kudula-locale'),
+          req.authUser?.preferences?.locale,
+        );
+        const userWithLocale = {
+          ...req.authUser!,
+          preferences: { ...req.authUser!.preferences, locale: effectiveLocale },
+        };
+        const result = await completeSocraticSession(
+          req.params.workspaceId,
+          userWithLocale,
+          parsed ?? undefined,
+        );
+        sendEnvelope(res, 200, result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Live inline editing of persisted Tutor Kudu responses
+  router.patch('/studio/:workspaceId/messages/:messageId', requireAuth, (req, res, next) => {
+    try {
+      const schema = z.object({
+        content: z.string().trim().min(1, 'O texto não pode ficar vazio.').max(20_000),
+      });
+      const parsed = schema.parse(req.body);
+      const updated = updateStudioChatMessage(
+        req.params.workspaceId,
+        req.authUser!.id,
+        req.params.messageId,
+        parsed.content,
+      );
+      sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
     }
@@ -947,9 +1473,90 @@ export function createV1Router(): Router {
         req.authUser!,
         parsed?.documentId,
       );
+      recordBehavioralEventForUser(req.authUser!, {
+        eventType: 'summary_generated',
+        module: 'studio',
+        contextId: req.params.workspaceId,
+        activityId: parsed?.documentId ?? undefined,
+        properties: { format: 'summary' },
+        source: 'backend',
+      });
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
+    }
+  });
+
+  // SSE streaming endpoint for SCR-17 Layered Summary (flushes immediately so proxies never intercept)
+  router.post('/studio/:workspaceId/summary/generate-stream', requireAuth, async (req, res) => {
+    const schema = z
+      .object({ documentId: z.string().trim().max(64).nullable().optional() })
+      .optional();
+    let parsed: z.infer<typeof schema>;
+    try {
+      parsed = schema.parse(req.body ?? {});
+    } catch (err) {
+      res.status(400).json({
+        type: 'https://kudula.ao/problems/validation_error',
+        title: 'Pedido inválido',
+        status: 400,
+        detail: err instanceof Error ? err.message : 'Parâmetros inválidos para o resumo.',
+        instance: req.originalUrl,
+        code: 'VALIDATION_ERROR',
+        requestId: res.locals.requestId ?? 'req_sum',
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const writeEvent = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const keepalive = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 6_000);
+
+    try {
+      const updated = await generateLayeredSummary(
+        req.params.workspaceId,
+        req.authUser!,
+        parsed?.documentId,
+        (stage) => writeEvent('status', { stage }),
+      );
+      recordBehavioralEventForUser(req.authUser!, {
+        eventType: 'summary_generated',
+        module: 'studio',
+        contextId: req.params.workspaceId,
+        activityId: parsed?.documentId ?? undefined,
+        properties: { format: 'summary', streamed: true },
+        source: 'backend',
+      });
+      writeEvent('done', updated);
+    } catch (err) {
+      const detail =
+        err instanceof ApiProblemError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Não foi possível gerar o resumo em 3 níveis.';
+      const code = err instanceof ApiProblemError ? err.code : 'SUMMARY_STREAM_ERROR';
+      const title =
+        err instanceof ApiProblemError ? err.title : 'Erro ao gerar Resumo em 3 Níveis';
+      writeEvent('error', { code, title, detail });
+    } finally {
+      clearInterval(keepalive);
+      if (!res.writableEnded) {
+        res.end();
+      }
     }
   });
 
@@ -986,6 +1593,14 @@ export function createV1Router(): Router {
         req.authUser!,
         parsed?.documentId,
       );
+      recordBehavioralEventForUser(req.authUser!, {
+        eventType: 'mindmap_generated',
+        module: 'studio',
+        contextId: req.params.workspaceId,
+        activityId: parsed?.documentId ?? undefined,
+        properties: { format: 'mindmap' },
+        source: 'backend',
+      });
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
@@ -1162,6 +1777,14 @@ export function createV1Router(): Router {
         .optional();
       const parsed = schema.parse(req.body ?? {});
       const updated = await prepareListenScript(req.params.workspaceId, req.authUser!, parsed);
+      recordBehavioralEventForUser(req.authUser!, {
+        eventType: 'format_selected',
+        module: 'studio',
+        contextId: req.params.workspaceId,
+        activityId: parsed?.documentId ?? undefined,
+        properties: { format: 'audio_voice', mode: parsed?.mode ?? 'full' },
+        source: 'backend',
+      });
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
@@ -1173,12 +1796,27 @@ export function createV1Router(): Router {
       const schema = z.object({
         text: z.string().trim().min(2).max(1200),
         voiceName: z.enum(['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']).optional(),
+        voiceProfileId: z
+          .enum([
+            'nadia_pt_ao',
+            'ines_pt_pt',
+            'sofia_pt_br',
+            'clara_pt_br',
+            'mateus_pt_ao',
+            'lucas_pt_br',
+          ])
+          .optional(),
       });
       const parsed = schema.parse(req.body);
       const audioRes = await synthesizeListenSegmentAudio(
         req.params.workspaceId,
         req.authUser!.id,
-        parsed,
+        {
+          ...parsed,
+          userLocale: normalizeAppLocale(
+            req.header('x-kudula-locale') || req.authUser?.preferences?.locale,
+          ),
+        },
       );
       sendEnvelope(res, 200, audioRes);
     } catch (err) {
@@ -1212,7 +1850,8 @@ export function createV1Router(): Router {
   // --- Career Hub Architectural Foundation (Prepared F1/F2 -> Full Launch F7) ---
   router.get('/career/overview', requireAuth, (req, res, next) => {
     try {
-      const overview = getCareerHubOverviewForUser(req.authUser!);
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const overview = getCareerHubOverviewForUser(req.authUser!, requestLocale);
       sendEnvelope(res, 200, overview);
     } catch (err) {
       next(err);
@@ -1221,9 +1860,10 @@ export function createV1Router(): Router {
 
   router.patch('/career/profile', requireAuth, (req, res, next) => {
     try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
       const parsed = careerProfileUpdateSchema.parse(req.body);
-      updateCareerProfileForUser(req.authUser!, parsed);
-      const overview = getCareerHubOverviewForUser(req.authUser!);
+      updateCareerProfileForUser(req.authUser!, parsed, requestLocale);
+      const overview = getCareerHubOverviewForUser(req.authUser!, requestLocale);
       sendEnvelope(res, 200, overview);
     } catch (err) {
       next(err);
@@ -1336,6 +1976,342 @@ export function createV1Router(): Router {
     }
   });
 
+  // --- Kudu Voice (V0, V1, V2, V3 Learning Voice + V4–V5 Foundation) ---
+  const learningVoiceInputSchema = z
+    .object({
+      activityType: z.enum(['oral_practice', 'guided_exercise', 'oral_knowledge_check']),
+      topic: z.string().trim().max(180).optional(),
+      socraticEnabled: z.boolean().optional(),
+      documentId: z.string().trim().min(1).max(120).nullable().optional(),
+      courseId: z.string().trim().min(1).max(120).nullable().optional(),
+      moduleId: z.string().trim().min(1).max(120).nullable().optional(),
+      lessonId: z.string().trim().min(1).max(120).nullable().optional(),
+      exerciseId: z.string().trim().min(1).max(120).nullable().optional(),
+    })
+    .optional();
+
+  const voiceTicketSchema = z.object({
+    mode: z
+      .enum([
+        'tutor_contextual',
+        'document_study',
+        'oral_assessment',
+        'career_coaching',
+        'corporate_training',
+      ])
+      .optional(),
+    voiceName: z.enum(['Zephyr', 'Kore', 'Puck', 'Charon', 'Fenrir']).optional(),
+    activeDocumentId: z.string().trim().min(1).max(120).nullable().optional(),
+    activeTab: z.string().trim().max(48).optional(),
+    learningVoice: learningVoiceInputSchema,
+  });
+
+  const learningVoiceEventSchema = z.object({
+    event: z.enum([
+      'hint_requested',
+      'direct_explanation_requested',
+      'retry_requested',
+      'socratic_toggled',
+      'next_question',
+      'activity_completed',
+    ]),
+    socraticEnabled: z.boolean().optional(),
+  });
+
+  const voiceCompleteSchema = z.object({
+    durationSeconds: z.number().min(0).max(14_400).optional(),
+    status: z.enum(['completed', 'fallback_text', 'error']).optional(),
+    syncToChat: z.boolean().optional(),
+    transcript: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(80),
+          role: z.enum(['user', 'tutor']),
+          text: z.string().max(4000),
+          timestamp: z.string().max(64),
+          citations: z.array(z.any()).max(12).optional(),
+        }),
+      )
+      .max(100)
+      .optional(),
+    visualAids: z.array(z.any()).max(40).optional(),
+    citations: z.array(z.any()).max(40).optional(),
+  });
+
+  const voiceArtifactSchema = z.object({
+    title: z.string().trim().min(2).max(140).optional(),
+  });
+
+  router.get('/voice/capabilities', requireAuth, (req, res) => {
+    sendEnvelope(res, 200, getKuduVoiceCapabilitiesForUser(req.authUser!));
+  });
+
+  router.get('/studio/:workspaceId/voice/learning-contexts', requireAuth, (req, res, next) => {
+    try {
+      const data = listLearningVoiceContextsForUser(req.params.workspaceId, req.authUser!);
+      sendEnvelope(res, 200, data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/studio/:workspaceId/voice/sessions', requireAuth, (req, res, next) => {
+    try {
+      const data = listVoiceSessionsForWorkspace(req.params.workspaceId, req.authUser!);
+      sendEnvelope(res, 200, data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/studio/:workspaceId/voice/ticket', requireAuth, (req, res, next) => {
+    try {
+      const input = voiceTicketSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const ticket = issueVoiceSessionTicket({
+        workspaceId: req.params.workspaceId,
+        user: req.authUser!,
+        mode: input.mode,
+        voiceName: input.voiceName,
+        activeDocumentId: input.activeDocumentId,
+        activeTab: input.activeTab,
+        locale: effectiveLocale,
+        learningVoice: input.learningVoice,
+      });
+      sendEnvelope(res, 201, ticket);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/studio/:workspaceId/voice/:voiceSessionId/event', requireAuth, (req, res, next) => {
+    try {
+      const input = learningVoiceEventSchema.parse(req.body ?? {});
+      const voiceSession = recordLearningVoiceSessionAction({
+        workspaceId: req.params.workspaceId,
+        voiceSessionId: req.params.voiceSessionId,
+        user: req.authUser!,
+        event: input.event,
+        socraticEnabled: input.socraticEnabled,
+      });
+      sendEnvelope(res, 200, { voiceSession });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/studio/:workspaceId/voice/:voiceSessionId/complete',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const input = voiceCompleteSchema.parse(req.body ?? {});
+        const effectiveLocale = resolveRequestLocale(
+          undefined,
+          req.header('x-kudula-locale'),
+          req.authUser?.preferences?.locale,
+        );
+        const result = await completeKuduVoiceSession({
+          workspaceId: req.params.workspaceId,
+          voiceSessionId: req.params.voiceSessionId,
+          user: req.authUser!,
+          locale: effectiveLocale,
+          durationSeconds: input.durationSeconds,
+          status: input.status,
+          syncToChat: input.syncToChat,
+          transcript: input.transcript,
+          visualAids: input.visualAids,
+          citations: input.citations,
+        });
+        sendEnvelope(res, 200, result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post('/studio/:workspaceId/voice/:voiceSessionId/artifact', requireAuth, (req, res, next) => {
+    try {
+      const input = voiceArtifactSchema.parse(req.body ?? {});
+      const result = saveVoiceSessionAsStudioArtifact({
+        workspaceId: req.params.workspaceId,
+        voiceSessionId: req.params.voiceSessionId,
+        user: req.authUser!,
+        customTitle: input.title,
+      });
+      sendEnvelope(res, 201, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Kudula User Intelligence (KUI — KUDULA-STR-005: Phases 0, 1 & 2 + Phases 3-6 Architecture) ---
+  const kuiFormatEnum = z.enum([
+    'text',
+    'visual_diagrams',
+    'audio_voice',
+    'video',
+    'practical_examples',
+    'interactive_exercises',
+    'step_by_step',
+    'ai_conversation',
+    'projects',
+    'autonomous_exploration',
+  ]);
+
+  const kuiPreferencesPatchSchema = z.object({
+    preferredFormats: z.array(kuiFormatEnum).min(1).max(5).optional(),
+    preferredDepth: z.enum(['concise', 'balanced', 'deep']).optional(),
+    preferredPace: z.enum(['guided', 'steady', 'accelerated']).optional(),
+    motivationFocus: z.string().trim().max(240).optional(),
+    origin: z.enum(['onboarding', 'settings']).optional(),
+  });
+
+  const kuiAssessmentSubmitSchema = z.object({
+    kind: z.enum(['multiple_intelligences', 'riasec']),
+    answers: z.record(z.string().min(1).max(40), z.number().int().min(1).max(3)),
+  });
+
+  const kuiEventSchema = z.object({
+    eventType: z.enum([
+      'tutor_question',
+      'tutor_simplify',
+      'tutor_example',
+      'tutor_deepen',
+      'tutor_exercise',
+      'tutor_compare',
+      'format_selected',
+      'voice_session_completed',
+      'document_opened',
+      'artifact_saved',
+      'summary_generated',
+      'mindmap_generated',
+      'lesson_completed',
+    ]),
+    module: z.enum([
+      'onboarding',
+      'dashboard',
+      'library',
+      'studio',
+      'tutor_kudu',
+      'kudu_voice',
+      'career',
+      'settings',
+    ]),
+    activityId: z.string().trim().max(80).optional(),
+    contextId: z.string().trim().max(80).optional(),
+    sessionId: z.string().trim().max(80).optional(),
+    properties: z
+      .record(z.string().max(40), z.union([z.string().max(120), z.number(), z.boolean()]))
+      .optional(),
+  });
+
+  const kuiConsentPatchSchema = z.object({
+    behavioralPersonalization: z.boolean().optional(),
+    exploratoryAssessmentsConsent: z.boolean().optional(),
+  });
+
+  const kuiInferenceReviewSchema = z.object({
+    decision: z.enum(['accepted', 'dismissed']),
+  });
+
+  router.get('/kui/profile', requireAuth, (req, res, next) => {
+    try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const overview = getKuiOverviewForUser(req.authUser!, requestLocale);
+      sendEnvelope(res, 200, overview);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/kui/preferences', requireAuth, (req, res, next) => {
+    try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const parsed = kuiPreferencesPatchSchema.parse(req.body ?? {});
+      const overview = updateDeclaredPreferencesForUser(req.authUser!, parsed, requestLocale);
+      sendEnvelope(res, 200, overview);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/kui/assessments', requireAuth, (req, res, next) => {
+    try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const parsed = kuiAssessmentSubmitSchema.parse(req.body);
+      const overview = submitAssessmentForUser(req.authUser!, parsed, requestLocale);
+      sendEnvelope(res, 201, overview);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/kui/events', requireAuth, (req, res, next) => {
+    try {
+      const parsed = kuiEventSchema.parse(req.body);
+      const result = recordBehavioralEventForUser(req.authUser!, {
+        ...parsed,
+        source: 'frontend',
+      });
+      sendEnvelope(res, 202, {
+        recorded: result.recorded,
+        eventId: result.event?.eventId ?? null,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/kui/consent', requireAuth, (req, res, next) => {
+    try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const parsed = kuiConsentPatchSchema.parse(req.body ?? {});
+      const overview = updateKuiConsentForUser(req.authUser!, parsed, requestLocale);
+      sendEnvelope(res, 200, overview);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/kui/inferences/:inferenceId', requireAuth, (req, res, next) => {
+    try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const parsed = kuiInferenceReviewSchema.parse(req.body);
+      const overview = reviewKuiInferenceForUser(
+        req.authUser!,
+        req.params.inferenceId,
+        parsed.decision,
+        requestLocale,
+      );
+      if (!overview) {
+        throw new ApiProblemError({
+          status: 404,
+          code: 'KUI_INFERENCE_NOT_FOUND',
+          title: 'Hypothesis not found',
+          detail: 'The specified behavioral hypothesis does not exist or does not belong to this account.',
+        });
+      }
+      sendEnvelope(res, 200, overview);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/kui/behavioral-data', requireAuth, (req, res, next) => {
+    try {
+      const requestLocale = req.header('x-kudula-locale') || req.authUser?.preferences?.locale;
+      const result = clearKuiBehavioralDataForUser(req.authUser!, requestLocale);
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // --- AI Multi-Provider Orchestration Foundation ---
   router.get('/ai/providers', requireAuth, (_req, res) => {
     sendEnvelope(res, 200, aiOrchestrator.listProviders());
@@ -1359,6 +2335,681 @@ export function createV1Router(): Router {
         parsed?.model,
       );
       sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  const waitlistSubmitSchema = z.object({
+    profile: z.enum(['estudante', 'universitario', 'profissional', 'autodidata']),
+    name: z
+      .string()
+      .trim()
+      .min(2, 'Introduza o seu nome completo (mínimo 2 caracteres).')
+      .max(120, 'O nome é demasiado longo.'),
+    email: z
+      .string()
+      .trim()
+      .email('Introduza um endereço de e-mail válido.')
+      .max(160),
+    phone: z
+      .string()
+      .trim()
+      .min(9, 'Introduza um número de telemóvel/WhatsApp válido (ex: +244 923 000 000).')
+      .max(32),
+  });
+
+  const WAITLIST_DATA_PATH = path.resolve(process.cwd(), 'data', 'waitlist-entries.json');
+  const DEFAULT_WAITLIST_ENTRIES: WaitlistEntry[] = [
+    {
+      id: 'wl_seed_139',
+      queueNumber: 139,
+      profile: 'universitario',
+      name: 'Mateus K. (UAN)',
+      initials: 'MK',
+      affiliationLabel: 'Ensino Superior · Faculdade de Economia',
+      createdAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+    },
+    {
+      id: 'wl_seed_140',
+      queueNumber: 140,
+      profile: 'profissional',
+      name: 'Ana Francisca (Seguros & Risco)',
+      initials: 'AF',
+      affiliationLabel: 'Profissional · Compliance & Finanças',
+      createdAt: new Date(Date.now() - 6 * 60_000).toISOString(),
+    },
+    {
+      id: 'wl_seed_141',
+      queueNumber: 141,
+      profile: 'universitario',
+      name: 'José Maria (ISPTEC)',
+      initials: 'JM',
+      affiliationLabel: 'Ensino Superior · Engenharia',
+      createdAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+    },
+  ];
+
+  const PROFILE_AFFILIATION_LABEL: Record<WaitlistProfileId, string> = {
+    estudante: 'Estudante · Ensino Secundário & Preparatório',
+    universitario: 'Universitário · Licenciatura & Investigação',
+    profissional: 'Profissional · Finanças, Seguros, RH & Gestão',
+    autodidata: 'Autodidata · Aprendizagem Independente',
+  };
+
+  function normalizeWaitlistProfile(raw: string): WaitlistProfileId {
+    if (raw === 'estudante' || raw === 'universitario' || raw === 'profissional' || raw === 'autodidata') {
+      return raw;
+    }
+    if (raw === 'docente') return 'universitario';
+    if (raw === 'mercado') return 'profissional';
+    return 'estudante';
+  }
+
+  function readWaitlistEntries(): WaitlistEntry[] {
+    try {
+      if (fs.existsSync(WAITLIST_DATA_PATH)) {
+        const raw = fs.readFileSync(WAITLIST_DATA_PATH, 'utf8');
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return (parsed as Array<WaitlistEntry & { profile: string }>).map((item) => ({
+            ...item,
+            profile: normalizeWaitlistProfile(item.profile),
+          }));
+        }
+      }
+    } catch {
+      // Fall back to default seed list if unreadable
+    }
+    return [...DEFAULT_WAITLIST_ENTRIES];
+  }
+
+  function writeWaitlistEntries(entries: WaitlistEntry[]): void {
+    try {
+      fs.mkdirSync(path.dirname(WAITLIST_DATA_PATH), { recursive: true });
+      fs.writeFileSync(WAITLIST_DATA_PATH, JSON.stringify(entries.slice(-50), null, 2), 'utf8');
+    } catch {
+      // Best-effort persistence on read-only filesystems
+    }
+  }
+
+  function computeInitials(fullName: string): string {
+    const parts = fullName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (parts.length === 0) return 'KD';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }
+
+  router.get('/waitlist/recent', (_req, res) => {
+    const entries = readWaitlistEntries();
+    const maxQueue = entries.reduce((acc, item) => Math.max(acc, item.queueNumber), 141);
+    sendEnvelope(res, 200, {
+      entries: [...entries].sort((a, b) => b.queueNumber - a.queueNumber).slice(0, 5),
+      nextQueueNumber: maxQueue + 1,
+    });
+  });
+
+  router.post('/waitlist', (req, res, next) => {
+    try {
+      const parsed = waitlistSubmitSchema.parse(req.body ?? {});
+      const entries = readWaitlistEntries();
+      const nextQueueNumber =
+        entries.reduce((acc, item) => Math.max(acc, item.queueNumber), 141) + 1;
+
+      const created: WaitlistEntry = {
+        id: `wl_${Date.now().toString(36)}`,
+        queueNumber: nextQueueNumber,
+        profile: parsed.profile,
+        name: parsed.name,
+        initials: computeInitials(parsed.name),
+        affiliationLabel: PROFILE_AFFILIATION_LABEL[parsed.profile],
+        createdAt: new Date().toISOString(),
+      };
+
+      const updated = [...entries, created];
+      writeWaitlistEntries(updated);
+
+      sendEnvelope(res, 201, {
+        entry: created,
+        recentEntries: [...updated].sort((a, b) => b.queueNumber - a.queueNumber).slice(0, 5),
+        nextQueueNumber: nextQueueNumber + 1,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Sprint S9: SCR-24 Courses / AI Course Builder Básico ---
+  const courseSourceRefSchema = z.object({
+    documentId: z.string().trim().min(2).max(80),
+    documentTitle: z.string().trim().min(1).max(200),
+    pageNumbers: z.array(z.number().int().min(1)).optional(),
+    chunkIds: z.array(z.string().trim().min(1)).optional(),
+    note: z.string().trim().max(240).optional(),
+  });
+
+  const courseSuggestObjectivesSchema = z.object({
+    sourceDocumentIds: z.array(z.string().trim().min(2).max(80)).min(1).max(20),
+    title: z.string().trim().max(160).optional(),
+    description: z.string().trim().max(900).optional(),
+    topic: z.string().trim().max(140).optional(),
+    targetAudience: z
+      .enum(['general_education', 'university', 'professional', 'autodidact'])
+      .optional(),
+    difficultyLevel: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
+  });
+
+  const courseGenerateSchema = z.object({
+    workspaceId: z.string().trim().min(2).max(80).nullable().optional(),
+    sourceDocumentIds: z.array(z.string().trim().min(2).max(80)).min(1).max(20),
+    title: z.string().trim().max(160).optional(),
+    description: z.string().trim().max(900).optional(),
+    topic: z.string().trim().max(140).optional(),
+    targetAudience: z.enum(['general_education', 'university', 'professional', 'autodidact']),
+    difficultyLevel: z.enum(['beginner', 'intermediate', 'advanced']),
+    learningObjectives: z.array(z.string().trim().min(2).max(260)).max(12).default([]),
+  });
+
+  const courseSaveSchema = z.object({
+    workspaceId: z.string().trim().min(2).max(80).nullable().optional(),
+    title: z.string().trim().min(2).max(160),
+    description: z.string().trim().max(1200).default(''),
+    topic: z.string().trim().max(140).default(''),
+    targetAudience: z.enum(['general_education', 'university', 'professional', 'autodidact']),
+    difficultyLevel: z.enum(['beginner', 'intermediate', 'advanced']),
+    learningObjectives: z.array(z.string().trim().min(1).max(260)).max(15).default([]),
+    sourceDocumentIds: z.array(z.string().trim().min(2).max(80)).min(1).max(20),
+    sourceGaps: z.array(z.string().trim().max(300)).max(12).optional(),
+    status: z.enum(['draft', 'ready_for_review', 'approved']).optional(),
+    locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
+    modelUsed: z.string().trim().max(80).optional(),
+    modules: z
+      .array(
+        z.object({
+          id: z.string().trim().min(2).max(80).optional(),
+          title: z.string().trim().min(1).max(180),
+          description: z.string().trim().max(800).default(''),
+          objectives: z.array(z.string().trim().max(260)).max(10).default([]),
+          bloomFocus: z.string().trim().max(100).optional(),
+          estimatedMinutes: z.number().int().min(5).max(1200).optional(),
+          lessons: z
+            .array(
+              z.object({
+                id: z.string().trim().min(2).max(80).optional(),
+                title: z.string().trim().min(1).max(180),
+                description: z.string().trim().max(900).default(''),
+                pedagogicalObjective: z.string().trim().max(360).default(''),
+                keyConcepts: z.array(z.string().trim().max(100)).max(12).default([]),
+                sourceReferences: z.array(courseSourceRefSchema).max(12).default([]),
+                practicalActivity: z.string().trim().max(500).optional(),
+                estimatedMinutes: z.number().int().min(5).max(360).optional(),
+              }),
+            )
+            .max(20)
+            .default([]),
+        }),
+      )
+      .max(15)
+      .default([]),
+  });
+
+  router.get('/courses', requireAuth, (req, res, next) => {
+    try {
+      const workspaceId =
+        typeof req.query.workspaceId === 'string' && req.query.workspaceId.trim().length > 0
+          ? req.query.workspaceId.trim()
+          : undefined;
+      const items = listCoursesForUser(req.authUser!.id, workspaceId);
+      sendEnvelope(res, 200, items);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/courses/suggest-objectives', requireAuth, async (req, res, next) => {
+    try {
+      const parsed = courseSuggestObjectivesSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = await suggestCourseObjectives(req.authUser!, parsed, effectiveLocale);
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/courses/generate', requireAuth, async (req, res, next) => {
+    try {
+      const parsed = courseGenerateSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = await generateCourseCurriculum(req.authUser!, parsed, effectiveLocale);
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/courses/:courseId', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const detail = getCourseDetailForUser(
+        req.params.courseId,
+        req.authUser!.id,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, detail);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/courses', requireAuth, (req, res, next) => {
+    try {
+      const parsed = courseSaveSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        parsed.locale,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const saved = createCourseForUser(req.authUser!, parsed, effectiveLocale);
+      sendEnvelope(res, 201, saved);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/courses/:courseId', requireAuth, (req, res, next) => {
+    try {
+      const parsed = courseSaveSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        parsed.locale,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const saved = updateCourseForUser(
+        req.params.courseId,
+        req.authUser!,
+        parsed,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, saved);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/courses/:courseId/approve', requireAuth, (req, res, next) => {
+    try {
+      const hasBody =
+        req.body && typeof req.body === 'object' && Object.keys(req.body as Record<string, unknown>).length > 0;
+      const parsed = hasBody ? courseSaveSchema.parse(req.body) : undefined;
+      const effectiveLocale = resolveRequestLocale(
+        parsed?.locale,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const approved = approveCourseForUser(
+        req.params.courseId,
+        req.authUser!,
+        parsed,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, approved);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/courses/:courseId', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = deleteCourseForUser(req.params.courseId, req.authUser!.id, effectiveLocale);
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Sprint S10: Active Learning Engine (SCR-35 Flashcards, SCR-36 Quiz, SCR-37 Feedback, Lesson Progress, Telemetry) ---
+  const generateFlashcardsSchema = z.object({
+    workspaceId: z.string().trim().min(2).max(80).nullable().optional(),
+    originType: z.enum(['lesson', 'module', 'course', 'document']),
+    courseId: z.string().trim().min(2).max(80).nullable().optional(),
+    moduleId: z.string().trim().min(2).max(80).nullable().optional(),
+    lessonId: z.string().trim().min(2).max(80).nullable().optional(),
+    sourceDocumentIds: z.array(z.string().trim().min(2).max(80)).max(20).optional(),
+    cardCount: z.number().int().min(3).max(15).default(6),
+    difficultyLevel: z.enum(['beginner', 'intermediate', 'advanced']).default('intermediate'),
+    locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
+    knowledgeFocus: z
+      .enum(['mixed', 'definitions', 'concepts', 'relationships', 'application'])
+      .optional(),
+    requiredForCompletion: z.boolean().optional(),
+  });
+
+  const generateQuizSchema = z.object({
+    workspaceId: z.string().trim().min(2).max(80).nullable().optional(),
+    originType: z.enum(['lesson', 'module', 'course', 'document']),
+    courseId: z.string().trim().min(2).max(80).nullable().optional(),
+    moduleId: z.string().trim().min(2).max(80).nullable().optional(),
+    lessonId: z.string().trim().min(2).max(80).nullable().optional(),
+    sourceDocumentIds: z.array(z.string().trim().min(2).max(80)).max(20).optional(),
+    questionCount: z.number().int().min(3).max(10).default(5),
+    difficultyLevel: z.enum(['beginner', 'intermediate', 'advanced']).default('intermediate'),
+    locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
+    requiredForCompletion: z.boolean().optional(),
+  });
+
+  const submitQuizAnswerSchema = z.object({
+    attemptId: z.string().trim().min(2).max(80).optional(),
+    questionId: z.string().trim().min(2).max(80),
+    selectedOptionId: z.enum(['A', 'B', 'C', 'D']),
+    confidenceLevel: z.enum(['certain', 'fairly_sure', 'guessing']).optional(),
+    responseTimeMs: z.number().int().min(0).max(3_600_000).optional(),
+  });
+
+  const completeAttemptSchema = z.object({
+    attemptId: z.string().trim().min(2).max(80),
+    durationSeconds: z.number().int().min(0).max(86_400).optional(),
+  });
+
+  const recordFlashcardReviewSchema = z.object({
+    attemptId: z.string().trim().min(2).max(80).optional(),
+    cardId: z.string().trim().min(2).max(80),
+    rating: z.enum(['known', 'needs_review']),
+    responseTimeMs: z.number().int().min(0).max(3_600_000).optional(),
+  });
+
+  const recordLearningTelemetrySchema = z.object({
+    courseId: z.string().trim().min(2).max(80).nullable().optional(),
+    moduleId: z.string().trim().min(2).max(80).nullable().optional(),
+    lessonId: z.string().trim().min(2).max(80).nullable().optional(),
+    exerciseId: z.string().trim().min(2).max(80).nullable().optional(),
+    eventType: z.enum([
+      'exercise_opened',
+      'exercise_started',
+      'question_presented',
+      'answer_selected',
+      'answer_submitted',
+      'answer_correct',
+      'answer_incorrect',
+      'feedback_viewed',
+      'flashcard_revealed',
+      'flashcard_known',
+      'flashcard_needs_review',
+      'exercise_completed',
+      'lesson_progress_updated',
+      'socratic_mode_enabled',
+      'socratic_mode_disabled',
+      'socratic_session_started',
+      'socratic_question_asked',
+      'socratic_answer_submitted',
+      'socratic_hint_requested',
+      'socratic_direct_answer_requested',
+      'socratic_feedback_generated',
+      'socratic_session_completed',
+      'socratic_summary_generated',
+    ]),
+    result: z.string().trim().max(120).optional(),
+    durationMs: z.number().int().min(0).max(3_600_000).optional(),
+  });
+
+  router.get('/exercises', requireAuth, (req, res, next) => {
+    try {
+      const strQuery = (val: unknown): string | undefined =>
+        typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
+      const rawType = strQuery(req.query.exerciseType);
+      const exerciseType =
+        rawType === 'flashcards' || rawType === 'multiple_choice_quiz' ? rawType : undefined;
+      const items = listExercisesForUser(req.authUser!.id, {
+        workspaceId: strQuery(req.query.workspaceId),
+        courseId: strQuery(req.query.courseId),
+        moduleId: strQuery(req.query.moduleId),
+        lessonId: strQuery(req.query.lessonId),
+        exerciseType,
+      });
+      sendEnvelope(res, 200, items);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/flashcards/generate', requireAuth, async (req, res, next) => {
+    try {
+      const parsed = generateFlashcardsSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        parsed.locale,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const created = await generateFlashcardsExercise(req.authUser!, parsed, effectiveLocale);
+      sendEnvelope(res, 201, created);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/quiz/generate', requireAuth, async (req, res, next) => {
+    try {
+      const parsed = generateQuizSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        parsed.locale,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const created = await generateQuizExercise(req.authUser!, parsed, effectiveLocale);
+      sendEnvelope(res, 201, created);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/exercises/:exerciseId', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const item = getExerciseForUser(req.params.exerciseId, req.authUser!.id, effectiveLocale);
+      sendEnvelope(res, 200, item);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/exercises/:exerciseId', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = deleteExerciseForUser(
+        req.params.exerciseId,
+        req.authUser!.id,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/:exerciseId/attempts', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const attempt = startExerciseAttempt(req.authUser!, req.params.exerciseId, effectiveLocale);
+      sendEnvelope(res, 201, attempt);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/:exerciseId/quiz/answer', requireAuth, (req, res, next) => {
+    try {
+      const parsed = submitQuizAnswerSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = submitQuizAnswer(
+        req.authUser!,
+        req.params.exerciseId,
+        parsed,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/:exerciseId/quiz/complete', requireAuth, (req, res, next) => {
+    try {
+      const parsed = completeAttemptSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = completeQuizAttempt(
+        req.authUser!,
+        req.params.exerciseId,
+        parsed,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/:exerciseId/flashcards/review', requireAuth, (req, res, next) => {
+    try {
+      const parsed = recordFlashcardReviewSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = recordFlashcardReview(
+        req.authUser!,
+        req.params.exerciseId,
+        parsed,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/exercises/:exerciseId/flashcards/complete', requireAuth, (req, res, next) => {
+    try {
+      const parsed = completeAttemptSchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const result = completeFlashcardSession(
+        req.authUser!,
+        req.params.exerciseId,
+        parsed,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/lessons/:lessonId/progress', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const progress = getLessonProgressForUser(
+        req.authUser!.id,
+        req.params.lessonId,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, progress);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/courses/:courseId/progress', requireAuth, (req, res, next) => {
+    try {
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const overview = getCourseProgressForUser(
+        req.authUser!.id,
+        req.params.courseId,
+        effectiveLocale,
+      );
+      sendEnvelope(res, 200, overview);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/telemetry/learning', requireAuth, (req, res, next) => {
+    try {
+      const parsed = recordLearningTelemetrySchema.parse(req.body ?? {});
+      const effectiveLocale = resolveRequestLocale(
+        undefined,
+        req.header('x-kudula-locale'),
+        req.authUser?.preferences?.locale,
+      );
+      const event = recordTelemetryForUser(req.authUser!.id, parsed, effectiveLocale);
+      sendEnvelope(res, 201, event);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/telemetry/learning', requireAuth, (req, res, next) => {
+    try {
+      const strQuery = (val: unknown): string | undefined =>
+        typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
+      const limitRaw = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : 100;
+      const events = listTelemetryForUser(req.authUser!.id, {
+        exerciseId: strQuery(req.query.exerciseId),
+        lessonId: strQuery(req.query.lessonId),
+        limit: Number.isFinite(limitRaw) ? Math.max(1, Math.min(200, limitRaw)) : 100,
+      });
+      sendEnvelope(res, 200, events);
     } catch (err) {
       next(err);
     }
