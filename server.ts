@@ -6,9 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { closeDatabasePool, pingDatabase } from './server/db/postgres.ts';
 import { notFoundApiHandler, rfc9457ErrorHandler } from './server/middleware/errorHandler.ts';
 import { requestContextMiddleware } from './server/middleware/requestContext.ts';
+import {
+  corsPolicyMiddleware,
+  csrfOriginProtectionMiddleware,
+  securityHeadersMiddleware,
+} from './server/middleware/security.ts';
 import { foundationStore } from './server/repositories/store.ts';
 import { createV1Router } from './server/routes/v1.ts';
 import { aiOrchestrator } from './server/services/ai/modelRegistry.ts';
+import { assertSessionSecretReady } from './server/services/authService.ts';
 import { isResendEmailConfigured } from './server/services/emailService.ts';
 import { apiLatencyLoggingMiddleware, structuredLogger } from './server/services/logger.ts';
 import { checkStorageHealth, initializeStorageBackend } from './server/services/storageService.ts';
@@ -39,15 +45,22 @@ process.on('uncaughtException', (err) => {
 });
 
 async function startServer(): Promise<void> {
+  // Fail fast in production if SESSION_SECRET is missing or weak
+  assertSessionSecretReady();
+
   // Initialize Supabase/PostgreSQL connection, pgvector extension, unified schema & hydration
   await foundationStore.initialize();
   await initializeStorageBackend();
 
   const app = express();
 
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '2mb' }));
+  app.use(securityHeadersMiddleware);
   app.use(requestContextMiddleware);
+  app.use(corsPolicyMiddleware);
+  app.use(csrfOriginProtectionMiddleware);
+  app.use(express.json({ limit: '2mb' }));
   app.use(apiLatencyLoggingMiddleware);
 
   // Operational Health Endpoint — actively verifies PostgreSQL & Supabase Storage connectivity

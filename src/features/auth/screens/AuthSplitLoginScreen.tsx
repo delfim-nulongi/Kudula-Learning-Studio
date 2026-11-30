@@ -446,21 +446,23 @@ export function AuthSplitLoginScreen({
           </div>
 
           <div className="space-y-2.5">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              loading={demoBusy}
-              leftIcon={<Sparkles className="h-4 w-4 text-[var(--color-accent-cyan)]" />}
-              onClick={handleDemoAccess}
-              className="w-full"
-            >
-              {L({
-                pt: 'Explorar em modo demonstração (Sessão F0)',
-                en: 'Explore in demo mode (F0 Session)',
-                fr: 'Explorer en mode démo (Session F0)',
-              })}
-            </Button>
+            {!import.meta.env.PROD && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                loading={demoBusy}
+                leftIcon={<Sparkles className="h-4 w-4 text-[var(--color-accent-cyan)]" />}
+                onClick={handleDemoAccess}
+                className="w-full"
+              >
+                {L({
+                  pt: 'Explorar em modo demonstração (Sessão F0)',
+                  en: 'Explore in demo mode (F0 Session)',
+                  fr: 'Explorer en mode démo (Session F0)',
+                })}
+              </Button>
+            )}
             <p className="text-center text-xs text-[var(--color-text-secondary)]">
               {L({ pt: 'Ainda não tens conta?', en: "Don't have an account yet?", fr: 'Pas encore de compte ?' })}{' '}
               <button

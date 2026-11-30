@@ -10,7 +10,6 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import { PDFDocument } from 'pdf-lib';
 import { extractText, getDocumentProxy } from 'unpdf';
-import * as XLSX from 'xlsx';
 import type {
   DocumentFormat,
   DocumentPipelineStage,
@@ -898,73 +897,308 @@ function extractParagraphsFromPptxXml(xml: string): string[] {
   return paragraphs;
 }
 
+function parseDelimitedRows(text: string, delimiter: string, maxRows: number): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field.replace(/\s+/g, ' ').trim());
+      field = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && text[i + 1] === '\n') {
+        i += 1;
+      }
+      row.push(field.replace(/\s+/g, ' ').trim());
+      field = '';
+      if (row.some((c) => c.length > 0)) {
+        rows.push(row);
+        if (rows.length >= maxRows) break;
+      }
+      row = [];
+    } else {
+      field += ch;
+    }
+  }
+
+  if (rows.length < maxRows && (field.length > 0 || row.length > 0)) {
+    row.push(field.replace(/\s+/g, ' ').trim());
+    if (row.some((c) => c.length > 0)) {
+      rows.push(row);
+    }
+  }
+
+  return rows;
+}
+
+function decodeBasicXmlEntities(raw: string): string {
+  return raw
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    });
+}
+
+function columnLettersToIndex(letters: string): number {
+  let idx = 0;
+  for (let i = 0; i < letters.length; i++) {
+    const code = letters.charCodeAt(i) - 64;
+    if (code < 1 || code > 26) break;
+    idx = idx * 26 + code;
+  }
+  return Math.max(0, idx - 1);
+}
+
+function parseSharedStringsXml(xml: string): string[] {
+  const strings: string[] = [];
+  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
+  let siMatch: RegExpExecArray | null = siRegex.exec(xml);
+  while (siMatch !== null) {
+    const inner = siMatch[1];
+    const parts: string[] = [];
+    tRegex.lastIndex = 0;
+    let tMatch: RegExpExecArray | null = tRegex.exec(inner);
+    while (tMatch !== null) {
+      parts.push(decodeBasicXmlEntities(tMatch[1]));
+      tMatch = tRegex.exec(inner);
+    }
+    strings.push(parts.join('').replace(/\s+/g, ' ').trim());
+    siMatch = siRegex.exec(xml);
+  }
+  return strings;
+}
+
+function parseWorksheetXmlRows(
+  xml: string,
+  sharedStrings: string[],
+  maxRows: number,
+): string[][] {
+  const rows: string[][] = [];
+  const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
+  const cellRegex = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+  let rowMatch: RegExpExecArray | null = rowRegex.exec(xml);
+
+  while (rowMatch !== null && rows.length < maxRows) {
+    const rowXml = rowMatch[1];
+    const cells: string[] = [];
+    cellRegex.lastIndex = 0;
+    let cellMatch: RegExpExecArray | null = cellRegex.exec(rowXml);
+
+    while (cellMatch !== null) {
+      const attrs = cellMatch[1];
+      const body = cellMatch[2];
+      const refMatch = attrs.match(/\br="([A-Z]+)\d+"/i);
+      const typeMatch = attrs.match(/\bt="([^"]+)"/i);
+      const cellType = typeMatch?.[1] ?? '';
+
+      let value = '';
+      if (cellType === 'inlineStr') {
+        const tMatches = body.match(/<t\b[^>]*>([\s\S]*?)<\/t>/g) ?? [];
+        value = tMatches
+          .map((seg) => decodeBasicXmlEntities(seg.replace(/^<t\b[^>]*>|<\/t>$/g, '')))
+          .join('');
+      } else {
+        const vMatch = body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
+        const rawVal = vMatch ? decodeBasicXmlEntities(vMatch[1]).trim() : '';
+        if (cellType === 's') {
+          const sIdx = Number.parseInt(rawVal, 10);
+          value = Number.isInteger(sIdx) && sIdx >= 0 && sIdx < sharedStrings.length ? sharedStrings[sIdx] : '';
+        } else if (cellType === 'b') {
+          value = rawVal === '1' ? 'TRUE' : 'FALSE';
+        } else {
+          value = rawVal;
+        }
+      }
+
+      const cleanVal = value.replace(/\s+/g, ' ').trim();
+      if (refMatch?.[1]) {
+        const colIdx = Math.min(200, columnLettersToIndex(refMatch[1].toUpperCase()));
+        while (cells.length <= colIdx) cells.push('');
+        cells[colIdx] = cleanVal;
+      } else if (cells.length < 200) {
+        cells.push(cleanVal);
+      }
+
+      cellMatch = cellRegex.exec(rowXml);
+    }
+
+    if (cells.some((c) => c.length > 0)) {
+      rows.push(cells);
+    }
+    rowMatch = rowRegex.exec(xml);
+  }
+
+  return rows;
+}
+
 async function extractExcelFromBuffer(
   buffer: Buffer,
   originalFilename: string,
 ): Promise<ExtractedDocumentContent> {
   const ext = path.extname(originalFilename).toLowerCase();
   const isDelimitedText = ext === '.csv' || ext === '.tsv';
-  let workbook: XLSX.WorkBook;
+  const MAX_ROWS_PER_SHEET = 450;
+  const parsedSheets: Array<{ name: string; rows: string[][]; truncated: boolean }> = [];
 
-  try {
-    if (isDelimitedText) {
-      // Decode UTF-8 cleanly (strip BOM); fall back to latin1 if invalid UTF-8 bytes exist
-      let text = buffer.toString('utf8');
-      if (text.includes('\uFFFD')) {
-        text = buffer.toString('latin1');
-      }
-      text = text.replace(/^\uFEFF/, '');
-      workbook = XLSX.read(text, {
-        type: 'string',
-        cellDates: true,
-        FS: ext === '.tsv' ? '\t' : text.includes(';') && !text.includes(',') ? ';' : undefined,
-      });
-    } else {
-      workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true, codepage: 65001 });
+  if (isDelimitedText) {
+    let text = buffer.toString('utf8');
+    if (text.includes('\uFFFD')) {
+      text = buffer.toString('latin1');
     }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : '';
-    if (/password|encrypt/i.test(msg)) {
+    text = text.replace(/^\uFEFF/, '');
+    const delimiter =
+      ext === '.tsv'
+        ? '\t'
+        : text.includes(';') && !text.includes(',')
+          ? ';'
+          : ',';
+    const rows = parseDelimitedRows(text, delimiter, MAX_ROWS_PER_SHEET + 2);
+    if (rows.length > 0) {
+      parsedSheets.push({
+        name: sanitizeDisplayTitle(originalFilename),
+        rows: rows.slice(0, MAX_ROWS_PER_SHEET + 1),
+        truncated: rows.length > MAX_ROWS_PER_SHEET + 1,
+      });
+    }
+  } else {
+    if (!hasZipSignature(buffer)) {
+      if (hasOle2Signature(buffer)) {
+        throw new Error(
+          'Ficheiros Excel antigos (.xls binário) ou protegidos por palavra-passe não são suportados directamente. Exporte como .xlsx ou .csv e tente novamente.',
+        );
+      }
+      throw new Error('O ficheiro Excel não apresenta um pacote OpenXML (.xlsx) válido.');
+    }
+
+    let zip: JSZip;
+    try {
+      zip = await JSZip.loadAsync(buffer);
+    } catch {
       throw new Error(
-        'O ficheiro Excel está protegido por palavra-passe. Remova a palavra-passe e tente novamente.',
+        'Não foi possível abrir o ficheiro Excel (.xlsx). Verifique se não está corrompido ou protegido por palavra-passe.',
       );
     }
-    throw new Error(`Não foi possível ler a estrutura do ficheiro Excel (${msg || 'formato inválido'}).`);
+
+    const fileMap = new Map<string, JSZip.JSZipObject>();
+    for (const [rawKey, entry] of Object.entries(zip.files)) {
+      fileMap.set(rawKey.replace(/\\/g, '/').toLowerCase(), entry);
+    }
+
+    const sharedStringsEntry = fileMap.get('xl/sharedstrings.xml');
+    const sharedStrings = sharedStringsEntry
+      ? parseSharedStringsXml(await sharedStringsEntry.async('text'))
+      : [];
+
+    // Resolve sheet names & targets via xl/workbook.xml + xl/_rels/workbook.xml.rels
+    const relTargetById = new Map<string, string>();
+    const relsEntry = fileMap.get('xl/_rels/workbook.xml.rels');
+    if (relsEntry) {
+      const relsXml = await relsEntry.async('text');
+      const relRegex = /<Relationship\b([^>]+)\/?>/g;
+      let relMatch: RegExpExecArray | null = relRegex.exec(relsXml);
+      while (relMatch !== null) {
+        const attrs = relMatch[1];
+        const id = attrs.match(/\bId="([^"]+)"/)?.[1];
+        const target = attrs.match(/\bTarget="([^"]+)"/)?.[1];
+        if (id && target) {
+          const cleanTarget = target.replace(/^\/+/, '').replace(/^\.\.\//, '');
+          const normalized = cleanTarget.toLowerCase().startsWith('xl/')
+            ? cleanTarget.toLowerCase()
+            : `xl/${cleanTarget.toLowerCase()}`;
+          relTargetById.set(id, normalized);
+        }
+        relMatch = relRegex.exec(relsXml);
+      }
+    }
+
+    const orderedSheets: Array<{ name: string; path: string }> = [];
+    const workbookEntry = fileMap.get('xl/workbook.xml');
+    if (workbookEntry) {
+      const wbXml = await workbookEntry.async('text');
+      const sheetRegex = /<sheet\b([^>]+)\/?>/g;
+      let sheetMatch: RegExpExecArray | null = sheetRegex.exec(wbXml);
+      let fallbackIndex = 1;
+      while (sheetMatch !== null && orderedSheets.length < 30) {
+        const attrs = sheetMatch[1];
+        const name = decodeBasicXmlEntities(
+          attrs.match(/\bname="([^"]+)"/)?.[1] ?? `Folha ${fallbackIndex}`,
+        );
+        const rId = attrs.match(/\br:id="([^"]+)"/)?.[1];
+        const targetPath =
+          (rId ? relTargetById.get(rId) : undefined) ?? `xl/worksheets/sheet${fallbackIndex}.xml`;
+        orderedSheets.push({ name, path: targetPath });
+        fallbackIndex += 1;
+        sheetMatch = sheetRegex.exec(wbXml);
+      }
+    }
+
+    if (orderedSheets.length === 0) {
+      const fallbackKeys = Array.from(fileMap.keys())
+        .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k))
+        .sort((a, b) => {
+          const numA = Number(a.match(/sheet(\d+)\.xml$/)?.[1] ?? 0);
+          const numB = Number(b.match(/sheet(\d+)\.xml$/)?.[1] ?? 0);
+          return numA - numB;
+        })
+        .slice(0, 30);
+      fallbackKeys.forEach((p, idx) => orderedSheets.push({ name: `Folha ${idx + 1}`, path: p }));
+    }
+
+    for (const sheetMeta of orderedSheets) {
+      const entry = fileMap.get(sheetMeta.path);
+      if (!entry) continue;
+      const sheetXml = await entry.async('text');
+      const rows = parseWorksheetXmlRows(sheetXml, sharedStrings, MAX_ROWS_PER_SHEET + 2);
+      if (rows.length > 0) {
+        parsedSheets.push({
+          name: sheetMeta.name,
+          rows: rows.slice(0, MAX_ROWS_PER_SHEET + 1),
+          truncated: rows.length > MAX_ROWS_PER_SHEET + 1,
+        });
+      }
+    }
   }
 
-  const sheetNames = workbook.SheetNames ?? [];
-  if (sheetNames.length === 0) {
+  if (parsedSheets.length === 0) {
     throw new Error('O livro Excel não contém folhas de cálculo legíveis.');
   }
 
   const sections: string[] = [];
   const pageTexts: DocumentPageText[] = [];
-  const MAX_ROWS_PER_SHEET = 450;
 
-  sheetNames.forEach((sheetName, idx) => {
-    const sheet = workbook.Sheets[sheetName];
-    if (!sheet) return;
-    // raw: false preserves formatted percentages (e.g. "17,8%"), currencies, and dates
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-      header: 1,
-      defval: '',
-      blankrows: false,
-      raw: false,
-    });
-    const cleanRows = rows
-      .map((row) =>
-        (Array.isArray(row) ? row : [row]).map((cell) => {
-          if (cell instanceof Date) return cell.toISOString().slice(0, 10);
-          return String(cell ?? '').replace(/\s+/g, ' ').trim();
-        }),
-      )
-      .filter((cells) => cells.some((c) => c.length > 0));
-
-    if (cleanRows.length === 0) return;
-
-    const headerRow = cleanRows[0];
-    const dataRows = cleanRows.slice(1, MAX_ROWS_PER_SHEET + 1);
-    const lines: string[] = [`Folha ${idx + 1}: ${sheetName}`];
+  parsedSheets.forEach((sheet, idx) => {
+    const headerRow = sheet.rows[0];
+    const dataRows = sheet.rows.slice(1, MAX_ROWS_PER_SHEET + 1);
+    const lines: string[] = [`Folha ${idx + 1}: ${sheet.name}`];
 
     if (headerRow.some((h) => h.length > 0)) {
       lines.push(`Colunas: ${headerRow.filter(Boolean).join(' | ')}`);
@@ -983,9 +1217,9 @@ async function extractExcelFromBuffer(
       }
     });
 
-    if (cleanRows.length - 1 > MAX_ROWS_PER_SHEET) {
+    if (sheet.truncated) {
       lines.push(
-        `[Nota: exibidas as primeiras ${MAX_ROWS_PER_SHEET} linhas de ${cleanRows.length - 1} registos desta folha.]`,
+        `[Nota: exibidas as primeiras ${MAX_ROWS_PER_SHEET} linhas desta folha.]`,
       );
     }
 
@@ -1001,7 +1235,7 @@ async function extractExcelFromBuffer(
 
   return {
     text: combined,
-    pageCount: Math.max(1, sheetNames.length),
+    pageCount: Math.max(1, parsedSheets.length),
     pageTexts,
   };
 }
@@ -1935,6 +2169,32 @@ export async function deleteDocumentForUser(
   }
   foundationStore.documentRepo.delete(docId, ownerId);
   return { deletedId: docId };
+}
+
+/**
+ * Cancels all background OCR jobs and deletes every stored physical document file
+ * belonging to `ownerId` from Supabase Storage (and local fallback) for Right to Erasure.
+ */
+export async function purgeAllUserDocumentFiles(
+  ownerId: string,
+): Promise<{ deletedStorageFiles: number }> {
+  const docs = foundationStore.documentRepo.listByOwner(ownerId);
+  let deletedStorageFiles = 0;
+  for (const doc of docs) {
+    cancelBackgroundOcrJob(doc.id);
+    const storageKeys = buildDocumentStorageKeys(ownerId, doc.storageFilename);
+    try {
+      await deleteStorageObject({
+        bucket: 'documents',
+        objectKey: storageKeys.objectKey,
+        legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+      });
+      deletedStorageFiles += 1;
+    } catch {
+      // Best-effort cleanup so DB erasure still completes even if object was already gone
+    }
+  }
+  return { deletedStorageFiles };
 }
 
 export async function getDocumentDownloadInfo(

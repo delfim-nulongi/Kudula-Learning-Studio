@@ -23,9 +23,15 @@ CREATE TABLE IF NOT EXISTS users (
   preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
   safety_profile JSONB NOT NULL DEFAULT '{}'::jsonb,
   onboarding JSONB NOT NULL DEFAULT '{}'::jsonb,
+  terms_accepted_at TIMESTAMPTZ NULL,
+  terms_version TEXT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Idempotent column upgrades for existing deployments (Clickwrap legal consent audit)
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ NULL;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS terms_version TEXT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
 
@@ -434,3 +440,48 @@ CREATE INDEX IF NOT EXISTS idx_learning_telemetry_user_time
 
 CREATE INDEX IF NOT EXISTS idx_learning_telemetry_exercise
   ON learning_telemetry_events (exercise_id, timestamp DESC);
+
+-- ============================================================================
+-- 7. SUPABASE ROW LEVEL SECURITY (RLS) HARDENING
+-- Locks down all public-schema tables against direct unauthenticated / anon
+-- PostgREST API access while preserving full server-side backend access.
+-- ============================================================================
+
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.recovery_challenges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.workspaces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.document_chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.async_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.studio_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.career_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.voice_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kui_declared_prefs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kui_assessments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kui_behavioral_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kui_inferences ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kui_consents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.kui_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.courses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.course_modules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.course_lessons ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.learning_exercises ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.learning_exercise_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lesson_progress ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.learning_telemetry_events ENABLE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM authenticated;
+  END IF;
+EXCEPTION WHEN OTHERS THEN
+  -- Safe fallback on non-Supabase PostgreSQL instances without anon/authenticated roles
+  NULL;
+END $$;
+

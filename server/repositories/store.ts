@@ -284,7 +284,7 @@ export interface CredentialRepository {
 }
 
 export interface SessionRepository {
-  create(userId: string, rememberDevice?: boolean): StoredSession;
+  create(userId: string, rememberDevice?: boolean, signedToken?: string): StoredSession;
   findByToken(token: string): StoredSession | undefined;
   deleteByToken(token: string): boolean;
   deleteAllByUser(userId: string, exceptToken?: string): number;
@@ -646,9 +646,12 @@ class PostgresFoundationStore {
       preferences: Partial<UserPreferences> | null;
       safety_profile: Partial<SafetyProfile> | null;
       onboarding: Partial<OnboardingState> | null;
+      terms_accepted_at: Date | string | null;
+      terms_version: string | null;
       created_at: Date | string;
     }>(`SELECT id, email, phone, name, role, profile_type, institution, course_or_focus,
-               avatar_url, email_avatar_url, preferences, safety_profile, onboarding, created_at
+               avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
+               terms_accepted_at, terms_version, created_at
         FROM users`);
     for (const row of usersRes.rows) {
       const user = normalizeUser({
@@ -668,6 +671,8 @@ class PostgresFoundationStore {
           row.profile_type ?? 'university',
           row.onboarding ?? undefined,
         ),
+        termsAcceptedAt: toOptionalIsoString(row.terms_accepted_at) ?? null,
+        termsVersion: row.terms_version ?? null,
         createdAt: toIsoString(row.created_at),
       });
       this.users.set(user.id, user);
@@ -1207,11 +1212,13 @@ class PostgresFoundationStore {
         `INSERT INTO users (
            id, email, phone, name, role, profile_type, institution, course_or_focus,
            avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
+           terms_accepted_at, terms_version,
            created_at, updated_at
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
            $9, $10, $11::jsonb, $12::jsonb, $13::jsonb,
-           $14::timestamptz, NOW()
+           $14::timestamptz, $15,
+           $16::timestamptz, NOW()
          )
          ON CONFLICT (id) DO UPDATE SET
            email = EXCLUDED.email,
@@ -1226,6 +1233,8 @@ class PostgresFoundationStore {
            preferences = EXCLUDED.preferences,
            safety_profile = EXCLUDED.safety_profile,
            onboarding = EXCLUDED.onboarding,
+           terms_accepted_at = COALESCE(EXCLUDED.terms_accepted_at, users.terms_accepted_at),
+           terms_version = COALESCE(EXCLUDED.terms_version, users.terms_version),
            updated_at = NOW()`,
         [
           user.id,
@@ -1241,6 +1250,8 @@ class PostgresFoundationStore {
           JSON.stringify(user.preferences ?? DEFAULT_USER_PREFERENCES),
           JSON.stringify(user.safetyProfile ?? DEFAULT_SAFETY_PROFILE),
           JSON.stringify(user.onboarding ?? createDefaultOnboardingState(user.profileType)),
+          user.termsAcceptedAt ?? null,
+          user.termsVersion ?? null,
           user.createdAt,
         ],
       );
@@ -1601,8 +1612,8 @@ class PostgresFoundationStore {
   };
 
   public readonly sessionRepo: SessionRepository = {
-    create: (userId, rememberDevice = true) => {
-      const token = `kd_f1_${crypto.randomBytes(32).toString('hex')}`;
+    create: (userId, rememberDevice = true, signedToken) => {
+      const token = signedToken ?? `kd_f1_${crypto.randomBytes(32).toString('hex')}`;
       const sessionId = `ses_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
       const now = Date.now();
       const ttlMs = rememberDevice ? 1000 * 60 * 60 * 24 * 7 : 1000 * 60 * 60 * 8;
@@ -2886,6 +2897,104 @@ class PostgresFoundationStore {
       return event;
     },
   };
+
+  /**
+   * Right to Erasure (Lei n.º 22/11 APD Angola / RGPD Art. 17 / LGPD Art. 18):
+   * Atomically removes all user-owned data from PostgreSQL and the server read cache.
+   */
+  public async purgeUserAccount(userId: string): Promise<{ deletedDocuments: number }> {
+    // Wait for any queued async writes so we don't race against an earlier upsert
+    await this.waitForPendingWrites();
+
+    const userDocIds: string[] = [];
+    for (const [docId, doc] of this.documents.entries()) {
+      if (doc.ownerId === userId) {
+        userDocIds.push(docId);
+      }
+    }
+
+    const userCourseIds = new Set<string>();
+    for (const [courseId, course] of this.courses.entries()) {
+      if (course.ownerId === userId) {
+        userCourseIds.add(courseId);
+      }
+    }
+
+    // 1. Purge PostgreSQL atomically first (if connected)
+    if (isDatabaseReady()) {
+      await withDbTransaction(async (client) => {
+        // Tables without FK ON DELETE CASCADE to users(id)
+        await client.query(`DELETE FROM learning_telemetry_events WHERE user_id = $1`, [userId]);
+        await client.query(`DELETE FROM lesson_progress WHERE owner_id = $1`, [userId]);
+        await client.query(`DELETE FROM learning_exercise_attempts WHERE owner_id = $1`, [userId]);
+        await client.query(`DELETE FROM learning_exercises WHERE owner_id = $1`, [userId]);
+        await client.query(`DELETE FROM courses WHERE owner_id = $1`, [userId]);
+        // Deleting the user row cascades to user_credentials, user_sessions, recovery_challenges,
+        // workspaces, documents, document_chunks, async_tasks, studio_sessions, career_profiles,
+        // voice_sessions, and all kui_* tables.
+        await client.query(`DELETE FROM users WHERE id = $1`, [userId]);
+      });
+    }
+
+    // 2. Purge all in-memory read-cache structures for this userId
+    this.users.delete(userId);
+    this.credentials.delete(userId);
+    for (const [token, session] of this.sessions.entries()) {
+      if (session.userId === userId) this.sessions.delete(token);
+    }
+    for (const [id, challenge] of this.recoveryChallenges.entries()) {
+      if (challenge.userId === userId) this.recoveryChallenges.delete(id);
+    }
+    for (const [id, ws] of this.workspaces.entries()) {
+      if (ws.ownerId === userId) this.workspaces.delete(id);
+    }
+    for (const docId of userDocIds) {
+      this.documents.delete(docId);
+      this.documentChunks.delete(docId);
+    }
+    for (const [id, task] of this.tasks.entries()) {
+      if (task.ownerId === userId) this.tasks.delete(id);
+    }
+    for (const [id, studio] of this.studioSessions.entries()) {
+      if (studio.ownerId === userId) this.studioSessions.delete(id);
+    }
+    this.careerProfiles.delete(userId);
+    for (const [id, voice] of this.voiceSessions.entries()) {
+      if (voice.ownerId === userId) this.voiceSessions.delete(id);
+    }
+    this.kuiDeclaredPrefs.delete(userId);
+    for (const [id, assessment] of this.kuiAssessments.entries()) {
+      if (assessment.userId === userId) this.kuiAssessments.delete(id);
+    }
+    this.kuiEvents = this.kuiEvents.filter((e) => e.userId !== userId);
+    for (const [id, inf] of this.kuiInferences.entries()) {
+      if (inf.userId === userId) this.kuiInferences.delete(id);
+    }
+    this.kuiConsents.delete(userId);
+    this.kuiAuditLogs = this.kuiAuditLogs.filter((entry) => entry.userId !== userId);
+
+    for (const courseId of userCourseIds) {
+      this.courses.delete(courseId);
+    }
+    for (const [id, mod] of this.courseModules.entries()) {
+      if (userCourseIds.has(mod.courseId)) this.courseModules.delete(id);
+    }
+    for (const [id, lesson] of this.courseLessons.entries()) {
+      if (userCourseIds.has(lesson.courseId)) this.courseLessons.delete(id);
+    }
+    for (const [id, ex] of this.learningExercises.entries()) {
+      if (ex.ownerId === userId) this.learningExercises.delete(id);
+    }
+    for (const [id, att] of this.exerciseAttempts.entries()) {
+      if (att.ownerId === userId) this.exerciseAttempts.delete(id);
+    }
+    for (const [key, lp] of this.lessonProgress.entries()) {
+      if (lp.ownerId === userId) this.lessonProgress.delete(key);
+    }
+    this.learningTelemetryEvents = this.learningTelemetryEvents.filter((e) => e.userId !== userId);
+
+    return { deletedDocuments: userDocIds.length };
+  }
 }
 
 export const foundationStore = new PostgresFoundationStore();

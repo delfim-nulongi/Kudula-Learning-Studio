@@ -59,6 +59,49 @@ export function attachKuduVoiceWebSocketServer(httpServer: http.Server): WebSock
       return;
     }
 
+    const originHeader = req.headers.origin;
+    if (originHeader) {
+      try {
+        const originUrl = new URL(originHeader);
+        const reqHost = (
+          (Array.isArray(req.headers['x-forwarded-host'])
+            ? req.headers['x-forwarded-host'][0]
+            : req.headers['x-forwarded-host']) ||
+          req.headers.host ||
+          ''
+        )
+          .split(',')[0]
+          .trim()
+          .toLowerCase();
+        const allowedEnvOrigins = [
+          process.env.APP_URL,
+          ...(process.env.ALLOWED_ORIGINS?.split(',') ?? []),
+        ]
+          .map((o) => {
+            try {
+              return o ? new URL(o.trim()).origin.toLowerCase() : null;
+            } catch {
+              return null;
+            }
+          })
+          .filter(Boolean);
+        const originMatchesHost = reqHost && originUrl.host.toLowerCase() === reqHost;
+        const originInAllowlist = allowedEnvOrigins.includes(originUrl.origin.toLowerCase());
+        const isDevLocalOrigin =
+          process.env.NODE_ENV !== 'production' &&
+          (originUrl.hostname === 'localhost' || originUrl.hostname === '127.0.0.1');
+        if (!originMatchesHost && !originInAllowlist && !isDevLocalOrigin) {
+          socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+      } catch {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+    }
+
     const ticket = parsedUrl.searchParams.get('ticket') ?? '';
     const payload = ticket ? consumeVoiceTicket(ticket) : null;
     if (!payload) {

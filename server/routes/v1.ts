@@ -3,12 +3,20 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import type {
-  SystemReadiness,
-  WaitlistEntry,
-  WaitlistProfileId,
+import {
+  CURRENT_TERMS_VERSION,
+  type SystemReadiness,
+  type WaitlistEntry,
+  type WaitlistProfileId,
 } from '../../src/types/contracts.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
+import {
+  aiGenerationRateLimit,
+  authLoginRateLimit,
+  authOtpRateLimit,
+  authRegisterRateLimit,
+  uploadRateLimit,
+} from '../middleware/rateLimit.ts';
 import { sendEnvelope } from '../middleware/requestContext.ts';
 import { foundationStore } from '../repositories/store.ts';
 import { structuredLogger } from '../services/logger.ts';
@@ -22,6 +30,7 @@ import {
 import {
   clearSessionCookie,
   createFoundationSession,
+  deleteUserAccount,
   getActiveSessionByToken,
   loginWithPassword,
   registerAccount,
@@ -165,8 +174,6 @@ const uploadMiddleware = multer({
 const createSessionSchema = z
   .object({
     name: z.string().trim().min(2, 'O nome deve ter pelo menos 2 caracteres.').max(80).optional(),
-    email: z.string().trim().email('Introduza um endereço de e-mail válido.').max(120).optional(),
-    role: z.enum(['student', 'educator', 'researcher', 'admin']).optional(),
     institution: z.string().trim().min(2).max(120).optional(),
     locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
   })
@@ -205,6 +212,19 @@ const registerSchema = z.object({
       (v) => /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(v),
       'Inclua pelo menos um número ou símbolo.',
     ),
+  termsAccepted: z
+    .boolean({
+      message: 'É obrigatório aceitar os Termos de Uso e a Política de Privacidade para criar conta.',
+    })
+    .refine(
+      (v) => v === true,
+      'É obrigatório aceitar os Termos de Uso e a Política de Privacidade para criar conta.',
+    ),
+  termsVersion: z.string().trim().min(1).max(20).optional().default(CURRENT_TERMS_VERSION),
+});
+
+const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Introduza a sua palavra-passe actual para confirmar.').max(128),
 });
 
 const loginSchema = z.object({
@@ -245,7 +265,8 @@ const resetPasswordSchema = z.object({
 });
 
 const updateRoleSchema = z.object({
-  role: z.enum(['student', 'educator', 'researcher', 'admin']),
+  // Self-service role switching is strictly limited to non-privileged learner roles (never admin)
+  role: z.enum(['student', 'educator', 'researcher']),
 });
 
 const updateProfileSchema = z.object({
@@ -536,7 +557,7 @@ export function createV1Router(): Router {
   });
 
   // --- Auth & Account Lifecycle (SCR-02..SCR-06) ---
-  router.post('/auth/register', (req, res, next) => {
+  router.post('/auth/register', authRegisterRateLimit, (req, res, next) => {
     try {
       const parsed = registerSchema.parse(req.body);
       const headerLoc = req.header('X-Kudula-Locale');
@@ -545,7 +566,21 @@ export function createV1Router(): Router {
         (headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
           ? headerLoc
           : undefined);
-      const session = registerAccount({ ...parsed, locale });
+      // Explicitly pick allowed fields (prevents mass assignment of role/ownerId/id)
+      const session = registerAccount({
+        name: parsed.name,
+        email: parsed.email,
+        phone: parsed.phone,
+        password: parsed.password,
+        profileType: parsed.profileType,
+        institution: parsed.institution,
+        gradeLevel: parsed.gradeLevel,
+        ageBand: parsed.ageBand,
+        guardianContactEmail: parsed.guardianContactEmail,
+        locale,
+        termsAccepted: parsed.termsAccepted,
+        termsVersion: parsed.termsVersion,
+      });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
     } catch (err) {
@@ -553,10 +588,14 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/auth/login', (req, res, next) => {
+  router.post('/auth/login', authLoginRateLimit, (req, res, next) => {
     try {
       const parsed = loginSchema.parse(req.body);
-      const session = loginWithPassword(parsed);
+      const session = loginWithPassword({
+        identifier: parsed.identifier,
+        password: parsed.password,
+        rememberDevice: parsed.rememberDevice,
+      });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 200, session);
     } catch (err) {
@@ -564,42 +603,59 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/auth/recovery/request', async (req, res, next) => {
+  router.post('/auth/recovery/request', authOtpRateLimit, async (req, res, next) => {
     try {
       const parsed = recoveryRequestSchema.parse(req.body);
       const locale = resolveRequestLocale(undefined, req.header('X-Kudula-Locale'));
-      const challenge = await requestPasswordRecovery({ ...parsed, locale });
+      const challenge = await requestPasswordRecovery({
+        identifier: parsed.identifier,
+        channel: parsed.channel,
+        locale,
+      });
       sendEnvelope(res, 201, challenge);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/auth/recovery/resend', async (req, res, next) => {
+  router.post('/auth/recovery/resend', authOtpRateLimit, async (req, res, next) => {
     try {
       const parsed = recoveryResendSchema.parse(req.body);
       const locale = resolveRequestLocale(undefined, req.header('X-Kudula-Locale'));
-      const challenge = await resendRecoveryOtp({ ...parsed, locale });
+      const challenge = await resendRecoveryOtp({
+        challengeId: parsed.challengeId,
+        channel: parsed.channel,
+        locale,
+      });
       sendEnvelope(res, 200, challenge);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/auth/recovery/verify-otp', (req, res, next) => {
+  router.post('/auth/recovery/verify-otp', authOtpRateLimit, (req, res, next) => {
     try {
       const parsed = recoveryVerifySchema.parse(req.body);
-      const verified = verifyRecoveryOtp(parsed);
+      const verified = verifyRecoveryOtp({
+        challengeId: parsed.challengeId,
+        code: parsed.code,
+        simulateExpired: process.env.NODE_ENV === 'production' ? false : parsed.simulateExpired,
+      });
       sendEnvelope(res, 200, verified);
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/auth/recovery/reset-password', (req, res, next) => {
+  router.post('/auth/recovery/reset-password', authLoginRateLimit, (req, res, next) => {
     try {
       const parsed = resetPasswordSchema.parse(req.body);
-      const session = resetPasswordWithToken(parsed);
+      const session = resetPasswordWithToken({
+        challengeId: parsed.challengeId,
+        resetToken: parsed.resetToken,
+        newPassword: parsed.newPassword,
+        revokeOtherSessions: parsed.revokeOtherSessions,
+      });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 200, session);
     } catch (err) {
@@ -625,8 +681,8 @@ export function createV1Router(): Router {
     }
   });
 
-  // Exploration / F0 session endpoint
-  router.post('/auth/session', (req, res, next) => {
+  // Exploration / Preview session endpoint (disabled in production; isolated ephemeral guest in preview)
+  router.post('/auth/session', authRegisterRateLimit, (req, res, next) => {
     try {
       const parsed = createSessionSchema.parse(req.body ?? {});
       const headerLoc = req.header('X-Kudula-Locale');
@@ -635,7 +691,11 @@ export function createV1Router(): Router {
         (headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
           ? headerLoc
           : undefined);
-      const session = createFoundationSession({ ...(parsed ?? {}), locale });
+      const session = createFoundationSession({
+        name: parsed?.name,
+        institution: parsed?.institution,
+        locale,
+      });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
     } catch (err) {
@@ -653,6 +713,14 @@ export function createV1Router(): Router {
 
   router.patch('/auth/role', requireAuth, (req, res, next) => {
     try {
+      if (req.body && typeof req.body === 'object' && (req.body as { role?: unknown }).role === 'admin') {
+        throw new ApiProblemError({
+          status: 403,
+          code: 'FORBIDDEN_ROLE_ESCALATION',
+          title: 'Alteração de papel não permitida',
+          detail: 'Não é permitido atribuir privilégios de administrador por esta rota.',
+        });
+      }
       const { role } = updateRoleSchema.parse(req.body);
       const updated = foundationStore.userRepo.updateRole(req.authUser!.id, role);
       if (!updated) {
@@ -719,6 +787,7 @@ export function createV1Router(): Router {
   router.post(
     '/users/me/avatar',
     requireAuth,
+    uploadRateLimit,
     avatarUpload.single('file'),
     async (req, res, next) => {
       try {
@@ -806,6 +875,7 @@ export function createV1Router(): Router {
   router.post(
     '/kudu/videos/:stateId',
     requireAuth,
+    uploadRateLimit,
     kuduVideoUpload.single('file'),
     (req, res, next) => {
       try {
@@ -895,13 +965,29 @@ export function createV1Router(): Router {
     sendEnvelope(res, 200, {
       exportedAt: new Date().toISOString(),
       schemaVersion: 'kudula-f2-export-v1',
-      compliance: 'Lei n.º 22/11 (APD Angola)',
+      compliance: 'Lei n.º 22/11 (APD Angola) · RGPD · LGPD',
+      legalConsent: {
+        termsAcceptedAt: req.authUser!.termsAcceptedAt ?? null,
+        termsVersion: req.authUser!.termsVersion ?? null,
+      },
       user: req.authUser!,
       careerProfile,
       userIntelligence,
       workspaces,
       documents,
     });
+  });
+
+  // --- Right to Erasure (Lei n.º 22/11 APD Angola / RGPD Art. 17 / LGPD Art. 18) ---
+  router.delete('/users/me', requireAuth, authLoginRateLimit, async (req, res, next) => {
+    try {
+      const parsed = deleteAccountSchema.parse(req.body ?? {});
+      const result = await deleteUserAccount(req.authUser!.id, parsed.password);
+      clearSessionCookie(req, res);
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
   });
 
   // --- Smart Library Documents (SCR-10 & SCR-11: PDF & TXT) ---
@@ -925,6 +1011,7 @@ export function createV1Router(): Router {
   router.post(
     '/documents/upload',
     requireAuth,
+    uploadRateLimit,
     (req, res, next) => {
       uploadMiddleware.single('file')(req, res, (err) => {
         if (!err) {
@@ -1001,7 +1088,9 @@ export function createV1Router(): Router {
             ? req.body.title.trim().slice(0, 120)
             : undefined;
 
-        const simulateError = req.body?.simulateError === 'true' || req.body?.simulateError === true;
+        const simulateError =
+          process.env.NODE_ENV !== 'production' &&
+          (req.body?.simulateError === 'true' || req.body?.simulateError === true);
 
         const created = await uploadDocumentFile({
           ownerId: req.authUser!.id,
@@ -1022,7 +1111,7 @@ export function createV1Router(): Router {
   );
 
   // Resumable chunked JSON upload pipeline (proxy-safe for PDF, Excel, PowerPoint, TXT up to 25 MB)
-  router.post('/documents/uploads/init', requireAuth, (req, res, next) => {
+  router.post('/documents/uploads/init', requireAuth, uploadRateLimit, (req, res, next) => {
     try {
       const parsed = initChunkedUploadSchema.parse(req.body);
       let workspaceId: string;
@@ -1059,7 +1148,7 @@ export function createV1Router(): Router {
         totalChunks: parsed.totalChunks,
         discipline: parsed.discipline,
         title: parsed.title,
-        simulateError: parsed.simulateError,
+        simulateError: process.env.NODE_ENV === 'production' ? false : parsed.simulateError,
       });
       sendEnvelope(res, 201, session);
     } catch (err) {
@@ -1103,7 +1192,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/documents/text', requireAuth, async (req, res, next) => {
+  router.post('/documents/text', requireAuth, uploadRateLimit, async (req, res, next) => {
     try {
       const parsed = createTextDocumentSchema.parse(req.body);
       let workspaceId: string;
@@ -1236,7 +1325,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/tutor/ask', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/tutor/ask', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = studioTutorAskSchema.parse(req.body);
       const effectiveLocale = resolveRequestLocale(
@@ -1256,7 +1345,7 @@ export function createV1Router(): Router {
   });
 
   // Real-time SSE streaming Tutor Kudu endpoint with sequential IDs + Last-Event-ID replay buffer
-  router.post('/studio/:workspaceId/tutor/ask-stream', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/tutor/ask-stream', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     const reqLocale = resolveRequestLocale(
       undefined,
       req.header('x-kudula-locale'),
@@ -1460,7 +1549,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/proposals/overview', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/proposals/overview', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const result = await generateOverviewProposal(req.params.workspaceId, req.authUser!);
       sendEnvelope(res, 201, result);
@@ -1469,7 +1558,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/proposals/program', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/proposals/program', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = studioProgramProposalSchema.parse(req.body ?? {});
       const result = await generateStudyProgramProposal(
@@ -1559,7 +1648,7 @@ export function createV1Router(): Router {
   });
 
   // --- Phase F3: Learning Studio 1.2 — Document Intelligence & Knowledge Manipulation ---
-  router.post('/studio/:workspaceId/analysis/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/analysis/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z.object({ focusPrompt: z.string().trim().max(500).optional() }).optional();
       const parsed = schema.parse(req.body ?? {});
@@ -1596,7 +1685,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/summary/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/summary/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z
         .object({ documentId: z.string().trim().max(64).nullable().optional() })
@@ -1622,7 +1711,7 @@ export function createV1Router(): Router {
   });
 
   // SSE streaming endpoint for SCR-17 Layered Summary with sequential IDs + Last-Event-ID replay buffer
-  router.post('/studio/:workspaceId/summary/generate-stream', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/summary/generate-stream', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     // Anti-IDOR check BEFORE flushing SSE headers so unauthorized access returns HTTP 403/404 JSON
     try {
       getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
@@ -1763,7 +1852,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/mindmap/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/mindmap/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z
         .object({ documentId: z.string().trim().max(64).nullable().optional() })
@@ -1806,7 +1895,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/semantic-graph/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/semantic-graph/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const updated = await generateSemanticGraph(req.params.workspaceId, req.authUser!);
       sendEnvelope(res, 200, updated);
@@ -1837,7 +1926,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/ontology/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/ontology/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const updated = await generateOntologyGraph(req.params.workspaceId, req.authUser!);
       sendEnvelope(res, 200, updated);
@@ -1868,7 +1957,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/examples/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/examples/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z
         .object({
@@ -1911,7 +2000,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/comparison/generate', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/comparison/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z.object({ syncFromAnalysis: z.boolean().optional() }).optional();
       const parsed = schema.parse(req.body ?? {});
@@ -1948,7 +2037,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/listen/prepare', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/listen/prepare', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z
         .object({
@@ -1972,7 +2061,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/listen/tts', requireAuth, async (req, res, next) => {
+  router.post('/studio/:workspaceId/listen/tts', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z.object({
         text: z.string().trim().min(2).max(1200),
@@ -2245,7 +2334,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/voice/ticket', requireAuth, (req, res, next) => {
+  router.post('/studio/:workspaceId/voice/ticket', requireAuth, aiGenerationRateLimit, (req, res, next) => {
     try {
       const input = voiceTicketSchema.parse(req.body ?? {});
       const effectiveLocale = resolveRequestLocale(
@@ -2508,7 +2597,7 @@ export function createV1Router(): Router {
     });
   });
 
-  router.post('/ai/health-check', requireAuth, async (req, res, next) => {
+  router.post('/ai/health-check', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = aiHealthCheckSchema.parse(req.body ?? {});
       const result = await aiOrchestrator.runHealthCheck(
@@ -2633,7 +2722,7 @@ export function createV1Router(): Router {
     });
   });
 
-  router.post('/waitlist', (req, res, next) => {
+  router.post('/waitlist', authRegisterRateLimit, (req, res, next) => {
     try {
       const parsed = waitlistSubmitSchema.parse(req.body ?? {});
       const entries = readWaitlistEntries();
@@ -2750,7 +2839,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/courses/suggest-objectives', requireAuth, async (req, res, next) => {
+  router.post('/courses/suggest-objectives', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = courseSuggestObjectivesSchema.parse(req.body ?? {});
       const effectiveLocale = resolveRequestLocale(
@@ -2765,7 +2854,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/courses/generate', requireAuth, async (req, res, next) => {
+  router.post('/courses/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = courseGenerateSchema.parse(req.body ?? {});
       const effectiveLocale = resolveRequestLocale(
@@ -2973,7 +3062,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/exercises/flashcards/generate', requireAuth, async (req, res, next) => {
+  router.post('/exercises/flashcards/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = generateFlashcardsSchema.parse(req.body ?? {});
       const effectiveLocale = resolveRequestLocale(
@@ -2988,7 +3077,7 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/exercises/quiz/generate', requireAuth, async (req, res, next) => {
+  router.post('/exercises/quiz/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = generateQuizSchema.parse(req.body ?? {});
       const effectiveLocale = resolveRequestLocale(
@@ -3197,6 +3286,17 @@ export function createV1Router(): Router {
   });
 
   router.get('/diagnostics/error-sample', requireAuth, (_req, _res, next) => {
+    if (process.env.NODE_ENV === 'production') {
+      next(
+        new ApiProblemError({
+          status: 404,
+          code: 'ENDPOINT_NOT_FOUND',
+          title: 'Recurso não encontrado',
+          detail: 'Este endpoint de diagnóstico não está disponível em produção.',
+        }),
+      );
+      return;
+    }
     next(
       new ApiProblemError({
         status: 422,

@@ -221,6 +221,8 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
             institution: 'ISPTEC',
             locale: 'pt-AO',
             password: pass,
+            termsAccepted: true,
+            termsVersion: '1.0',
           }),
         });
         const json = await res.json();
@@ -233,6 +235,8 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
     const session = regResult.json.data;
     expect(session.token).toBeTruthy();
     expect(session.user.email).toBe(user1Email.toLowerCase());
+    expect(session.user.termsAcceptedAt).toBeTruthy();
+    expect(session.user.termsVersion).toBe('1.0');
     user1Token = session.token;
     user1Id = session.user.id;
 
@@ -695,6 +699,8 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
         institution: 'UAN',
         locale: 'pt-AO',
         password,
+        termsAccepted: true,
+        termsVersion: '1.0',
       },
     });
     expect(reg2Res.status()).toBe(201);

@@ -12,13 +12,19 @@ import {
   type TranslationKey,
   type TranslationParams,
 } from '@/src/lib/i18n';
+import {
+  LEGAL_PATH_PREFIX,
+  parseLegalDocFromPathname,
+} from '@/src/features/legal/legalContent';
 import type {
+  AccountDeletionResponse,
   AccountProfileType,
   AppLocale,
   AsyncTask,
   AuthScreenId,
   AuthSession,
   KuiOverviewResponse,
+  LegalDocumentId,
   LibraryDocument,
   OnboardingUpdatePayload,
   ResolvedTheme,
@@ -101,6 +107,10 @@ interface AppContextValue {
     institution?: string;
   }) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: (password: string) => Promise<AccountDeletionResponse>;
+  activeLegalDoc: LegalDocumentId | null;
+  openLegalDocument: (docId: LegalDocumentId) => void;
+  closeLegalDocument: () => void;
   switchRole: (role: UserRole) => Promise<void>;
   updateProfile: (patch: {
     name?: string;
@@ -241,7 +251,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [themeMode, setThemeModeState] = useState<ThemeMode>(readStoredTheme);
   const [locale, setLocaleState] = useState<AppLocale>(readStoredLocale);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme);
-  const [showSplash, setShowSplash] = useState(true);
+  const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocumentId | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseLegalDocFromPathname(window.location.pathname);
+  });
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    // Direct navigation to public /legal/* pages bypasses splash immediately
+    return parseLegalDocFromPathname(window.location.pathname) === null;
+  });
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('landing');
   const [activeRoute, setActiveRoute] = useState<RouteId>('home');
   const [previousRoute, setPreviousRoute] = useState<RouteId>('home');
@@ -322,6 +340,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.title = 'Kudula — Plataforma Cognitiva de Aprendizagem';
     }
   }, [locale]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const nextLegal = parseLegalDocFromPathname(window.location.pathname);
+      setActiveLegalDoc(nextLegal);
+      if (nextLegal) {
+        setShowSplash(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openLegalDocument = useCallback((docId: LegalDocumentId) => {
+    setActiveLegalDoc(docId);
+    setShowSplash(false);
+    try {
+      const targetPath = `${LEGAL_PATH_PREFIX}${docId}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ legalDoc: docId }, '', targetPath);
+      }
+    } catch {
+      // Ignore history errors in restricted frames
+    }
+  }, []);
+
+  const closeLegalDocument = useCallback(() => {
+    setActiveLegalDoc(null);
+    try {
+      if (window.location.pathname.toLowerCase().startsWith(LEGAL_PATH_PREFIX)) {
+        window.history.pushState({}, '', '/');
+      }
+    } catch {
+      // Ignore history errors in restricted frames
+    }
+  }, []);
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => translate(locale, key, params),
@@ -666,6 +720,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, [locale, pushToast]);
 
+  const deleteAccount = useCallback(
+    async (password: string): Promise<AccountDeletionResponse> => {
+      sseAbortRef.current?.abort();
+      const res = await kudulaApi.deleteAccount(password);
+      setApiAuthToken(null);
+      setSessionId(null);
+      setUser(null);
+      setWorkspaces([]);
+      setActiveWorkspaceId(null);
+      setDocuments([]);
+      setActiveReaderDocId(null);
+      setActiveTask(null);
+      setKuiOverview(null);
+      setSettingsTargetSection(null);
+      setActiveRoute('home');
+      setAuthScreen('landing');
+      pushToast({
+        tone: 'success',
+        title:
+          locale === 'en-US'
+            ? 'Account permanently deleted'
+            : locale === 'fr-FR'
+              ? 'Compte supprimé définitivement'
+              : 'Conta eliminada permanentemente',
+        description:
+          locale === 'en-US'
+            ? 'All account records and uploaded files have been erased.'
+            : locale === 'fr-FR'
+              ? 'Toutes vos données et fichiers importés ont été effacés.'
+              : 'Todos os teus dados, sessões e ficheiros carregados foram eliminados em definitivo.',
+      });
+      return res.data;
+    },
+    [locale, pushToast],
+  );
+
   const switchRole = useCallback(
     async (role: UserRole) => {
       const res = await kudulaApi.updateRole(role);
@@ -893,6 +983,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       adoptAuthSession,
       signInFoundation,
       signOut,
+      deleteAccount,
+      activeLegalDoc,
+      openLegalDocument,
+      closeLegalDocument,
       switchRole,
       updateProfile,
       updatePreferences,
@@ -973,6 +1067,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       adoptAuthSession,
       signInFoundation,
       signOut,
+      deleteAccount,
+      activeLegalDoc,
+      openLegalDocument,
+      closeLegalDocument,
       switchRole,
       updateProfile,
       updatePreferences,

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Brain,
   Camera,
   Check,
@@ -8,6 +9,8 @@ import {
   Cpu,
   CreditCard,
   Download,
+  ExternalLink,
+  FileText,
   Globe,
   HardDrive,
   Loader2,
@@ -24,6 +27,7 @@ import {
   Sliders,
   Sparkles,
   Sun,
+  Trash2,
   User,
 } from 'lucide-react';
 import { KuduCompanion } from '@/src/components/kudu/KuduCompanion';
@@ -100,6 +104,8 @@ export function SettingsView() {
     openOnboarding,
     replaySplash,
     signOut,
+    deleteAccount,
+    openLegalDocument,
     pushToast,
     settingsTargetSection,
     clearSettingsTargetSection,
@@ -109,6 +115,12 @@ export function SettingsView() {
   const [section, setSection] = useState<SettingsSection>('general');
   const [subscriptionSubTab, setSubscriptionSubTab] = useState<SubscriptionSubTab>('my-plan');
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+
+  // Right to Erasure (Permanent Account Deletion) confirmation state
+  const [deletePanelOpen, setDeletePanelOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Explicit Select-Then-Confirm language state
   const [pendingLocale, setPendingLocale] = useState<AppLocale>(locale);
@@ -1391,6 +1403,206 @@ export function SettingsView() {
                     <span>{exporting ? t('common.processing') : t('settings.exportAccountData')}</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Legal Documentation & Recorded Clickwrap Consent */}
+              <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold text-[var(--color-text-primary)] flex items-center gap-1.5">
+                      <FileText className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                      <span>
+                        {L({
+                          pt: 'Documentação Legal & Conformidade',
+                          en: 'Legal Documentation & Compliance',
+                          fr: 'Documentation Juridique & Conformité',
+                        })}
+                      </span>
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                      {L({
+                        pt: 'Consulta os termos, políticas de privacidade, direitos de autor e protecção de menores em vigor.',
+                        en: 'Review the active Terms of Use, Privacy Policy, Copyright Policy, and Minors Annex.',
+                        fr: 'Consultez les Conditions, la Politique de Confidentialité, les Droits d’Auteur et l’Annexe Mineurs.',
+                      })}
+                    </p>
+                  </div>
+                  {user?.termsAcceptedAt && (
+                    <span className="rounded-md bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] font-semibold text-[var(--color-status-success)]">
+                      {L({
+                        pt: `Consentimento v${user.termsVersion || '1.0'} · ${new Date(user.termsAcceptedAt).toLocaleDateString()}`,
+                        en: `Consent v${user.termsVersion || '1.0'} · ${new Date(user.termsAcceptedAt).toLocaleDateString()}`,
+                        fr: `Consentement v${user.termsVersion || '1.0'} · ${new Date(user.termsAcceptedAt).toLocaleDateString()}`,
+                      })}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      { id: 'terms', pt: 'Termos de Uso', en: 'Terms of Use', fr: 'Conditions' },
+                      { id: 'privacy', pt: 'Privacidade', en: 'Privacy Policy', fr: 'Confidentialité' },
+                      { id: 'copyright', pt: 'Direitos de Autor (DMCA)', en: 'Copyright & DMCA', fr: 'Droits d’Auteur' },
+                      { id: 'cookies', pt: 'Cookies e KUI', en: 'Cookies & KUI', fr: 'Cookies & KUI' },
+                      { id: 'minors', pt: 'Protecção de Menores', en: 'Minors Protection', fr: 'Protection des Mineurs' },
+                    ] as const
+                  ).map((item) => (
+                    <a
+                      key={item.id}
+                      href={`/legal/${item.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openLegalDocument(item.id);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] transition-colors"
+                    >
+                      <span>{L({ pt: item.pt, en: item.en, fr: item.fr })}</span>
+                      <ExternalLink className="h-3 w-3 opacity-60" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right to Erasure — Permanent Account Deletion (Lei 22/11 / RGPD Art. 17 / LGPD) */}
+              <div className="rounded-xl border border-red-500/35 bg-red-500/[0.04] p-4 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {L({
+                          pt: 'Direito ao Esquecimento — Eliminar Conta Permanentemente',
+                          en: 'Right to Erasure — Permanently Delete Account',
+                          fr: 'Droit à l’Effacement — Supprimer Définitivement le Compte',
+                        })}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                      {L({
+                        pt: 'Esta acção é irreversível. Remove definitivamente o teu perfil, sessões, cursos, quizzes, registos na base de dados e todos os ficheiros PDF/avatares guardados na nuvem.',
+                        en: 'This action is permanent and irreversible. It erases your profile, sessions, courses, quizzes, database records, and all uploaded files from cloud storage.',
+                        fr: 'Cette action est irréversible. Elle supprime définitivement votre profil, vos sessions, vos cours, vos quiz, vos données et tous vos fichiers stockés dans le cloud.',
+                      })}
+                    </p>
+                  </div>
+
+                  {!deletePanelOpen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeletePanelOpen(true);
+                        setDeleteError(null);
+                        setDeletePassword('');
+                      }}
+                      className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border border-red-500/50 bg-red-600 px-4 text-xs font-semibold text-white hover:bg-red-700 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>
+                        {L({
+                          pt: 'Eliminar conta permanentemente',
+                          en: 'Permanently delete account',
+                          fr: 'Supprimer le compte définitivement',
+                        })}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {deletePanelOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!deletePassword.trim()) {
+                        setDeleteError(
+                          L({
+                            pt: 'Introduz a tua palavra-passe actual para confirmar a eliminação.',
+                            en: 'Enter your current password to confirm account deletion.',
+                            fr: 'Saisissez votre mot de passe actuel pour confirmer la suppression.',
+                          }),
+                        );
+                        return;
+                      }
+                      setDeletingAccount(true);
+                      setDeleteError(null);
+                      try {
+                        await deleteAccount(deletePassword);
+                      } catch (err) {
+                        const msg =
+                          err instanceof KudulaApiError
+                            ? err.problem.detail
+                            : L({
+                                pt: 'Não foi possível eliminar a conta. Verifica a palavra-passe e tenta novamente.',
+                                en: 'Could not delete account. Check your password and try again.',
+                                fr: 'Impossible de supprimer le compte. Vérifiez votre mot de passe.',
+                              });
+                        setDeleteError(msg);
+                      } finally {
+                        setDeletingAccount(false);
+                      }
+                    }}
+                    className="rounded-xl border border-red-500/30 bg-[var(--color-bg-surface)] p-4 space-y-3"
+                  >
+                    <p className="text-xs font-semibold text-[var(--color-text-primary)]">
+                      {L({
+                        pt: 'Confirma a eliminação definitiva introduzindo a tua palavra-passe actual:',
+                        en: 'Confirm permanent deletion by entering your current password:',
+                        fr: 'Confirmez la suppression définitive en saisissant votre mot de passe actuel :',
+                      })}
+                    </p>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={deletePassword}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      placeholder={L({
+                        pt: 'Palavra-passe actual',
+                        en: 'Current password',
+                        fr: 'Mot de passe actuel',
+                      })}
+                      className="h-9 w-full max-w-sm rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 text-xs text-[var(--color-text-primary)] focus:border-red-500 focus:outline-none"
+                    />
+                    {deleteError && (
+                      <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                        {deleteError}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="submit"
+                        disabled={deletingAccount || !deletePassword.trim()}
+                        className="inline-flex h-9 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        {deletingAccount ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                        <span>
+                          {deletingAccount
+                            ? L({ pt: 'A eliminar...', en: 'Deleting...', fr: 'Suppression...' })
+                            : L({
+                                pt: 'Confirmar eliminação definitiva',
+                                en: 'Confirm permanent deletion',
+                                fr: 'Confirmer la suppression définitive',
+                              })}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingAccount}
+                        onClick={() => {
+                          setDeletePanelOpen(false);
+                          setDeletePassword('');
+                          setDeleteError(null);
+                        }}
+                        className="inline-flex h-9 items-center rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                      >
+                        {L({ pt: 'Cancelar', en: 'Cancel', fr: 'Annuler' })}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             </div>
           )}

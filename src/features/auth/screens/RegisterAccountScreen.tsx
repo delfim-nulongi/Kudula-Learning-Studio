@@ -23,7 +23,12 @@ import { ErrorState } from '@/src/components/ui/States';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
-import type { AccountProfileType, AgeBand, ProblemDetails } from '@/src/types/contracts';
+import {
+  CURRENT_TERMS_VERSION,
+  type AccountProfileType,
+  type AgeBand,
+  type ProblemDetails,
+} from '@/src/types/contracts';
 import { AuthSplitShell } from '../components/AuthSplitShell';
 import {
   evaluatePasswordPolicy,
@@ -50,7 +55,7 @@ const ANGOLA_UNIVERSITIES = [
  * SCR-03 / SCR-153 (and SCR-110 for Autodidact) — Create Account (Multi-Institutional Registration)
  */
 export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps) {
-  const { locale, adoptAuthSession, pushToast } = useApp();
+  const { locale, adoptAuthSession, pushToast, openLegalDocument } = useApp();
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
   const profileCards = useMemo<
@@ -302,6 +307,8 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
             ? trimmedGuardian
             : undefined,
         locale,
+        termsAccepted: true,
+        termsVersion: CURRENT_TERMS_VERSION,
       });
       await adoptAuthSession(res.data, { fromRegistration: true });
       pushToast({
@@ -937,29 +944,175 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
             {/* Live Password Strength Meter */}
             <PasswordStrengthMeter password={password} mode="register" />
 
-            {/* Legal Consent */}
+            {/* Minor Parental / Guardian Authorization Notice (Under 18) */}
+            {profileType === 'general_education' && isMinorBand && (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-[var(--color-text-primary)] space-y-1">
+                <p className="font-semibold flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {L({
+                      pt: 'Autorização do Encarregado de Educação (Menor de 18 anos)',
+                      en: 'Parent / Legal Guardian Authorization (Under 18)',
+                      fr: 'Autorisation du Tuteur Légal (Moins de 18 ans)',
+                    })}
+                  </span>
+                </p>
+                <p className="text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
+                  {L({
+                    pt: 'Por seres menor de 18 anos, confirma que tens autorização do teu pai, mãe ou encarregado de educação para criar esta conta. O Modo Seguro para Menores será activado automaticamente. ',
+                    en: 'Because you are under 18, please confirm you have permission from your parent or legal guardian to create this account. Minor Safe Mode will be enabled automatically. ',
+                    fr: 'Comme vous avez moins de 18 ans, confirmez disposer de l’autorisation de votre parent ou tuteur légal. Le Mode Sécurisé Mineurs sera activé automatiquement. ',
+                  })}
+                  <a
+                    href="/legal/minors"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openLegalDocument('minors');
+                    }}
+                    className="font-semibold text-[var(--color-action-primary)] underline"
+                  >
+                    {L({
+                      pt: 'Ler Anexo de Protecção de Menores',
+                      en: 'Read Minors Protection Annex',
+                      fr: 'Lire l’Annexe de Protection des Mineurs',
+                    })}
+                  </a>
+                </p>
+              </div>
+            )}
+
+            {/* Auditable Clickwrap Legal Consent */}
             <label className="flex items-start gap-2.5 pt-1 text-xs text-[var(--color-text-secondary)] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={acceptedTerms}
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
+                required
                 className="mt-0.5 h-4 w-4 rounded border-[var(--color-border-strong)] accent-[var(--color-action-primary)]"
               />
               <span className="leading-snug">
                 {L({
                   pt: (
                     <>
-                      Aceito os <strong className="text-[var(--color-text-primary)]">Termos de Serviço</strong> e a Política de Proteção de Dados Pessoais em conformidade com a <strong className="text-[var(--color-text-primary)]">APD Angola (Lei n.º 22/11)</strong>.
+                      Li e aceito os{' '}
+                      <a
+                        href="/legal/terms"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('terms');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Termos e Condições de Uso
+                      </a>{' '}
+                      (v{CURRENT_TERMS_VERSION}), a{' '}
+                      <a
+                        href="/legal/privacy"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('privacy');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Política de Privacidade
+                      </a>{' '}
+                      e a{' '}
+                      <a
+                        href="/legal/copyright"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('copyright');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Política de Direitos de Autor
+                      </a>{' '}
+                      (Lei n.º 22/11 · Lei n.º 15/14 · RGPD).
                     </>
                   ),
                   en: (
                     <>
-                      I accept the <strong className="text-[var(--color-text-primary)]">Terms of Service</strong> and Personal Data Protection Policy in compliance with <strong className="text-[var(--color-text-primary)]">APD Angola (Law No. 22/11)</strong>.
+                      I have read and accept the{' '}
+                      <a
+                        href="/legal/terms"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('terms');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Terms of Use
+                      </a>{' '}
+                      (v{CURRENT_TERMS_VERSION}),{' '}
+                      <a
+                        href="/legal/privacy"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('privacy');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Privacy Policy
+                      </a>
+                      , and{' '}
+                      <a
+                        href="/legal/copyright"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('copyright');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Copyright Policy
+                      </a>{' '}
+                      (Angola Law 22/11 · Law 15/14 · GDPR).
                     </>
                   ),
                   fr: (
                     <>
-                      J’accepte les <strong className="text-[var(--color-text-primary)]">Conditions de Service</strong> et la Politique de Protection des Données conformément à l’<strong className="text-[var(--color-text-primary)]">APD Angola (Loi n° 22/11)</strong>.
+                      J’ai lu et j’accepte les{' '}
+                      <a
+                        href="/legal/terms"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('terms');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Conditions d’Utilisation
+                      </a>{' '}
+                      (v{CURRENT_TERMS_VERSION}), la{' '}
+                      <a
+                        href="/legal/privacy"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('privacy');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Politique de Confidentialité
+                      </a>{' '}
+                      et la{' '}
+                      <a
+                        href="/legal/copyright"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          openLegalDocument('copyright');
+                        }}
+                        className="font-semibold text-[var(--color-action-primary)] underline hover:opacity-80"
+                      >
+                        Politique de Droits d’Auteur
+                      </a>{' '}
+                      (Loi n° 22/11 · Loi n° 15/14 · RGPD).
                     </>
                   ),
                 })}
@@ -971,6 +1124,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               variant="primary"
               size="lg"
               loading={submitting}
+              disabled={!acceptedTerms || submitting}
               rightIcon={<ArrowRight className="h-4 w-4" />}
               className="w-full"
             >

@@ -7,6 +7,7 @@ import { CareerHubView } from '@/src/features/career/CareerHubView';
 import { DashboardShellView } from '@/src/features/dashboard/DashboardShellView';
 import { DocumentReaderModal } from '@/src/features/library/DocumentReaderModal';
 import { ImportSourceView } from '@/src/features/library/ImportSourceView';
+import { LegalCenterView } from '@/src/features/legal/LegalCenterView';
 import { LibraryShellView } from '@/src/features/library/LibraryShellView';
 import { OnboardingFlowRouter } from '@/src/features/onboarding/OnboardingFlowRouter';
 import { SettingsView } from '@/src/features/settings/SettingsView';
@@ -104,6 +105,7 @@ export default function App() {
         <CommercialProvider>
           <KuduProvider>
             <KudulaWorkspaceRouter />
+            <LegalCenterView />
             <ToastContainer />
           </KuduProvider>
         </CommercialProvider>

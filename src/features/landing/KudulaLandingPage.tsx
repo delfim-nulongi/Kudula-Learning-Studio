@@ -48,7 +48,7 @@ export function KudulaLandingPage({
   onGoLogin,
   onGoRegister,
 }: KudulaLandingPageProps) {
-  const { resolvedTheme, setThemeMode, locale, t } = useApp();
+  const { resolvedTheme, setThemeMode, locale, t, openLegalDocument } = useApp();
   const L = <T,>(map: { pt: T; en: T; fr: T }) => pickLocale(locale, map);
   const prefersReduced = useReducedMotion();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -964,11 +964,70 @@ export function KudulaLandingPage({
             </div>
 
             <div className="space-y-2.5">
-              <p className="text-xs font-bold text-[var(--color-text-primary)]">{L({ pt: 'Confiança', en: 'Trust', fr: 'Confiance' })}</p>
+              <p className="text-xs font-bold text-[var(--color-text-primary)]">
+                {L({ pt: 'Legal & Confiança', en: 'Legal & Trust', fr: 'Juridique & Confiance' })}
+              </p>
               <ul className="space-y-2 text-xs text-[var(--color-text-secondary)]">
-                <li><a href="#faq" className="hover:text-[var(--color-text-primary)]">{L({ pt: 'Perguntas Frequentes', en: 'FAQ', fr: 'Questions Fréquentes' })}</a></li>
-                <li><a href="#impacto-nacional" className="hover:text-[var(--color-text-primary)]">{L({ pt: 'Casos em Angola', en: 'Impact Stories', fr: 'Cas d’Impact' })}</a></li>
-                <li><a href="#beneficios" className="hover:text-[var(--color-text-primary)]">{L({ pt: 'Benefícios Reais', en: 'Real Outcomes', fr: 'Résultats Concrets' })}</a></li>
+                <li>
+                  <a
+                    href="/legal/terms"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openLegalDocument('terms');
+                    }}
+                    className="hover:text-[var(--color-text-primary)]"
+                  >
+                    {L({ pt: 'Termos e Condições de Uso', en: 'Terms of Use', fr: 'Conditions d’Utilisation' })}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/legal/privacy"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openLegalDocument('privacy');
+                    }}
+                    className="hover:text-[var(--color-text-primary)]"
+                  >
+                    {L({ pt: 'Política de Privacidade', en: 'Privacy Policy', fr: 'Politique de Confidentialité' })}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/legal/copyright"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openLegalDocument('copyright');
+                    }}
+                    className="hover:text-[var(--color-text-primary)]"
+                  >
+                    {L({ pt: 'Direitos de Autor (DMCA)', en: 'Copyright & DMCA', fr: 'Droits d’Auteur (DMCA)' })}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/legal/cookies"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openLegalDocument('cookies');
+                    }}
+                    className="hover:text-[var(--color-text-primary)]"
+                  >
+                    {L({ pt: 'Cookies e Telemetria KUI', en: 'Cookies & KUI Telemetry', fr: 'Cookies & Télémétrie KUI' })}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/legal/minors"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openLegalDocument('minors');
+                    }}
+                    className="hover:text-[var(--color-text-primary)]"
+                  >
+                    {L({ pt: 'Protecção de Menores', en: 'Minors Protection', fr: 'Protection des Mineurs' })}
+                  </a>
+                </li>
               </ul>
             </div>
           </div>
@@ -980,9 +1039,9 @@ export function KudulaLandingPage({
             </p>
             <p className="font-mono text-[11px]">
               {L({
-                pt: 'Soberania Epistémica · APD Lei n.º 22/11 · Luanda, Angola',
-                en: 'Epistemic Sovereignty · APD Law No. 22/11 · Luanda, Angola',
-                fr: 'Souveraineté Épistémique · APD Loi n° 22/11 · Luanda, Angola',
+                pt: 'Lei n.º 22/11 (APD) · Lei n.º 15/14 · RGPD · Luanda, Angola',
+                en: 'Law No. 22/11 (APD) · Law No. 15/14 · GDPR · Luanda, Angola',
+                fr: 'Loi n° 22/11 (APD) · Loi n° 15/14 · RGPD · Luanda, Angola',
               })}
             </p>
           </div>

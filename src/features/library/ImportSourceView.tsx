@@ -304,6 +304,7 @@ export function ImportSourceView() {
     setStudioTab,
     setTutorDockState,
     pushToast,
+    openLegalDocument,
     t,
   } = useApp();
 
@@ -1079,6 +1080,27 @@ export function ImportSourceView() {
                       })}
                     </button>
                   </div>
+                  <p className="mt-4 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+                    {L({
+                      pt: 'Carrega apenas materiais de estudo pessoais ou para os quais tenhas autorização de utilização. ',
+                      en: 'Upload only personal study materials or files you are authorized to use. ',
+                      fr: 'Importez uniquement des supports d’étude personnels ou pour lesquels vous disposez d’une autorisation. ',
+                    })}
+                    <a
+                      href="/legal/copyright"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        openLegalDocument('copyright');
+                      }}
+                      className="font-medium text-[var(--color-text-secondary)] underline hover:text-[var(--color-action-primary)]"
+                    >
+                      {L({
+                        pt: 'Política de Direitos de Autor',
+                        en: 'Copyright Policy',
+                        fr: 'Politique de Droits d’Auteur',
+                      })}
+                    </a>
+                  </p>
                 </div>
 
                 {uploadProgress && (

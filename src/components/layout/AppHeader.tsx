@@ -47,7 +47,7 @@ export function AppHeader() {
     setTutorDockState,
     user,
     isAuthenticated,
-    signInFoundation,
+    setAuthScreen,
     signOut,
     navigate,
     openSettingsAtSection,
@@ -597,7 +597,7 @@ export function AppHeader() {
                     leftIcon={<LogIn className="h-3.5 w-3.5" />}
                     onClick={() => {
                       setProfileMenuOpen(false);
-                      signInFoundation();
+                      setAuthScreen('login');
                     }}
                   >
                     {t('auth.goLogin')}

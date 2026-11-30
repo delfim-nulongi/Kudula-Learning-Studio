@@ -1559,6 +1559,13 @@ export function TutorKuduPanel({
             <Send className="h-3.5 w-3.5" />
           </Button>
         </form>
+        <p className="mt-1.5 text-center text-[10px] leading-tight text-[var(--color-text-muted)]">
+          {L({
+            pt: 'O Tutor Kudu baseia-se nas tuas fontes, mas pode cometer erros. Confirma sempre informações críticas.',
+            en: 'Tutor Kudu is grounded in your sources, but can make mistakes. Always verify critical information.',
+            fr: 'Le Tuteur Kudu s’appuie sur vos sources, mais peut commettre des erreurs. Vérifiez toujours les informations critiques.',
+          })}
+        </p>
       </div>
         </>
       )}

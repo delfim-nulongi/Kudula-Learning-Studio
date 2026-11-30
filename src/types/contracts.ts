@@ -313,6 +313,17 @@ export interface UserPreferences {
   kuduSoundEffects?: boolean;
 }
 
+export type LegalDocumentId = 'terms' | 'privacy' | 'copyright' | 'cookies' | 'minors';
+
+export const CURRENT_TERMS_VERSION = '1.0' as const;
+
+export interface AccountDeletionResponse {
+  deleted: true;
+  deletedDocuments: number;
+  deletedStorageFiles: number;
+  deletedAt: string;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -327,6 +338,8 @@ export interface UserProfile {
   preferences: UserPreferences;
   safetyProfile: SafetyProfile;
   onboarding: OnboardingState;
+  termsAcceptedAt?: string | null;
+  termsVersion?: string | null;
   createdAt: string;
 }
 

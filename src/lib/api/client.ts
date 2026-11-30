@@ -1,5 +1,7 @@
-import type {
-  AccountProfileType,
+import {
+  CURRENT_TERMS_VERSION,
+  type AccountDeletionResponse,
+  type AccountProfileType,
   AgeBand,
   AIHealthCheckResult,
   AIModelSpec,
@@ -804,10 +806,16 @@ export const kudulaApi = {
     ageBand?: AgeBand;
     guardianContactEmail?: string;
     locale?: AppLocale;
+    termsAccepted: boolean;
+    termsVersion?: string;
   }) =>
     request<AuthSession>('/auth/register', {
       method: 'POST',
-      body: { ...input, locale: input.locale ?? currentApiLocale },
+      body: {
+        ...input,
+        termsVersion: input.termsVersion ?? CURRENT_TERMS_VERSION,
+        locale: input.locale ?? currentApiLocale,
+      },
       skipAuth: true,
       idempotent: true,
     }),
@@ -923,6 +931,12 @@ export const kudulaApi = {
     request<UserProfile>('/users/me/onboarding', { method: 'PATCH', body: patch }),
 
   exportUserData: () => request<Record<string, unknown>>('/users/me/export'),
+
+  deleteAccount: (password: string) =>
+    request<AccountDeletionResponse>('/users/me', {
+      method: 'DELETE',
+      body: { password },
+    }),
 
   // --- Smart Library Documents (SCR-10 & SCR-11) ---
   listDocuments: (params?: {

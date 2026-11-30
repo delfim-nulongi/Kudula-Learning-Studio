@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
+import { assertSafeExternalUrl } from './urlSafety.ts';
 
 export type StorageBucketName = 'documents' | 'avatars';
 
@@ -45,14 +46,7 @@ function resolveSupabaseStorageConfig(): SupabaseStorageConfig | null {
   }
 
   try {
-    const parsed = new URL(rawUrl);
-    const isHttps = parsed.protocol === 'https:';
-    const isLocalHttp =
-      parsed.protocol === 'http:' &&
-      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
-    if (!isHttps && !isLocalHttp) {
-      return null;
-    }
+    const parsed = assertSafeExternalUrl(rawUrl, { allowLocalHttpInDev: true });
     let baseUrl = parsed.origin + parsed.pathname.replace(/\/+$/, '');
 
     // Handle accidental Supabase dashboard URL: https://supabase.com/dashboard/project/<ref>
@@ -75,6 +69,9 @@ function resolveSupabaseStorageConfig(): SupabaseStorageConfig | null {
       // Custom self-hosted Supabase URL: strip trailing /storage/v1 or /rest/v1 if appended
       baseUrl = baseUrl.replace(/\/(storage|rest)\/v1(\/.*)?$/i, '').replace(/\/+$/, '');
     }
+
+    // Re-verify final normalized URL against SSRF / metadata endpoints
+    assertSafeExternalUrl(baseUrl, { allowLocalHttpInDev: true });
 
     return {
       baseUrl,

@@ -1,15 +1,17 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import type {
-  AccountProfileType,
-  AgeBand,
-  AppLocale,
-  AuthSession,
-  RecoveryChannel,
-  RecoveryRequestResponse,
-  RecoveryVerifyResponse,
-  UserProfile,
-  UserRole,
+import {
+  CURRENT_TERMS_VERSION,
+  type AccountDeletionResponse,
+  type AccountProfileType,
+  type AgeBand,
+  type AppLocale,
+  type AuthSession,
+  type RecoveryChannel,
+  type RecoveryRequestResponse,
+  type RecoveryVerifyResponse,
+  type UserProfile,
+  type UserRole,
 } from '../../src/types/contracts.ts';
 import { normalizeAppLocale } from './ai/localePrompt.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
@@ -22,7 +24,10 @@ import {
   foundationStore,
   type StoredRecoveryChallenge,
 } from '../repositories/store.ts';
+import { deleteUserAvatarFileByUrl } from './avatarService.ts';
+import { purgeAllUserDocumentFiles } from './documentService.ts';
 import { sendPasswordRecoveryEmail } from './emailService.ts';
+import { structuredLogger } from './logger.ts';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -37,6 +42,75 @@ declare global {
 const OTP_TTL_SECONDS = 300; // 5 minutes
 const OTP_MAX_ATTEMPTS = 3;
 const RESET_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MIN_PRODUCTION_SESSION_SECRET_LENGTH = 32;
+
+// Process-local fallback secret ONLY for non-production / preview mode (never persisted or hardcoded)
+let ephemeralDevSessionSecret: string | null = null;
+
+function resolveSessionSigningSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim();
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (configured && configured !== 'MY_SESSION_SECRET') {
+    if (isProd && configured.length < MIN_PRODUCTION_SESSION_SECRET_LENGTH) {
+      throw new Error(
+        `SESSION_SECRET deve ter pelo menos ${MIN_PRODUCTION_SESSION_SECRET_LENGTH} caracteres em produção.`,
+      );
+    }
+    return configured;
+  }
+
+  if (isProd) {
+    throw new Error(
+      'SESSION_SECRET forte (>= 32 caracteres) é obrigatória quando NODE_ENV=production.',
+    );
+  }
+
+  if (!ephemeralDevSessionSecret) {
+    ephemeralDevSessionSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralDevSessionSecret;
+}
+
+/** Called at server boot to fail fast if production SESSION_SECRET is missing or weak. */
+export function assertSessionSecretReady(): void {
+  resolveSessionSigningSecret();
+}
+
+/** Generates a 256-bit random session token signed with HMAC-SHA256 using SESSION_SECRET. */
+export function generateSignedSessionToken(): string {
+  const rawId = `kd_s2_${crypto.randomBytes(32).toString('hex')}`;
+  const sig = crypto
+    .createHmac('sha256', resolveSessionSigningSecret())
+    .update(rawId)
+    .digest('hex')
+    .slice(0, 32);
+  return `${rawId}.${sig}`;
+}
+
+/** Verifies HMAC signature on signed `kd_s2_` tokens in constant time before store lookup. */
+export function verifySessionTokenSignature(token: string): boolean {
+  if (!token.startsWith('kd_s2_')) {
+    // Allow legacy pre-migration opaque tokens already stored in PostgreSQL user_sessions
+    return /^kd_f1_[a-f0-9]{64}$/.test(token);
+  }
+  const dotIdx = token.lastIndexOf('.');
+  if (dotIdx <= 6) return false;
+  const rawId = token.slice(0, dotIdx);
+  const incomingSig = token.slice(dotIdx + 1);
+  if (!/^[a-f0-9]{32}$/.test(incomingSig)) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', resolveSessionSigningSecret())
+    .update(rawId)
+    .digest('hex')
+    .slice(0, 32);
+
+  const expectedBuf = Buffer.from(expectedSig, 'hex');
+  const incomingBuf = Buffer.from(incomingSig, 'hex');
+  if (expectedBuf.length !== incomingBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, incomingBuf);
+}
 
 // --- Cryptographic helpers (Node crypto scrypt + timingSafeEqual) ---
 
@@ -82,56 +156,52 @@ function mapProfileTypeToRole(profileType: AccountProfileType): UserRole {
   return 'student';
 }
 
-// --- F0 Exploration / Demo Session ---
+// --- Exploration / Preview Session (strictly disabled in production, never hijacks existing accounts) ---
 export function createFoundationSession(input?: {
   name?: string;
-  email?: string;
-  role?: UserRole;
   institution?: string;
   locale?: AppLocale;
 }): AuthSession {
-  const email = (input?.email?.trim() || 'equipa@nulongi.ao').toLowerCase();
-  const preferredLocale = input?.locale ? normalizeAppLocale(input.locale) : undefined;
-  let user = foundationStore.userRepo.findByEmail(email);
-
-  if (!user) {
-    const now = new Date().toISOString();
-    user = foundationStore.userRepo.upsert({
-      id: `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
-      name: input?.name?.trim() || 'Utilizador Kudula',
-      email,
-      role: input?.role ?? 'student',
-      profileType: 'university',
-      institution: input?.institution?.trim() || 'Kudula Web Foundation',
-      preferences: {
-        ...DEFAULT_USER_PREFERENCES,
-        ...(preferredLocale ? { locale: preferredLocale } : {}),
-      },
-      safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
-      onboarding: createDefaultOnboardingState('university', { status: 'completed' }),
-      createdAt: now,
-    });
-    foundationStore.workspaceRepo.create({
-      ownerId: user.id,
-      name: 'Workspace Principal',
-      description: 'Espaço pessoal criado automaticamente na sessão.',
-      defaultStudioTab: 'documents',
-    });
-  } else if (input?.name || input?.role || input?.institution || preferredLocale) {
-    user = foundationStore.userRepo.upsert({
-      ...user,
-      name: input?.name?.trim() || user.name,
-      role: input?.role ?? user.role,
-      institution: input?.institution?.trim() || user.institution,
-      preferences: {
-        ...DEFAULT_USER_PREFERENCES,
-        ...user.preferences,
-        ...(preferredLocale ? { locale: preferredLocale } : {}),
-      },
+  const isProd = process.env.NODE_ENV === 'production';
+  const allowProdDemo = process.env.KUDULA_ENABLE_DEMO_SESSION === 'true';
+  if (isProd && !allowProdDemo) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'DEMO_SESSION_DISABLED',
+      title: 'Sessão de exploração desactivada em produção',
+      detail: 'Crie uma conta pessoal ou inicie sessão com as suas credenciais registadas.',
     });
   }
 
-  const session = foundationStore.sessionRepo.create(user.id, true);
+  const preferredLocale = input?.locale ? normalizeAppLocale(input.locale) : undefined;
+  const guestSuffix = crypto.randomBytes(6).toString('hex');
+  const ephemeralEmail = `guest_${guestSuffix}@preview.kudula.local`;
+  const now = new Date().toISOString();
+
+  const user = foundationStore.userRepo.upsert({
+    id: `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    name: input?.name?.trim() || 'Visitante Kudula',
+    email: ephemeralEmail,
+    role: 'student',
+    profileType: 'university',
+    institution: input?.institution?.trim() || 'Exploração Kudula',
+    preferences: {
+      ...DEFAULT_USER_PREFERENCES,
+      ...(preferredLocale ? { locale: preferredLocale } : {}),
+    },
+    safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
+    onboarding: createDefaultOnboardingState('university', { status: 'completed' }),
+    createdAt: now,
+  });
+
+  foundationStore.workspaceRepo.create({
+    ownerId: user.id,
+    name: 'Workspace de Exploração',
+    description: 'Espaço temporário isolado criado para pré-visualização.',
+    defaultStudioTab: 'documents',
+  });
+
+  const session = foundationStore.sessionRepo.create(user.id, false, generateSignedSessionToken());
   return {
     sessionId: session.sessionId,
     token: session.token,
@@ -152,7 +222,25 @@ export function registerAccount(input: {
   ageBand?: AgeBand;
   guardianContactEmail?: string;
   locale?: AppLocale;
+  termsAccepted: boolean;
+  termsVersion?: string;
 }): AuthSession {
+  if (input.termsAccepted !== true) {
+    throw new ApiProblemError({
+      status: 422,
+      code: 'TERMS_ACCEPTANCE_REQUIRED',
+      title: 'Aceitação dos Termos obrigatória',
+      detail:
+        'Para criar uma conta na Kudula, é obrigatório ler e aceitar os Termos e Condições de Uso e a Política de Privacidade.',
+      errors: [
+        {
+          field: 'termsAccepted',
+          message: 'Deve aceitar os Termos de Uso e a Política de Privacidade.',
+        },
+      ],
+    });
+  }
+
   const normalizedEmail = input.email.trim().toLowerCase();
   const existing = foundationStore.userRepo.findByEmail(normalizedEmail);
   if (existing && foundationStore.credentialRepo.findByUserId(existing.id)) {
@@ -227,6 +315,8 @@ export function registerAccount(input: {
           }
         : {}),
     }),
+    termsAcceptedAt: now,
+    termsVersion: (input.termsVersion?.trim() || CURRENT_TERMS_VERSION).slice(0, 20),
     createdAt: existing?.createdAt ?? now,
   };
 
@@ -249,7 +339,7 @@ export function registerAccount(input: {
     });
   }
 
-  const session = foundationStore.sessionRepo.create(user.id, true);
+  const session = foundationStore.sessionRepo.create(user.id, true, generateSignedSessionToken());
   return {
     sessionId: session.sessionId,
     token: session.token,
@@ -277,7 +367,11 @@ export function loginWithPassword(input: {
     });
   }
 
-  const session = foundationStore.sessionRepo.create(user.id, input.rememberDevice ?? true);
+  const session = foundationStore.sessionRepo.create(
+    user.id,
+    input.rememberDevice ?? true,
+    generateSignedSessionToken(),
+  );
   return {
     sessionId: session.sessionId,
     token: session.token,
@@ -591,7 +685,7 @@ export function resetPasswordWithToken(input: {
     foundationStore.sessionRepo.deleteAllByUser(user.id);
   }
 
-  const session = foundationStore.sessionRepo.create(user.id, true);
+  const session = foundationStore.sessionRepo.create(user.id, true, generateSignedSessionToken());
   return {
     sessionId: session.sessionId,
     token: session.token,
@@ -621,8 +715,34 @@ export function parseSessionCookie(req: Request): string | null {
   return null;
 }
 
+function resolveCookieTransportFlags(req: Request): {
+  isSecure: boolean;
+  sameSite: 'Lax' | 'None';
+  partitioned: boolean;
+} {
+  const isHttps =
+    req.secure ||
+    req.header('x-forwarded-proto')?.split(',')[0]?.trim() === 'https';
+  const isProd = process.env.NODE_ENV === 'production';
+  const host = (req.header('x-forwarded-host') || req.header('host') || '').toLowerCase();
+  const isLocalHttp =
+    !isHttps && (host.startsWith('localhost') || host.startsWith('127.0.0.1'));
+  const isSecure = isHttps || (isProd && !isLocalHttp);
+
+  const secFetchSite = req.header('sec-fetch-site')?.toLowerCase();
+  const secFetchDest = req.header('sec-fetch-dest')?.toLowerCase();
+  const isCrossSiteIframe =
+    isSecure && (secFetchSite === 'cross-site' || secFetchDest === 'iframe');
+
+  return {
+    isSecure,
+    sameSite: isCrossSiteIframe ? 'None' : 'Lax',
+    partitioned: isCrossSiteIframe,
+  };
+}
+
 export function setSessionCookie(req: Request, res: Response, session: AuthSession): void {
-  const isSecure = req.secure || req.header('x-forwarded-proto') === 'https';
+  const { isSecure, sameSite, partitioned } = resolveCookieTransportFlags(req);
   const expiresMs = Date.parse(session.expiresAt);
   const maxAgeSeconds = Number.isFinite(expiresMs)
     ? Math.max(60, Math.floor((expiresMs - Date.now()) / 1000))
@@ -633,25 +753,31 @@ export function setSessionCookie(req: Request, res: Response, session: AuthSessi
     'Path=/',
     'HttpOnly',
     `Max-Age=${maxAgeSeconds}`,
-    isSecure ? 'SameSite=None' : 'SameSite=Lax',
+    `SameSite=${sameSite}`,
   ];
   if (isSecure) {
     directives.push('Secure');
+  }
+  if (partitioned) {
+    directives.push('Partitioned');
   }
   res.setHeader('Set-Cookie', directives.join('; '));
 }
 
 export function clearSessionCookie(req: Request, res: Response): void {
-  const isSecure = req.secure || req.header('x-forwarded-proto') === 'https';
+  const { isSecure, sameSite, partitioned } = resolveCookieTransportFlags(req);
   const directives = [
     `${AUTH_SESSION_COOKIE_NAME}=`,
     'Path=/',
     'HttpOnly',
     'Max-Age=0',
-    isSecure ? 'SameSite=None' : 'SameSite=Lax',
+    `SameSite=${sameSite}`,
   ];
   if (isSecure) {
     directives.push('Secure');
+  }
+  if (partitioned) {
+    directives.push('Partitioned');
   }
   res.setHeader('Set-Cookie', directives.join('; '));
 }
@@ -694,6 +820,18 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     return;
   }
 
+  if (!verifySessionTokenSignature(token)) {
+    next(
+      new ApiProblemError({
+        status: 401,
+        code: 'SESSION_INVALID',
+        title: 'Sessão inválida ou expirada',
+        detail: 'A sessão actual expirou ou não pôde ser validada. Inicie sessão novamente.',
+      }),
+    );
+    return;
+  }
+
   const session = foundationStore.sessionRepo.findByToken(token);
   if (!session) {
     next(
@@ -723,4 +861,75 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   req.authUser = user;
   req.authToken = token;
   next();
+}
+
+/**
+ * Right to Erasure (Lei n.º 22/11 APD Angola / RGPD Art. 17 / LGPD Art. 18):
+ * Verifies the user's current password, deletes all uploaded documents & avatar files from
+ * Supabase Storage, and atomically purges every database record associated with the user.
+ */
+export async function deleteUserAccount(
+  userId: string,
+  password: string,
+): Promise<AccountDeletionResponse> {
+  const user = foundationStore.userRepo.findById(userId);
+  if (!user) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Conta não encontrada',
+      detail: 'A conta solicitada já não existe.',
+    });
+  }
+
+  const credential = foundationStore.credentialRepo.findByUserId(userId);
+  if (credential) {
+    if (!password || !verifySecret(password, credential.passwordHash)) {
+      throw new ApiProblemError({
+        status: 401,
+        code: 'INVALID_PASSWORD',
+        title: 'Palavra-passe incorrecta',
+        detail: 'A palavra-passe introduzida não corresponde à desta conta. A eliminação foi cancelada.',
+        errors: [{ field: 'password', message: 'Palavra-passe incorrecta.' }],
+      });
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CREDENTIAL_VERIFICATION_REQUIRED',
+      title: 'Verificação necessária',
+      detail: 'Não foi possível verificar as credenciais desta conta para eliminação definitiva.',
+    });
+  }
+
+  // 1. Delete physical document files & custom avatar from Supabase Storage (and local fallback)
+  const { deletedStorageFiles } = await purgeAllUserDocumentFiles(userId);
+  let avatarDeleted = 0;
+  if (user.avatarUrl) {
+    try {
+      await deleteUserAvatarFileByUrl(user.avatarUrl);
+      avatarDeleted = 1;
+    } catch {
+      // Proceed with account erasure even if avatar was already missing
+    }
+  }
+
+  // 2. Atomically purge PostgreSQL & server read cache
+  const { deletedDocuments } = await foundationStore.purgeUserAccount(userId);
+  const deletedAt = new Date().toISOString();
+
+  structuredLogger.info('account.erasure.completed', {
+    userId,
+    meta: {
+      deletedDocuments,
+      deletedStorageFiles: deletedStorageFiles + avatarDeleted,
+    },
+  });
+
+  return {
+    deleted: true,
+    deletedDocuments,
+    deletedStorageFiles: deletedStorageFiles + avatarDeleted,
+    deletedAt,
+  };
 }

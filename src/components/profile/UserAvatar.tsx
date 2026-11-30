@@ -41,27 +41,54 @@ export function computeUserInitials(name?: string | null): string {
  * 2) Email-linked profile photo (`user.emailAvatarUrl` via Gravatar hash of registration email)
  * 3) Crisp monogram initials fallback on Kudula Navy surface (zero broken images)
  */
+function sanitizeSafeAvatarSrc(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Allow same-origin backend avatar endpoint only
+  if (/^\/api\/v1\/avatars\/[a-zA-Z0-9._-]{1,120}$/.test(trimmed)) {
+    return trimmed;
+  }
+  // Allow strict HTTPS Gravatar avatar URLs only (blocks javascript:, data:, arbitrary external hosts)
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'www.gravatar.com' &&
+      parsed.pathname.startsWith('/avatar/')
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function UserAvatar({
   user,
   size = 'xs',
   rounded = 'lg',
   className = '',
 }: UserAvatarProps) {
+  const safeCustomAvatar = sanitizeSafeAvatarSrc(user?.avatarUrl);
+  const safeEmailAvatar = sanitizeSafeAvatarSrc(user?.emailAvatarUrl);
+
   const [sourceStage, setSourceStage] = useState<'custom' | 'email' | 'initials'>(() => {
-    if (user?.avatarUrl) return 'custom';
-    if (user?.emailAvatarUrl) return 'email';
+    if (safeCustomAvatar) return 'custom';
+    if (safeEmailAvatar) return 'email';
     return 'initials';
   });
 
   useEffect(() => {
-    if (user?.avatarUrl) {
+    if (safeCustomAvatar) {
       setSourceStage('custom');
-    } else if (user?.emailAvatarUrl) {
+    } else if (safeEmailAvatar) {
       setSourceStage('email');
     } else {
       setSourceStage('initials');
     }
-  }, [user?.avatarUrl, user?.emailAvatarUrl]);
+  }, [safeCustomAvatar, safeEmailAvatar]);
 
   const tokens = SIZE_MAP[size];
   const radius = RADIUS_MAP[rounded];
@@ -69,9 +96,9 @@ export function UserAvatar({
 
   const activeSrc =
     sourceStage === 'custom'
-      ? user?.avatarUrl ?? null
+      ? safeCustomAvatar
       : sourceStage === 'email'
-        ? user?.emailAvatarUrl ?? null
+        ? safeEmailAvatar
         : null;
 
   const handleImgError = () => {
