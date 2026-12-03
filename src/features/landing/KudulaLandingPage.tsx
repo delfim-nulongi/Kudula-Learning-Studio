@@ -79,10 +79,10 @@ export function KudulaLandingPage({
           <button
             type="button"
             onClick={scrollToTop}
-            aria-label={L({ pt: 'Kudula — voltar ao topo', en: 'Kudula — back to top', fr: 'Kudula — retour en haut' })}
+            aria-label={L({ pt: 'Kudula Learning Studio — voltar ao topo', en: 'Kudula Learning Studio — back to top', fr: 'Kudula Learning Studio — retour en haut' })}
             className="shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-2"
           >
-            <BrandLogo variant="full" size="sm" />
+            <BrandLogo variant="full" size="sm" showStudioSubtitle />
           </button>
 
           <nav
@@ -915,12 +915,12 @@ export function KudulaLandingPage({
         <div className="mx-auto w-full max-w-7xl px-6 sm:px-8 py-12">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 mb-10">
             <div className="lg:col-span-2 space-y-3">
-              <BrandLogo variant="full" size="sm" />
+              <BrandLogo variant="full" size="sm" showStudioSubtitle />
               <p className="text-xs leading-relaxed text-[var(--color-text-secondary)] max-w-md">
                 {L({
-                  pt: 'Inteligência para Aprender, Orientação para Crescer. Ecossistema cognitivo da Nulongi para estudantes, investigadores, autodidatas e equipas corporativas.',
-                  en: 'Intelligence to Learn, Guidance to Grow. Cognitive learning ecosystem by Nulongi for students, researchers, self-learners, and corporate teams.',
-                  fr: 'Intelligence pour Apprendre, Orientation pour Grandir. Écosystème cognitif de Nulongi pour étudiants, chercheurs, autodidactes et entreprises.',
+                  pt: 'Kudula Learning Studio — Inteligência para Aprender, Orientação para Crescer. Ecossistema cognitivo da Nulongi para estudantes, investigadores, autodidatas e equipas corporativas.',
+                  en: 'Kudula Learning Studio — Intelligence to Learn, Guidance to Grow. Cognitive learning ecosystem by Nulongi for students, researchers, self-learners, and corporate teams.',
+                  fr: 'Kudula Learning Studio — Intelligence pour Apprendre, Orientation pour Grandir. Écosystème cognitif de Nulongi pour étudiants, chercheurs, autodidactes et entreprises.',
                 })}
               </p>
               <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-action-primary)]">
@@ -1034,7 +1034,7 @@ export function KudulaLandingPage({
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-6 text-xs text-[var(--color-text-muted)]">
             <p>
-              © {new Date().getFullYear()} Kudula by Nulongi.{' '}
+              © {new Date().getFullYear()} Kudula Learning Studio · Nulongi.{' '}
               {L({ pt: 'Todos os direitos reservados.', en: 'All rights reserved.', fr: 'Tous droits réservés.' })}
             </p>
             <p className="font-mono text-[11px]">

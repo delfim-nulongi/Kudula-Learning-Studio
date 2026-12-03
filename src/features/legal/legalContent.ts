@@ -56,8 +56,8 @@ export function parseLegalDocFromPathname(pathname: string): LegalDocumentId | n
 export function getLegalUiLabels(locale: AppLocale): LegalUiLabels {
   if (locale === 'en-US') {
     return {
-      centerTitle: 'Legal & Compliance Center',
-      centerSubtitle: 'Kudula by Nulongi — Transparency, Data Sovereignty & Academic Integrity',
+      centerTitle: 'Kudula Learning Studio · Legal & Compliance',
+      centerSubtitle: 'Nulongi — Transparency, Data Sovereignty & Academic Integrity',
       versionLabel: 'Version',
       effectiveLabel: 'Effective date',
       printLabel: 'Print / Save PDF',
@@ -71,8 +71,8 @@ export function getLegalUiLabels(locale: AppLocale): LegalUiLabels {
   }
   if (locale === 'fr-FR') {
     return {
-      centerTitle: 'Centre Juridique et de Conformité',
-      centerSubtitle: 'Kudula par Nulongi — Transparence, Souveraineté des Données et Éthique Académique',
+      centerTitle: 'Kudula Learning Studio · Centre Juridique',
+      centerSubtitle: 'Nulongi — Transparence, Souveraineté des Données et Éthique Académique',
       versionLabel: 'Version',
       effectiveLabel: 'En vigueur depuis le',
       printLabel: 'Imprimer / PDF',
@@ -86,8 +86,8 @@ export function getLegalUiLabels(locale: AppLocale): LegalUiLabels {
   }
   if (locale === 'pt-PT') {
     return {
-      centerTitle: 'Centro Legal e de Conformidade',
-      centerSubtitle: 'Kudula pela Nulongi — Transparência, Soberania de Dados e Integridade Académica',
+      centerTitle: 'Kudula Learning Studio · Centro Legal',
+      centerSubtitle: 'Nulongi — Transparência, Soberania de Dados e Integridade Académica',
       versionLabel: 'Versão',
       effectiveLabel: 'Em vigor desde',
       printLabel: 'Imprimir / PDF',
@@ -101,8 +101,8 @@ export function getLegalUiLabels(locale: AppLocale): LegalUiLabels {
   }
   // pt-AO (default canonical)
   return {
-    centerTitle: 'Centro Legal e de Conformidade',
-    centerSubtitle: 'Kudula (Nulongi) — Transparência, Protecção de Dados e Integridade Académica',
+    centerTitle: 'Kudula Learning Studio · Centro Legal',
+    centerSubtitle: 'Nulongi — Transparência, Protecção de Dados e Integridade Académica',
     versionLabel: 'Versão',
     effectiveLabel: 'Em vigor desde',
     printLabel: 'Imprimir / Guardar PDF',
@@ -129,8 +129,8 @@ function buildPortugueseDocuments(variant: 'pt-AO' | 'pt-PT'): Record<LegalDocum
     terms: {
       id: 'terms',
       shortTitle: 'Termos de Uso',
-      title: 'Termos e Condições de Uso da Kudula',
-      subtitle: 'Regras de utilização da plataforma educativa Kudula operada pela Nulongi.',
+      title: 'Termos e Condições de Uso — Kudula Learning Studio',
+      subtitle: 'Regras de utilização da plataforma educativa Kudula Learning Studio operada pela Nulongi.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_PT,
       jurisdictions: ['Código Civil Angolano', 'Normas EdTech / SaaS', 'Lei n.º 22/11'],
@@ -204,8 +204,8 @@ function buildPortugueseDocuments(variant: 'pt-AO' | 'pt-PT'): Record<LegalDocum
     privacy: {
       id: 'privacy',
       shortTitle: 'Privacidade',
-      title: 'Política de Privacidade e Protecção de Dados',
-      subtitle: `Transparência total sobre como recolhemos, protegemos e eliminamos os teus dados (${regText}).`,
+      title: 'Política de Privacidade e Protecção de Dados — Kudula Learning Studio',
+      subtitle: `Transparência total sobre como a Kudula Learning Studio recolhe, protege e elimina os teus dados (${regText}).`,
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_PT,
       jurisdictions: ['Lei n.º 22/11 (APD Angola)', 'RGPD (UE)', 'LGPD (Brasil)'],
@@ -273,7 +273,7 @@ function buildPortugueseDocuments(variant: 'pt-AO' | 'pt-PT'): Record<LegalDocum
     copyright: {
       id: 'copyright',
       shortTitle: 'Direitos de Autor',
-      title: 'Política de Direitos de Autor e Canal de Denúncia',
+      title: 'Política de Direitos de Autor e Canal de Denúncia — Kudula Learning Studio',
       subtitle: 'Conformidade com a Lei n.º 15/14 de Angola (Direitos de Autor e Conexos) e procedimentos DMCA.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_PT,
@@ -327,7 +327,7 @@ function buildPortugueseDocuments(variant: 'pt-AO' | 'pt-PT'): Record<LegalDocum
     cookies: {
       id: 'cookies',
       shortTitle: 'Cookies e KUI',
-      title: 'Política de Cookies e Telemetria KUI',
+      title: 'Política de Cookies e Telemetria KUI — Kudula Learning Studio',
       subtitle: 'Distinção clara entre cookies estritamente necessários de autenticação e telemetria pedagógica opcional.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_PT,
@@ -371,7 +371,7 @@ function buildPortugueseDocuments(variant: 'pt-AO' | 'pt-PT'): Record<LegalDocum
     minors: {
       id: 'minors',
       shortTitle: 'Protecção de Menores',
-      title: 'Anexo de Protecção de Menores',
+      title: 'Anexo de Protecção de Menores — Kudula Learning Studio',
       subtitle: 'Salvaguardas especiais para estudantes menores de 18 anos no Ensino Secundário e Médio.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_PT,
@@ -416,8 +416,8 @@ function buildEnglishDocuments(): Record<LegalDocumentId, LegalDocumentContent> 
     terms: {
       id: 'terms',
       shortTitle: 'Terms of Use',
-      title: 'Kudula Terms & Conditions of Use',
-      subtitle: 'Governing rules for using the Kudula AI learning platform operated by Nulongi.',
+      title: 'Kudula Learning Studio — Terms & Conditions of Use',
+      subtitle: 'Governing rules for using the Kudula Learning Studio AI learning platform operated by Nulongi.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_EN,
       jurisdictions: ['Angolan Civil Code', 'International EdTech / SaaS Standards', 'Law No. 22/11'],
@@ -483,8 +483,8 @@ function buildEnglishDocuments(): Record<LegalDocumentId, LegalDocumentContent> 
     privacy: {
       id: 'privacy',
       shortTitle: 'Privacy Policy',
-      title: 'Privacy & Data Protection Policy',
-      subtitle: 'How Kudula collects, safeguards, and deletes personal data under Angola Law No. 22/11 (APD), GDPR, and LGPD.',
+      title: 'Kudula Learning Studio — Privacy & Data Protection Policy',
+      subtitle: 'How Kudula Learning Studio collects, safeguards, and deletes personal data under Angola Law No. 22/11 (APD), GDPR, and LGPD.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_EN,
       jurisdictions: ['Angola Law No. 22/11 (APD)', 'GDPR (EU)', 'LGPD (Brazil)'],
@@ -536,7 +536,7 @@ function buildEnglishDocuments(): Record<LegalDocumentId, LegalDocumentContent> 
     copyright: {
       id: 'copyright',
       shortTitle: 'Copyright & DMCA',
-      title: 'Copyright Policy & Infringement Reporting Channel',
+      title: 'Kudula Learning Studio — Copyright Policy & Infringement Reporting Channel',
       subtitle: 'Compliance with Angola Law No. 15/14 on Copyright and Related Rights and DMCA Notice-and-Takedown.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_EN,
@@ -576,7 +576,7 @@ function buildEnglishDocuments(): Record<LegalDocumentId, LegalDocumentContent> 
     cookies: {
       id: 'cookies',
       shortTitle: 'Cookies & KUI',
-      title: 'Cookies & KUI Telemetry Policy',
+      title: 'Kudula Learning Studio — Cookies & KUI Telemetry Policy',
       subtitle: 'Clear separation between strictly necessary security cookies and optional KUI learning adaptation.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_EN,
@@ -603,7 +603,7 @@ function buildEnglishDocuments(): Record<LegalDocumentId, LegalDocumentContent> 
     minors: {
       id: 'minors',
       shortTitle: 'Minors Protection',
-      title: 'Minors Protection Annex',
+      title: 'Kudula Learning Studio — Minors Protection Annex',
       subtitle: 'Special safeguards and parental authorization requirements for learners under 18.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_EN,
@@ -642,8 +642,8 @@ function buildFrenchDocuments(): Record<LegalDocumentId, LegalDocumentContent> {
     terms: {
       id: 'terms',
       shortTitle: 'Conditions d’Utilisation',
-      title: 'Conditions Générales d’Utilisation de Kudula',
-      subtitle: 'Règles d’utilisation de la plateforme éducative Kudula exploitée par Nulongi.',
+      title: 'Conditions Générales d’Utilisation — Kudula Learning Studio',
+      subtitle: 'Règles d’utilisation de la plateforme éducative Kudula Learning Studio exploitée par Nulongi.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_FR,
       jurisdictions: ['Code Civil Angolais', 'Normes EdTech / SaaS', 'Loi n.º 22/11'],
@@ -685,8 +685,8 @@ function buildFrenchDocuments(): Record<LegalDocumentId, LegalDocumentContent> {
     privacy: {
       id: 'privacy',
       shortTitle: 'Confidentialité',
-      title: 'Politique de Confidentialité et Protection des Données',
-      subtitle: 'Conformité avec la Loi n.º 22/11 (APD Angola), le RGPD (UE) et la LGPD.',
+      title: 'Politique de Confidentialité et Protection des Données — Kudula Learning Studio',
+      subtitle: 'Comment Kudula Learning Studio protège vos données (Loi n.º 22/11 APD Angola, RGPD et LGPD).',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_FR,
       jurisdictions: ['Loi n.º 22/11 (APD Angola)', 'RGPD (UE)', 'LGPD'],
@@ -712,7 +712,7 @@ function buildFrenchDocuments(): Record<LegalDocumentId, LegalDocumentContent> {
     copyright: {
       id: 'copyright',
       shortTitle: 'Droits d’Auteur',
-      title: 'Politique de Droits d’Auteur et Signalement (DMCA / Loi 15/14)',
+      title: 'Politique de Droits d’Auteur et Signalement — Kudula Learning Studio',
       subtitle: 'Responsabilité d’importation et procédure de retrait rapide.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_FR,
@@ -732,7 +732,7 @@ function buildFrenchDocuments(): Record<LegalDocumentId, LegalDocumentContent> {
     cookies: {
       id: 'cookies',
       shortTitle: 'Cookies et KUI',
-      title: 'Politique de Cookies et Télémétrie KUI',
+      title: 'Politique de Cookies et Télémétrie KUI — Kudula Learning Studio',
       subtitle: 'Cookie technique essentiel de session vs. personnalisation pédagogique optionnelle.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_FR,
@@ -752,7 +752,7 @@ function buildFrenchDocuments(): Record<LegalDocumentId, LegalDocumentContent> {
     minors: {
       id: 'minors',
       shortTitle: 'Protection des Mineurs',
-      title: 'Annexe de Protection des Mineurs',
+      title: 'Annexe de Protection des Mineurs — Kudula Learning Studio',
       subtitle: 'Autorisation parentale et Mode Sécurisé pour les apprenants de moins de 18 ans.',
       version: CURRENT_TERMS_VERSION,
       effectiveDate: EFFECTIVE_DATE_FR,

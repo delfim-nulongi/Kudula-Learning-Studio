@@ -199,10 +199,10 @@ export function NavigationRail() {
           <button
             type="button"
             onClick={() => navigate('home')}
-            aria-label={pickLocale(locale, { pt: 'Ir para o início da Kudula', en: 'Go to Kudula home', fr: "Aller à l'accueil Kudula" })}
+            aria-label={pickLocale(locale, { pt: 'Ir para o início da Kudula Learning Studio', en: 'Go to Kudula Learning Studio home', fr: "Aller à l'accueil Kudula Learning Studio" })}
             className="flex items-center overflow-hidden cursor-pointer"
           >
-            <BrandLogo variant={railExpanded ? 'full' : 'emblem'} size="sm" />
+            <BrandLogo variant={railExpanded ? 'full' : 'emblem'} size="sm" showStudioSubtitle={railExpanded} />
           </button>
           {railExpanded && (
             <button
@@ -260,7 +260,7 @@ export function NavigationRail() {
                   {user?.name || pickLocale(locale, { pt: 'Conta Kudula', en: 'Kudula Account', fr: 'Compte Kudula' })}
                 </p>
                 <p className="truncate font-mono text-[10px] text-[var(--color-text-muted)]">
-                  {user?.institution || 'Kudula Core 1.0'}
+                  {user?.institution || 'Kudula Learning Studio'}
                 </p>
               </div>
             </button>
@@ -299,7 +299,7 @@ export function NavigationRail() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-14 items-center justify-between border-b border-[var(--color-border-default)] px-4">
-              <BrandLogo variant="full" size="sm" />
+              <BrandLogo variant="full" size="sm" showStudioSubtitle />
               <button
                 type="button"
                 aria-label={pickLocale(locale, { pt: 'Fechar menu', en: 'Close menu', fr: 'Fermer le menu' })}

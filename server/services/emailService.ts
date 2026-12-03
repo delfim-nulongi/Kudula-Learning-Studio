@@ -89,9 +89,9 @@ function buildRecoveryEmailContent(params: {
   const mins = params.ttlMinutes;
 
   const subject = pickServerLocale(params.locale, {
-    pt: 'Kudula — Código de recuperação da sua conta',
-    en: 'Kudula — Your account recovery code',
-    fr: 'Kudula — Code de récupération de votre compte',
+    pt: 'Kudula Learning Studio — Código de recuperação da sua conta',
+    en: 'Kudula Learning Studio — Your account recovery code',
+    fr: 'Kudula Learning Studio — Code de récupération de votre compte',
   });
 
   const heading = pickServerLocale(params.locale, {
@@ -124,13 +124,13 @@ function buildRecoveryEmailContent(params: {
     fr: "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité. Ne partagez jamais ce code.",
   });
 
-  const text = `${plainGreeting}\n\n${intro}\n\n${params.otpCode}\n\n${ignoreNote}\n\n— Equipa Kudula (Nulongi)`;
+  const text = `${plainGreeting}\n\n${intro}\n\n${params.otpCode}\n\n${ignoreNote}\n\n— Equipa Kudula Learning Studio (Nulongi)`;
 
   const html = `<!doctype html>
 <html lang="pt">
   <body style="margin:0;padding:24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
     <div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:32px;">
-      <div style="font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#2563eb;margin-bottom:8px;">Kudula</div>
+      <div style="font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#2563eb;margin-bottom:8px;">Kudula Learning Studio</div>
       <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#0f172a;">${heading}</h1>
       <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155;">${greeting}</p>
       <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#334155;">${intro}</p>
@@ -293,21 +293,21 @@ function buildWelcomeMemberPassEmailContent(params: {
   const safeInviteUrl = escapeHtml(params.inviteUrl);
 
   const subject = pickServerLocale(params.locale, {
-    pt: `O teu Passe de Membro Fundador Kudula ${formattedNumber} está pronto`,
-    en: `Your Kudula Founding Member Pass ${formattedNumber} is ready`,
-    fr: `Votre Passe Membre Fondateur Kudula ${formattedNumber} est prêt`,
+    pt: `O teu Passe de Membro Fundador Kudula Learning Studio ${formattedNumber} está pronto`,
+    en: `Your Kudula Learning Studio Founding Member Pass ${formattedNumber} is ready`,
+    fr: `Votre Passe Membre Fondateur Kudula Learning Studio ${formattedNumber} est prêt`,
   });
 
   const headline = pickServerLocale(params.locale, {
     pt: 'Bem-vindo ao Círculo de Membros Fundadores',
-    en: 'Welcome to the Kudula Founding Members Circle',
+    en: 'Welcome to the Kudula Learning Studio Founding Members Circle',
     fr: 'Bienvenue dans le Cercle des Membres Fondateurs',
   });
 
   const subheadline = pickServerLocale(params.locale, {
-    pt: 'A tua credencial pessoal de estudo está activa e ligada ao teu espaço na Kudula.',
-    en: 'Your personal study credential is active and linked to your Kudula workspace.',
-    fr: 'Votre identifiant d’étude personnel est actif et lié à votre espace Kudula.',
+    pt: 'A tua credencial pessoal de estudo está activa e ligada ao teu espaço na Kudula Learning Studio.',
+    en: 'Your personal study credential is active and linked to your Kudula Learning Studio workspace.',
+    fr: 'Votre identifiant d’étude personnel est actif et lié à votre espace Kudula Learning Studio.',
   });
 
   const kuduNote = pickServerLocale(params.locale, {
@@ -335,13 +335,13 @@ function buildWelcomeMemberPassEmailContent(params: {
   });
 
   const footerNote = pickServerLocale(params.locale, {
-    pt: 'Dados protegidos em conformidade com a Lei n.º 22/11 (APD Angola) e RGPD. Este é um e-mail automático de boas-vindas da Kudula (Nulongi).',
-    en: 'Protected under Angola Law No. 22/11 (APD) and GDPR. Automated welcome pass from Kudula (Nulongi).',
-    fr: 'Données protégées conformément à la Loi n° 22/11 (APD Angola) et au RGPD. E-mail automatique de bienvenue Kudula (Nulongi).',
+    pt: 'Dados protegidos em conformidade com a Lei n.º 22/11 (APD Angola) e RGPD. Este é um e-mail automático de boas-vindas da Kudula Learning Studio (Nulongi).',
+    en: 'Protected under Angola Law No. 22/11 (APD) and GDPR. Automated welcome pass from Kudula Learning Studio (Nulongi).',
+    fr: 'Données protégées conformément à la Loi n° 22/11 (APD Angola) et au RGPD. E-mail automatique de bienvenue Kudula Learning Studio (Nulongi).',
   });
 
   const text = [
-    `KUDULA — ${headline}`,
+    `KUDULA LEARNING STUDIO — ${headline}`,
     '',
     `${plainName}`,
     `MEMBRO FUNDADOR • ${formattedNumber}`,

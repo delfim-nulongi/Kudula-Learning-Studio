@@ -81,7 +81,7 @@ export function SplashScreen() {
       {/* Top Bar: Clean Theme Toggle, Language Picker & Phase Tag */}
       <div className="relative z-20 mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
         <span className="font-mono text-xs font-medium text-[var(--color-text-muted)]">
-          Kudula Web · F0
+          Kudula Learning Studio · F0
         </span>
         <div className="flex items-center gap-2">
           <LanguageConfirmPicker compact />
@@ -112,11 +112,16 @@ export function SplashScreen() {
         transition={{ duration: 0.35, ease: 'easeOut' }}
         className="relative z-10 mx-auto flex w-full max-w-[500px] flex-col items-center text-center"
       >
-        <div className="mb-7 flex flex-col items-center gap-5">
+        <div className="mb-6 flex flex-col items-center gap-4">
           <div className="relative">
             <BrandLogo variant="emblem" size="lg" />
           </div>
-          <BrandLogo variant="wordmark" size="lg" />
+          <div className="flex flex-col items-center gap-2">
+            <BrandLogo variant="wordmark" size="lg" />
+            <span className="font-mono text-[11px] sm:text-xs font-semibold uppercase tracking-[0.34em] text-[var(--color-action-primary)]">
+              LEARNING STUDIO
+            </span>
+          </div>
         </div>
 
         <p className="text-sm font-medium text-[var(--color-text-secondary)]">
@@ -193,7 +198,7 @@ export function SplashScreen() {
 
       {/* Footer: Clean Brand Attribution */}
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
-        <span>Nulongi · Kudula Platform</span>
+        <span>Nulongi · Kudula Learning Studio</span>
         <span>
           {pickLocale(locale, {
             pt: 'SCR-01 / SCR-158 · Fundação Web',

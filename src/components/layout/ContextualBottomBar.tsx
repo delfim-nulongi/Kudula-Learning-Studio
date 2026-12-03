@@ -94,6 +94,9 @@ export function ContextualBottomBar() {
             <span>{L({ pt: 'Modo Seguro', en: 'Safe Mode', fr: 'Mode Sécurisé' })}</span>
           </span>
         )}
+        <span className="hidden xl:inline font-mono text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
+          Kudula Learning Studio
+        </span>
         <span className="hidden md:inline text-[var(--color-text-muted)]">
           {L({ pt: 'Tema', en: 'Theme', fr: 'Thème' })}:{' '}
           {resolvedTheme === 'dark' ? 'Obsidian Navy' : 'Daylight'}

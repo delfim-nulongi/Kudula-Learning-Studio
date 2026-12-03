@@ -341,11 +341,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setApiLocale(locale);
     document.documentElement.lang = locale;
     if (locale === 'en-US') {
-      document.title = 'Kudula — Cognitive Learning & Knowledge Workspace';
+      document.title = 'Kudula Learning Studio — Intelligence to Learn, Guidance to Grow';
     } else if (locale === 'fr-FR') {
-      document.title = 'Kudula — Espace Cognitif d’Apprentissage et de Savoir';
+      document.title = 'Kudula Learning Studio — Intelligence pour Apprendre, Orientation pour Progresser';
     } else {
-      document.title = 'Kudula — Plataforma Cognitiva de Aprendizagem';
+      document.title = 'Kudula Learning Studio — Inteligência para Aprender, Orientação para Crescer';
     }
   }, [locale]);
 

@@ -66,13 +66,18 @@ export function OnboardingShell({
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/assets/aistudio/Favicon_e181c020.png"
-              alt="Kudula"
+              alt="Kudula Learning Studio"
               className="h-7 w-7 shrink-0 rounded-lg object-contain"
               referrerPolicy="no-referrer"
             />
-            <span className="text-base font-bold tracking-tight text-[var(--color-text-primary)] whitespace-nowrap shrink-0">
-              Kudula
-            </span>
+            <div className="flex flex-col leading-none">
+              <span className="text-base font-bold tracking-tight text-[var(--color-text-primary)] whitespace-nowrap shrink-0">
+                Kudula
+              </span>
+              <span className="mt-0.5 font-mono text-[8.5px] font-semibold uppercase tracking-[0.22em] text-[var(--color-text-muted)] whitespace-nowrap">
+                LEARNING STUDIO
+              </span>
+            </div>
           </div>
 
           <div className="hidden md:flex items-center gap-3 text-xs text-[var(--color-text-secondary)] truncate">

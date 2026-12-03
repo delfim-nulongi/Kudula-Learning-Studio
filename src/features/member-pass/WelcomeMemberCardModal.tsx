@@ -398,9 +398,9 @@ export function WelcomeMemberCardModal() {
                 className="text-lg sm:text-xl font-bold tracking-tight text-white leading-snug"
               >
                 {L({
-                  pt: 'Bem-vindo ao Círculo de Membros Fundadores da Kudula',
-                  en: 'Welcome to the Kudula Founding Members Circle',
-                  fr: 'Bienvenue dans le Cercle des Membres Fondateurs Kudula',
+                  pt: 'Bem-vindo ao Círculo de Membros Fundadores da Kudula Learning Studio',
+                  en: 'Welcome to the Kudula Learning Studio Founding Members Circle',
+                  fr: 'Bienvenue dans le Cercle des Membres Fondateurs de Kudula Learning Studio',
                 })}
               </h2>
               <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
@@ -625,7 +625,7 @@ export function WelcomeMemberCardModal() {
                     {/* Cryptographic Magnetic Header Strip */}
                     <div className="-mx-5 sm:-mx-6 -mt-5 sm:-mt-6 flex items-center justify-between border-b border-white/10 bg-[#050B16]/90 px-5 sm:px-6 py-3">
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-300">
-                        KUDULA VERIFIED PASS · {memberNumberFormatted}
+                        KUDULA LEARNING STUDIO · {memberNumberFormatted}
                       </span>
                       <span className="font-mono text-[10px] text-cyan-300">
                         {referralCode}
@@ -711,7 +711,7 @@ export function WelcomeMemberCardModal() {
 
                     {/* Back Footer Compliance Note */}
                     <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 text-[10px] text-slate-400">
-                      <span>Kudula · Nulongi · Protecção de Dados APD (Lei n.º 22/11)</span>
+                      <span>Kudula Learning Studio · Nulongi · Protecção de Dados APD (Lei n.º 22/11)</span>
                       <span className="font-mono text-amber-200/90">QR · 100% Verificado</span>
                     </div>
                   </div>

@@ -58,7 +58,7 @@ export function AuthSplitShell({
         {/* Top Brand Row */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <BrandLogo variant="full" size="sm" forceTheme="dark" />
+            <BrandLogo variant="full" size="sm" forceTheme="dark" showStudioSubtitle />
           </div>
           {leftHeaderBadge && (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/8 px-2.5 py-1 font-mono text-[11px] font-medium text-[#BAE6FD]">
@@ -75,7 +75,7 @@ export function AuthSplitShell({
         <div className="relative z-10 pt-4">
           {leftFooter ?? (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-[11px] text-[#94A3B8]">
-              <span>Nulongi · Kudula Platform</span>
+              <span>Nulongi · Kudula Learning Studio</span>
               <span className="font-mono text-[#BAE6FD]/80">
                 {L({
                   pt: 'Proteção de Dados · Lei n.º 22/11',
@@ -176,7 +176,7 @@ export function AuthSplitShell({
           <div className="flex items-center gap-3">
             <span className="font-mono text-[11px]">{screenCode}</span>
             <span>•</span>
-            <span>Kudula Core 1.0</span>
+            <span>Kudula Learning Studio</span>
           </div>
         </footer>
       </main>
