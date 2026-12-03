@@ -114,6 +114,67 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Interactive 3D Holographic Member Pass utilities */
+.kudula-perspective {
+  perspective: 1400px;
+}
+
+.kudula-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.kudula-backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.kudula-rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@keyframes kudula-pass-border-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes kudula-pass-shimmer-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  45%,
+  100% {
+    transform: translateX(160%) skewX(-18deg);
+  }
+}
+
+.kudula-pass-border {
+  background: linear-gradient(125deg, #f5c451 0%, #38bdf8 35%, #06b6d4 65%, #f5c451 100%);
+  background-size: 240% 240%;
+  animation: kudula-pass-border-flow 7s ease-in-out infinite;
+}
+
+.kudula-pass-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: -20% 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.11) 48%,
+    rgba(56, 189, 248, 0.14) 54%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: kudula-pass-shimmer-sweep 6.5s ease-in-out infinite;
+}
+
 /* Reduced motion compliance (WCAG 2.2) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -124,7 +185,7 @@
   }
 }
 
-/* SCR-159 Printable Academic A4 PDF Sheet */
+/* SCR-159 Printable Academic A4 PDF Sheet & Printable Member Pass */
 @media print {
   @page {
     size: A4;
@@ -134,7 +195,9 @@
     visibility: hidden;
   }
   #kudula-printable-report,
-  #kudula-printable-report * {
+  #kudula-printable-report *,
+  #kudula-printable-member-pass,
+  #kudula-printable-member-pass * {
     visibility: visible;
   }
   #kudula-printable-report {
@@ -148,5 +211,16 @@
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
+  }
+  #kudula-printable-member-pass {
+    position: fixed;
+    inset: 0;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: auto;
+    padding: 12mm 0 !important;
+    background: #ffffff !important;
   }
 }

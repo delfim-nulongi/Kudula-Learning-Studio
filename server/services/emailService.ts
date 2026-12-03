@@ -1,27 +1,40 @@
 /**
- * Kudula Transactional E-mail Service (Resend REST API)
+ * Kudula Transactional E-mail Service (Official Resend SDK)
  *
  * Uses process.env.RESEND_API_KEY and process.env.EMAIL_FROM || 'Kudula <onboarding@resend.dev>'
- * strictly on the backend to deliver real password recovery OTP emails.
+ * strictly on the backend to deliver:
+ * 1. Password recovery OTP emails
+ * 2. Welcome Founder Member Pass ("Passe de Membro Fundador Kudula") emails asynchronously on signup
  *
  * Security:
  * - Never logs RESEND_API_KEY, OTP codes, or raw email HTML bodies.
- * - Escapes all interpolated fields before building email HTML.
- * - Calls only the fixed official https://api.resend.com/emails endpoint.
+ * - Strictly HTML-escapes all interpolated user fields (name, institution, code, URLs).
  */
+import { Resend } from 'resend';
 import type { AppLocale } from '../../src/types/contracts.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { pickServerLocale } from './ai/localePrompt.ts';
 import { structuredLogger } from './logger.ts';
 
-const RESEND_API_ENDPOINT = 'https://api.resend.com/emails';
 const DEFAULT_EMAIL_FROM = 'Kudula <onboarding@resend.dev>';
-const RESEND_TIMEOUT_MS = 15_000;
+
+let cachedResendClient: Resend | null = null;
+let cachedResendKey: string | null = null;
 
 function resolveResendApiKey(): string | null {
   const raw = process.env.RESEND_API_KEY?.trim();
   if (!raw || raw === 'MY_RESEND_API_KEY') return null;
   return raw;
+}
+
+function getResendClient(): Resend | null {
+  const key = resolveResendApiKey();
+  if (!key) return null;
+  if (!cachedResendClient || cachedResendKey !== key) {
+    cachedResendClient = new Resend(key);
+    cachedResendKey = key;
+  }
+  return cachedResendClient;
 }
 
 function resolveEmailFrom(): string {
@@ -33,13 +46,35 @@ export function isResendEmailConfigured(): boolean {
   return resolveResendApiKey() !== null;
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function formatMemberNumber(memberNumber: number): string {
+  const safeNum = Number.isFinite(memberNumber) && memberNumber > 0 ? Math.floor(memberNumber) : 1;
+  return `#${String(safeNum).padStart(4, '0')}`;
+}
+
+export function resolvePublicAppUrl(requestOrigin?: string): string {
+  const envUrl = process.env.APP_URL?.trim();
+  const candidates = [envUrl, requestOrigin?.trim(), 'https://kudula.ao'];
+  for (const candidate of candidates) {
+    if (!candidate || candidate === 'MY_APP_URL') continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin;
+      }
+    } catch {
+      // Ignore malformed candidate
+    }
+  }
+  return 'https://kudula.ao';
 }
 
 function buildRecoveryEmailContent(params: {
@@ -116,7 +151,7 @@ export interface RecoveryEmailDispatchResult {
 }
 
 /**
- * Sends a password recovery OTP email via Resend when RESEND_API_KEY is configured.
+ * Sends a password recovery OTP email via the official Resend SDK when RESEND_API_KEY is configured.
  * When RESEND_API_KEY is not configured, returns `{ mode: 'preview_fallback' }` so the
  * caller keeps the local preview fallback behavior intact.
  */
@@ -129,8 +164,8 @@ export async function sendPasswordRecoveryEmail(params: {
   locale?: AppLocale;
   challengeId: string;
 }): Promise<RecoveryEmailDispatchResult> {
-  const apiKey = resolveResendApiKey();
-  if (!apiKey) {
+  const resend = getResendClient();
+  if (!resend) {
     structuredLogger.info('email.recovery.preview_fallback', {
       meta: {
         challengeId: params.challengeId,
@@ -152,42 +187,26 @@ export async function sendPasswordRecoveryEmail(params: {
 
   const startedAt = Date.now();
   try {
-    const response = await fetch(RESEND_API_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [params.toEmail],
-        subject: emailContent.subject,
-        text: emailContent.text,
-        html: emailContent.html,
-      }),
-      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    const { data, error } = await resend.emails.send({
+      from,
+      to: [params.toEmail],
+      subject: emailContent.subject,
+      text: emailContent.text,
+      html: emailContent.html,
     });
 
     const latencyMs = Date.now() - startedAt;
 
-    if (!response.ok) {
-      let providerErrName = `HTTP_${response.status}`;
-      try {
-        const errJson = (await response.json()) as { name?: string; message?: string };
-        providerErrName = errJson.name || providerErrName;
-      } catch {
-        // Ignore non-JSON error body
-      }
-
+    if (error) {
       structuredLogger.error('email.recovery.delivery_failed', {
-        status: response.status,
+        status: 502,
         latencyMs,
         errorCode: 'EMAIL_DELIVERY_FAILED',
         meta: {
           provider: 'resend',
           challengeId: params.challengeId,
           maskedEmail: params.maskedEmail,
-          providerError: providerErrName,
+          providerError: error.name || 'RESEND_ERROR',
         },
       });
 
@@ -207,21 +226,20 @@ export async function sendPasswordRecoveryEmail(params: {
       });
     }
 
-    const resJson = (await response.json().catch(() => ({}))) as { id?: string };
     structuredLogger.info('email.recovery.sent', {
-      status: response.status,
+      status: 200,
       latencyMs,
       meta: {
         provider: 'resend',
         challengeId: params.challengeId,
         maskedEmail: params.maskedEmail,
-        messageId: resJson.id ?? null,
+        messageId: data?.id ?? null,
       },
     });
 
     return {
       mode: 'resend',
-      messageId: resJson.id,
+      messageId: data?.id,
     };
   } catch (err) {
     if (err instanceof ApiProblemError) {
@@ -255,5 +273,300 @@ export async function sendPasswordRecoveryEmail(params: {
         fr: 'Impossible de joindre le serveur de messagerie pour envoyer votre code OTP. Veuillez réessayer.',
       }),
     });
+  }
+}
+
+function buildWelcomeMemberPassEmailContent(params: {
+  recipientName: string;
+  institution?: string;
+  memberNumber: number;
+  referralCode: string;
+  inviteUrl: string;
+  locale?: AppLocale;
+}): { subject: string; text: string; html: string } {
+  const plainName = params.recipientName.trim() || 'Estudante';
+  const safeName = escapeHtml(plainName);
+  const safeInstitution = escapeHtml(params.institution?.trim() || 'Kudula Learning Studio');
+  const formattedNumber = formatMemberNumber(params.memberNumber);
+  const safeMemberBadge = escapeHtml(`MEMBRO FUNDADOR • ${formattedNumber}`);
+  const safeReferralCode = escapeHtml(params.referralCode);
+  const safeInviteUrl = escapeHtml(params.inviteUrl);
+
+  const subject = pickServerLocale(params.locale, {
+    pt: `O teu Passe de Membro Fundador Kudula ${formattedNumber} está pronto`,
+    en: `Your Kudula Founding Member Pass ${formattedNumber} is ready`,
+    fr: `Votre Passe Membre Fondateur Kudula ${formattedNumber} est prêt`,
+  });
+
+  const headline = pickServerLocale(params.locale, {
+    pt: 'Bem-vindo ao Círculo de Membros Fundadores',
+    en: 'Welcome to the Kudula Founding Members Circle',
+    fr: 'Bienvenue dans le Cercle des Membres Fondateurs',
+  });
+
+  const subheadline = pickServerLocale(params.locale, {
+    pt: 'A tua credencial pessoal de estudo está activa e ligada ao teu espaço na Kudula.',
+    en: 'Your personal study credential is active and linked to your Kudula workspace.',
+    fr: 'Votre identifiant d’étude personnel est actif et lié à votre espace Kudula.',
+  });
+
+  const kuduNote = pickServerLocale(params.locale, {
+    pt: '“Carrega as tuas sebentas, PDFs ou apontamentos e vamos transformar matéria densa em domínio real — sempre com citações directas das tuas fontes.”',
+    en: '“Upload your lecture notes or PDFs and let us turn dense study material into lasting mastery — always grounded in direct citations from your sources.”',
+    fr: '« Importez vos cours ou PDF et transformons vos matières complexes en maîtrise durable — toujours avec des citations directes de vos sources. »',
+  });
+
+  const kuduSignature = pickServerLocale(params.locale, {
+    pt: '— Tutor Kudu · Kudula Learning Studio',
+    en: '— Tutor Kudu · Kudula Learning Studio',
+    fr: '— Tuteur Kudu · Kudula Learning Studio',
+  });
+
+  const inviteHeading = pickServerLocale(params.locale, {
+    pt: 'Convida colegas com o teu código exclusivo',
+    en: 'Invite peers with your personal code',
+    fr: 'Invitez vos collègues avec votre code personnel',
+  });
+
+  const ctaLabel = pickServerLocale(params.locale, {
+    pt: 'Abrir o meu Link de Convite',
+    en: 'Open my Invite Link',
+    fr: 'Ouvrir mon Lien d’Invitation',
+  });
+
+  const footerNote = pickServerLocale(params.locale, {
+    pt: 'Dados protegidos em conformidade com a Lei n.º 22/11 (APD Angola) e RGPD. Este é um e-mail automático de boas-vindas da Kudula (Nulongi).',
+    en: 'Protected under Angola Law No. 22/11 (APD) and GDPR. Automated welcome pass from Kudula (Nulongi).',
+    fr: 'Données protégées conformément à la Loi n° 22/11 (APD Angola) et au RGPD. E-mail automatique de bienvenue Kudula (Nulongi).',
+  });
+
+  const text = [
+    `KUDULA — ${headline}`,
+    '',
+    `${plainName}`,
+    `MEMBRO FUNDADOR • ${formattedNumber}`,
+    `Código de convite: ${params.referralCode}`,
+    `Link directo de convite: ${params.inviteUrl}`,
+    '',
+    kuduNote,
+    kuduSignature,
+    '',
+    footerNote,
+  ].join('\n');
+
+  const html = `<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0;padding:24px 12px;background:#070d17;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f8fafc;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background:#0b1426;border:1px solid #1e3a5f;border-radius:18px;overflow:hidden;">
+            <tr>
+              <td style="height:4px;background:linear-gradient(90deg,#f59e0b 0%,#06b6d4 50%,#fbbf24 100%);font-size:0;line-height:0;">&nbsp;</td>
+            </tr>
+            <tr>
+              <td style="padding:28px 28px 16px;">
+                <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#38bdf8;">
+                  KUDULA LEARNING STUDIO
+                </div>
+                <h1 style="margin:10px 0 6px;font-size:22px;line-height:1.25;font-weight:700;color:#ffffff;">
+                  ${escapeHtml(headline)}
+                </h1>
+                <p style="margin:0;font-size:13px;line-height:1.55;color:#cbd5e1;">
+                  ${escapeHtml(subheadline)}
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:8px 28px 20px;">
+                <!-- Premium Obsidian + Gold + Cyan Member Pass Card -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-radius:16px;padding:2px;background:linear-gradient(135deg,#f59e0b,#06b6d4,#fbbf24);">
+                  <tr>
+                    <td style="background:#0a1529;border-radius:14px;padding:22px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                          <td style="vertical-align:middle;">
+                            <span style="display:inline-block;padding:4px 10px;border-radius:6px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.45);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:0.08em;color:#fcd34d;">
+                              ${safeMemberBadge}
+                            </span>
+                          </td>
+                          <td align="right" style="vertical-align:middle;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:700;letter-spacing:0.1em;color:#7dd3fc;">
+                            VIP FOUNDER
+                          </td>
+                        </tr>
+                      </table>
+
+                      <div style="margin-top:18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#fbbf24;">
+                        Membro Titular
+                      </div>
+                      <div style="margin-top:4px;font-size:21px;font-weight:700;color:#ffffff;line-height:1.25;">
+                        ${safeName}
+                      </div>
+                      <div style="margin-top:4px;font-size:12px;color:#bae6fd;">
+                        ${safeInstitution}
+                      </div>
+
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:18px;background:rgba(15,23,42,0.85);border:1px solid rgba(56,189,248,0.28);border-radius:10px;">
+                        <tr>
+                          <td style="padding:12px 14px;">
+                            <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;">
+                              Código de Convite Pessoal
+                            </div>
+                            <div style="margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;font-weight:700;letter-spacing:0.14em;color:#fcd34d;">
+                              ${safeReferralCode}
+                            </div>
+                          </td>
+                          <td align="right" style="padding:12px 14px;">
+                            <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;">
+                              Número
+                            </div>
+                            <div style="margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;font-weight:700;color:#38bdf8;">
+                              ${escapeHtml(formattedNumber)}
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 28px 20px;">
+                <div style="background:#101c33;border:1px solid #1e293b;border-radius:12px;padding:16px 18px;">
+                  <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#e2e8f0;font-style:italic;">
+                    ${escapeHtml(kuduNote)}
+                  </p>
+                  <p style="margin:0;font-size:12px;font-weight:600;color:#38bdf8;">
+                    ${escapeHtml(kuduSignature)}
+                  </p>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 28px 24px;">
+                <div style="font-size:12px;font-weight:600;color:#cbd5e1;margin-bottom:8px;">
+                  ${escapeHtml(inviteHeading)}
+                </div>
+                <div style="background:#070d17;border:1px solid #1e3a5f;border-radius:10px;padding:10px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#7dd3fc;word-break:break-all;">
+                  ${safeInviteUrl}
+                </div>
+                <div style="margin-top:16px;text-align:center;">
+                  <a href="${safeInviteUrl}" style="display:inline-block;padding:12px 24px;border-radius:10px;background:#0284c7;color:#ffffff;font-size:13px;font-weight:700;text-decoration:none;">
+                    ${escapeHtml(ctaLabel)}
+                  </a>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 28px 22px;border-top:1px solid #1e293b;font-size:11px;line-height:1.5;color:#64748b;">
+                ${escapeHtml(footerNote)}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, text, html };
+}
+
+/**
+ * Dispatches the "Passe de Membro Fundador Kudula" welcome email asynchronously via Resend SDK.
+ * Never throws so registration remains fast and non-blocking even if email delivery is unconfigured or delayed.
+ */
+export async function sendWelcomeMemberPassEmail(params: {
+  userId: string;
+  toEmail: string;
+  maskedEmail: string;
+  recipientName: string;
+  institution?: string;
+  memberNumber: number;
+  referralCode: string;
+  appBaseUrl?: string;
+  locale?: AppLocale;
+}): Promise<{ sent: boolean; mode: 'resend' | 'skipped'; messageId?: string }> {
+  const resend = getResendClient();
+  if (!resend) {
+    structuredLogger.info('email.welcome_pass.skipped', {
+      userId: params.userId,
+      meta: {
+        maskedEmail: params.maskedEmail,
+        reason: 'RESEND_API_KEY_NOT_CONFIGURED',
+      },
+    });
+    return { sent: false, mode: 'skipped' };
+  }
+
+  const from = resolveEmailFrom();
+  const baseUrl = resolvePublicAppUrl(params.appBaseUrl);
+  const inviteUrl = `${baseUrl}/?ref=${encodeURIComponent(params.referralCode)}`;
+
+  const content = buildWelcomeMemberPassEmailContent({
+    recipientName: params.recipientName,
+    institution: params.institution,
+    memberNumber: params.memberNumber,
+    referralCode: params.referralCode,
+    inviteUrl,
+    locale: params.locale,
+  });
+
+  const startedAt = Date.now();
+  try {
+    const { data, error } = await resend.emails.send({
+      from,
+      to: [params.toEmail],
+      subject: content.subject,
+      text: content.text,
+      html: content.html,
+    });
+
+    const latencyMs = Date.now() - startedAt;
+
+    if (error) {
+      structuredLogger.warn('email.welcome_pass.delivery_failed', {
+        userId: params.userId,
+        latencyMs,
+        errorCode: 'WELCOME_EMAIL_DELIVERY_FAILED',
+        meta: {
+          provider: 'resend',
+          maskedEmail: params.maskedEmail,
+          providerError: error.name || 'RESEND_ERROR',
+        },
+      });
+      return { sent: false, mode: 'resend' };
+    }
+
+    structuredLogger.info('email.welcome_pass.sent', {
+      userId: params.userId,
+      status: 200,
+      latencyMs,
+      meta: {
+        provider: 'resend',
+        maskedEmail: params.maskedEmail,
+        memberNumber: params.memberNumber,
+        messageId: data?.id ?? null,
+      },
+    });
+    return { sent: true, mode: 'resend', messageId: data?.id };
+  } catch (err) {
+    structuredLogger.warn('email.welcome_pass.network_error', {
+      userId: params.userId,
+      latencyMs: Date.now() - startedAt,
+      errorCode: 'WELCOME_EMAIL_NETWORK_ERROR',
+      meta: {
+        provider: 'resend',
+        maskedEmail: params.maskedEmail,
+        reason: err instanceof Error ? err.message : 'unknown',
+      },
+    });
+    return { sent: false, mode: 'resend' };
   }
 }

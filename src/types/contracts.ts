@@ -340,6 +340,11 @@ export interface UserProfile {
   onboarding: OnboardingState;
   termsAcceptedAt?: string | null;
   termsVersion?: string | null;
+  memberNumber?: number;
+  referralCode?: string;
+  referredBy?: string | null;
+  referralsCount?: number;
+  welcomeCardSeen?: boolean;
   createdAt: string;
 }
 

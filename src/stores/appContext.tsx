@@ -16,6 +16,7 @@ import {
   LEGAL_PATH_PREFIX,
   parseLegalDocFromPathname,
 } from '@/src/features/legal/legalContent';
+import { captureReferralFromUrl } from '@/src/lib/referral/referralStorage';
 import type {
   AccountDeletionResponse,
   AccountProfileType,
@@ -111,6 +112,9 @@ interface AppContextValue {
   activeLegalDoc: LegalDocumentId | null;
   openLegalDocument: (docId: LegalDocumentId) => void;
   closeLegalDocument: () => void;
+  memberPassOpen: boolean;
+  openMemberPass: () => void;
+  closeMemberPass: () => Promise<void>;
   switchRole: (role: UserRole) => Promise<void>;
   updateProfile: (patch: {
     name?: string;
@@ -308,6 +312,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [kuiLoading, setKuiLoading] = useState(false);
   const [settingsTargetSection, setSettingsTargetSection] = useState<string | null>(null);
 
+  // --- Member Pass Modal ---
+  const [memberPassOpen, setMemberPassOpen] = useState(false);
+  const autoOpenedMemberPassUserIdRef = useRef<string | null>(null);
+
   // --- Toasts ---
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -376,6 +384,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Ignore history errors in restricted frames
     }
   }, []);
+
+  const openMemberPass = useCallback(() => {
+    setMemberPassOpen(true);
+  }, []);
+
+  const closeMemberPass = useCallback(async () => {
+    setMemberPassOpen(false);
+    if (user && user.welcomeCardSeen === false) {
+      setUser((prev) => (prev ? { ...prev, welcomeCardSeen: true } : prev));
+      try {
+        const res = await kudulaApi.markWelcomeCardSeen();
+        setUser(res.data);
+      } catch {
+        // Keep dismissed locally even if network sync fails transiently
+      }
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (
+      user &&
+      sessionId &&
+      user.welcomeCardSeen === false &&
+      activeRoute !== 'onboarding' &&
+      !showSplash &&
+      !activeLegalDoc &&
+      autoOpenedMemberPassUserIdRef.current !== user.id
+    ) {
+      autoOpenedMemberPassUserIdRef.current = user.id;
+      setMemberPassOpen(true);
+    }
+  }, [user, sessionId, activeRoute, showSplash, activeLegalDoc]);
 
   const t = useCallback(
     (key: TranslationKey, params?: TranslationParams) => translate(locale, key, params),
@@ -686,6 +726,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [adoptAuthSession]);
 
   useEffect(() => {
+    captureReferralFromUrl();
     setApiLocale(readStoredLocale());
     bootstrapSystem();
     return () => {
@@ -705,6 +746,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setApiAuthToken(null);
     setSessionId(null);
     setUser(null);
+    setMemberPassOpen(false);
+    autoOpenedMemberPassUserIdRef.current = null;
     setWorkspaces([]);
     setActiveWorkspaceId(null);
     setDocuments([]);
@@ -727,6 +770,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setApiAuthToken(null);
       setSessionId(null);
       setUser(null);
+      setMemberPassOpen(false);
+      autoOpenedMemberPassUserIdRef.current = null;
       setWorkspaces([]);
       setActiveWorkspaceId(null);
       setDocuments([]);
@@ -987,6 +1032,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeLegalDoc,
       openLegalDocument,
       closeLegalDocument,
+      memberPassOpen,
+      openMemberPass,
+      closeMemberPass,
       switchRole,
       updateProfile,
       updatePreferences,
@@ -1071,6 +1119,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeLegalDoc,
       openLegalDocument,
       closeLegalDocument,
+      memberPassOpen,
+      openMemberPass,
+      closeMemberPass,
       switchRole,
       updateProfile,
       updatePreferences,

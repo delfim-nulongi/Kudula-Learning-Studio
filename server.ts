@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closeDatabasePool, pingDatabase } from './server/db/postgres.ts';
 import { notFoundApiHandler, rfc9457ErrorHandler } from './server/middleware/errorHandler.ts';
-import { requestContextMiddleware } from './server/middleware/requestContext.ts';
+import { welcomeCardResendRateLimit } from './server/middleware/rateLimit.ts';
+import { requestContextMiddleware, sendEnvelope } from './server/middleware/requestContext.ts';
 import {
   corsPolicyMiddleware,
   csrfOriginProtectionMiddleware,
@@ -14,7 +15,12 @@ import {
 import { foundationStore } from './server/repositories/store.ts';
 import { createV1Router } from './server/routes/v1.ts';
 import { aiOrchestrator } from './server/services/ai/modelRegistry.ts';
-import { assertSessionSecretReady } from './server/services/authService.ts';
+import {
+  assertSessionSecretReady,
+  markWelcomeCardSeenForUser,
+  requireAuth,
+  resendWelcomeCardEmailForUser,
+} from './server/services/authService.ts';
 import { isResendEmailConfigured } from './server/services/emailService.ts';
 import { apiLatencyLoggingMiddleware, structuredLogger } from './server/services/logger.ts';
 import { checkStorageHealth, initializeStorageBackend } from './server/services/storageService.ts';
@@ -110,6 +116,48 @@ async function startServer(): Promise<void> {
       },
     });
   });
+
+  // Authenticated Member Pass dismissal route (protected by CORS + CSRF Origin + Session verification)
+  app.patch('/api/user/welcome-card-seen', requireAuth, (req, res, next) => {
+    try {
+      const updated = markWelcomeCardSeenForUser(req.authUser!.id);
+      sendEnvelope(res, 200, updated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Authenticated & rate-limited (1 per user / 24h) Member Pass e-mail resend route
+  app.post(
+    '/api/user/resend-welcome-card',
+    requireAuth,
+    welcomeCardResendRateLimit,
+    async (req, res, next) => {
+      try {
+        const originHeader = req.header('origin');
+        const forwardedProto = req.header('x-forwarded-proto')?.split(',')[0]?.trim();
+        const hostHeader = req.header('x-forwarded-host') || req.header('host');
+        const derivedBaseUrl =
+          originHeader && /^https?:\/\//i.test(originHeader)
+            ? originHeader
+            : hostHeader
+              ? `${forwardedProto || req.protocol}://${hostHeader}`
+              : undefined;
+        const headerLoc = req.header('X-Kudula-Locale');
+        const locale =
+          headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
+            ? headerLoc
+            : undefined;
+        const result = await resendWelcomeCardEmailForUser(req.authUser!.id, {
+          appBaseUrl: derivedBaseUrl,
+          locale,
+        });
+        sendEnvelope(res, 200, result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   // Versioned REST + SSE API
   app.use('/api/v1', createV1Router());

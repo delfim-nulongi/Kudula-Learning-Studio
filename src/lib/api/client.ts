@@ -808,6 +808,7 @@ export const kudulaApi = {
     locale?: AppLocale;
     termsAccepted: boolean;
     termsVersion?: string;
+    ref?: string;
   }) =>
     request<AuthSession>('/auth/register', {
       method: 'POST',
@@ -819,6 +820,68 @@ export const kudulaApi = {
       skipAuth: true,
       idempotent: true,
     }),
+
+  markWelcomeCardSeen: async (): Promise<ApiEnvelope<UserProfile>> => {
+    const requestId = generateClientId('req');
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+    const response = await fetch('/api/user/welcome-card-seen', {
+      method: 'PATCH',
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response, '/user/welcome-card-seen', requestId);
+    }
+    return (await response.json()) as ApiEnvelope<UserProfile>;
+  },
+
+  resendWelcomeCardEmail: async (): Promise<
+    ApiEnvelope<{
+      sent: boolean;
+      mode: 'resend' | 'skipped';
+      maskedEmail: string;
+      memberNumber: number;
+      referralCode: string;
+      messageId?: string;
+    }>
+  > => {
+    const requestId = generateClientId('req');
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+    const response = await fetch('/api/user/resend-welcome-card', {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response, '/user/resend-welcome-card', requestId);
+    }
+    return (await response.json()) as ApiEnvelope<{
+      sent: boolean;
+      mode: 'resend' | 'skipped';
+      maskedEmail: string;
+      memberNumber: number;
+      referralCode: string;
+      messageId?: string;
+    }>;
+  },
 
   loginWithPassword: (input: {
     identifier: string;

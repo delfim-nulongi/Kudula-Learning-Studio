@@ -9,6 +9,7 @@ import { DocumentReaderModal } from '@/src/features/library/DocumentReaderModal'
 import { ImportSourceView } from '@/src/features/library/ImportSourceView';
 import { LegalCenterView } from '@/src/features/legal/LegalCenterView';
 import { LibraryShellView } from '@/src/features/library/LibraryShellView';
+import { WelcomeMemberCardModal } from '@/src/features/member-pass/WelcomeMemberCardModal';
 import { OnboardingFlowRouter } from '@/src/features/onboarding/OnboardingFlowRouter';
 import { SettingsView } from '@/src/features/settings/SettingsView';
 import { SplashScreen } from '@/src/features/splash/SplashScreen';
@@ -105,6 +106,7 @@ export default function App() {
         <CommercialProvider>
           <KuduProvider>
             <KudulaWorkspaceRouter />
+            <WelcomeMemberCardModal />
             <LegalCenterView />
             <ToastContainer />
           </KuduProvider>

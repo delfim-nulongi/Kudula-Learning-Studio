@@ -260,7 +260,12 @@ export interface UserRepository {
   findById(id: string): UserProfile | undefined;
   findByEmail(email: string): UserProfile | undefined;
   findByIdentifier(identifier: string): UserProfile | undefined;
+  findByReferralCode(code: string): UserProfile | undefined;
+  allocateMemberNumber(): Promise<number>;
+  generateUniqueReferralCode(): string;
   upsert(user: UserProfile): UserProfile;
+  incrementReferralsCount(id: string): UserProfile | undefined;
+  markWelcomeCardSeen(id: string): UserProfile | undefined;
   updateRole(id: string, role: UserRole): UserProfile | undefined;
   updateProfile(
     id: string,
@@ -480,6 +485,14 @@ function normalizeUser(user: UserProfile): UserProfile {
       user.profileType ?? 'university',
       existingOnboarding ?? { status: 'completed', currentStep: 1 },
     ),
+    memberNumber:
+      typeof user.memberNumber === 'number' && Number.isFinite(user.memberNumber) && user.memberNumber > 0
+        ? Math.floor(user.memberNumber)
+        : undefined,
+    referralCode: user.referralCode?.trim() ? user.referralCode.trim().toUpperCase() : undefined,
+    referredBy: user.referredBy?.trim() ? user.referredBy.trim().toUpperCase() : null,
+    referralsCount: Math.max(0, Math.floor(user.referralsCount ?? 0)),
+    welcomeCardSeen: typeof user.welcomeCardSeen === 'boolean' ? user.welcomeCardSeen : false,
   };
 }
 
@@ -554,6 +567,7 @@ class PostgresFoundationStore {
   private initialized = false;
   private initPromise: Promise<void> | null = null;
   private writeQueue: Promise<void> = Promise.resolve();
+  private nextMemberNumber = 1;
 
   constructor() {
     // Ensure default user is immediately available even before async initialize() runs (e.g. unit tests)
@@ -648,12 +662,24 @@ class PostgresFoundationStore {
       onboarding: Partial<OnboardingState> | null;
       terms_accepted_at: Date | string | null;
       terms_version: string | null;
+      member_number: number | string | null;
+      referral_code: string | null;
+      referred_by: string | null;
+      referrals_count: number | string | null;
+      welcome_card_seen: boolean | null;
       created_at: Date | string;
     }>(`SELECT id, email, phone, name, role, profile_type, institution, course_or_focus,
                avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
-               terms_accepted_at, terms_version, created_at
+               terms_accepted_at, terms_version,
+               member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
+               created_at
         FROM users`);
+    let maxMemberNumber = 0;
     for (const row of usersRes.rows) {
+      const parsedMemberNumber = toNullableNumber(row.member_number) ?? undefined;
+      if (parsedMemberNumber && parsedMemberNumber > maxMemberNumber) {
+        maxMemberNumber = parsedMemberNumber;
+      }
       const user = normalizeUser({
         id: row.id,
         email: row.email,
@@ -673,10 +699,16 @@ class PostgresFoundationStore {
         ),
         termsAcceptedAt: toOptionalIsoString(row.terms_accepted_at) ?? null,
         termsVersion: row.terms_version ?? null,
+        memberNumber: parsedMemberNumber,
+        referralCode: row.referral_code ?? undefined,
+        referredBy: row.referred_by ?? null,
+        referralsCount: toNumber(row.referrals_count, 0),
+        welcomeCardSeen: typeof row.welcome_card_seen === 'boolean' ? row.welcome_card_seen : false,
         createdAt: toIsoString(row.created_at),
       });
       this.users.set(user.id, user);
     }
+    this.nextMemberNumber = Math.max(this.nextMemberNumber, maxMemberNumber + 1);
 
     // 2. Credentials
     const credsRes = await dbQuery<{
@@ -1207,18 +1239,33 @@ class PostgresFoundationStore {
   }
 
   private persistUser(user: UserProfile): void {
+    const resolvedMemberNumber =
+      user.memberNumber && user.memberNumber > 0 ? user.memberNumber : this.nextMemberNumber++;
+    const resolvedReferralCode = user.referralCode || this.userRepo.generateUniqueReferralCode();
+    if (!user.memberNumber || !user.referralCode) {
+      const patched: UserProfile = {
+        ...user,
+        memberNumber: resolvedMemberNumber,
+        referralCode: resolvedReferralCode,
+      };
+      this.users.set(user.id, patched);
+      user = patched;
+    }
+
     this.enqueueDbWrite(`upsert user ${user.id}`, async () => {
       await dbQuery(
         `INSERT INTO users (
            id, email, phone, name, role, profile_type, institution, course_or_focus,
            avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
            terms_accepted_at, terms_version,
+           member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
            created_at, updated_at
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
            $9, $10, $11::jsonb, $12::jsonb, $13::jsonb,
            $14::timestamptz, $15,
-           $16::timestamptz, NOW()
+           $16, $17, $18, $19, $20,
+           $21::timestamptz, NOW()
          )
          ON CONFLICT (id) DO UPDATE SET
            email = EXCLUDED.email,
@@ -1235,6 +1282,11 @@ class PostgresFoundationStore {
            onboarding = EXCLUDED.onboarding,
            terms_accepted_at = COALESCE(EXCLUDED.terms_accepted_at, users.terms_accepted_at),
            terms_version = COALESCE(EXCLUDED.terms_version, users.terms_version),
+           member_number = COALESCE(users.member_number, EXCLUDED.member_number),
+           referral_code = COALESCE(users.referral_code, EXCLUDED.referral_code),
+           referred_by = COALESCE(users.referred_by, EXCLUDED.referred_by),
+           referrals_count = GREATEST(users.referrals_count, EXCLUDED.referrals_count),
+           welcome_card_seen = (users.welcome_card_seen OR EXCLUDED.welcome_card_seen),
            updated_at = NOW()`,
         [
           user.id,
@@ -1252,6 +1304,11 @@ class PostgresFoundationStore {
           JSON.stringify(user.onboarding ?? createDefaultOnboardingState(user.profileType)),
           user.termsAcceptedAt ?? null,
           user.termsVersion ?? null,
+          resolvedMemberNumber,
+          resolvedReferralCode,
+          user.referredBy ?? null,
+          Math.max(0, user.referralsCount ?? 0),
+          Boolean(user.welcomeCardSeen),
           user.createdAt,
         ],
       );
@@ -1369,8 +1426,14 @@ class PostgresFoundationStore {
           status: 'completed',
           universityCourse: 'Engenharia Informática & Economia Quantitativa',
         }),
+        memberNumber: 1,
+        referralCode: 'KUDU-0001',
+        referredBy: null,
+        referralsCount: 0,
+        welcomeCardSeen: true,
         createdAt: now,
       });
+      this.nextMemberNumber = Math.max(this.nextMemberNumber, 2);
       this.users.set(defaultUser.id, defaultUser);
       if (persistToDb) {
         this.persistUser(defaultUser);
@@ -1436,11 +1499,101 @@ class PostgresFoundationStore {
       }
       return undefined;
     },
+    findByReferralCode: (code) => {
+      const normalized = code.trim().toUpperCase();
+      if (!normalized) return undefined;
+      for (const user of this.users.values()) {
+        if (user.referralCode && user.referralCode.toUpperCase() === normalized) {
+          return user;
+        }
+      }
+      return undefined;
+    },
+    allocateMemberNumber: async () => {
+      if (isDatabaseReady()) {
+        try {
+          const res = await dbQuery<{ num: number | string }>(
+            `SELECT nextval('public.kudula_member_number_seq')::int AS num`,
+          );
+          const seqNum = toNumber(res.rows[0]?.num, 0);
+          if (seqNum > 0) {
+            this.nextMemberNumber = Math.max(this.nextMemberNumber, seqNum + 1);
+            return seqNum;
+          }
+        } catch (err) {
+          console.error(
+            '[Kudula PostgreSQL] Falha ao obter nextval(kudula_member_number_seq):',
+            err instanceof Error ? err.message : String(err),
+          );
+        }
+      }
+      const allocated = this.nextMemberNumber++;
+      return allocated;
+    },
+    generateUniqueReferralCode: () => {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const buildCode = (len: number) => {
+        const bytes = crypto.randomBytes(len);
+        let suffix = '';
+        for (let i = 0; i < len; i += 1) {
+          suffix += alphabet[bytes[i] % alphabet.length];
+        }
+        return `KUDU-${suffix}`;
+      };
+      for (let attempt = 0; attempt < 16; attempt += 1) {
+        const candidate = buildCode(attempt < 10 ? 4 : 6);
+        if (!this.userRepo.findByReferralCode(candidate)) {
+          return candidate;
+        }
+      }
+      return `KUDU-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    },
     upsert: (user) => {
       const normalized = normalizeUser(user);
+      if (normalized.memberNumber && normalized.memberNumber >= this.nextMemberNumber) {
+        this.nextMemberNumber = normalized.memberNumber + 1;
+      }
       this.users.set(normalized.id, normalized);
       this.persistUser(normalized);
       return normalized;
+    },
+    incrementReferralsCount: (id) => {
+      const existing = this.users.get(id);
+      if (!existing) return undefined;
+      const updated: UserProfile = {
+        ...existing,
+        referralsCount: Math.max(0, existing.referralsCount ?? 0) + 1,
+      };
+      this.users.set(id, updated);
+      this.enqueueDbWrite(`increment referrals_count ${id}`, async () => {
+        await dbQuery(
+          `UPDATE users
+              SET referrals_count = referrals_count + 1,
+                  updated_at = NOW()
+            WHERE id = $1`,
+          [id],
+        );
+      });
+      return updated;
+    },
+    markWelcomeCardSeen: (id) => {
+      const existing = this.users.get(id);
+      if (!existing) return undefined;
+      const updated: UserProfile = {
+        ...existing,
+        welcomeCardSeen: true,
+      };
+      this.users.set(id, updated);
+      this.enqueueDbWrite(`mark welcome_card_seen ${id}`, async () => {
+        await dbQuery(
+          `UPDATE users
+              SET welcome_card_seen = TRUE,
+                  updated_at = NOW()
+            WHERE id = $1`,
+          [id],
+        );
+      });
+      return updated;
     },
     updateRole: (id, role) => {
       const existing = this.users.get(id);

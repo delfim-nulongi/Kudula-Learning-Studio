@@ -16,6 +16,7 @@ import {
   authOtpRateLimit,
   authRegisterRateLimit,
   uploadRateLimit,
+  welcomeCardResendRateLimit,
 } from '../middleware/rateLimit.ts';
 import { sendEnvelope } from '../middleware/requestContext.ts';
 import { foundationStore } from '../repositories/store.ts';
@@ -33,10 +34,12 @@ import {
   deleteUserAccount,
   getActiveSessionByToken,
   loginWithPassword,
+  markWelcomeCardSeenForUser,
   registerAccount,
   requestPasswordRecovery,
   requireAuth,
   resendRecoveryOtp,
+  resendWelcomeCardEmailForUser,
   resetPasswordWithToken,
   revokeSession,
   setSessionCookie,
@@ -221,6 +224,7 @@ const registerSchema = z.object({
       'É obrigatório aceitar os Termos de Uso e a Política de Privacidade para criar conta.',
     ),
   termsVersion: z.string().trim().min(1).max(20).optional().default(CURRENT_TERMS_VERSION),
+  ref: z.string().trim().max(24).optional(),
 });
 
 const deleteAccountSchema = z.object({
@@ -557,7 +561,7 @@ export function createV1Router(): Router {
   });
 
   // --- Auth & Account Lifecycle (SCR-02..SCR-06) ---
-  router.post('/auth/register', authRegisterRateLimit, (req, res, next) => {
+  router.post('/auth/register', authRegisterRateLimit, async (req, res, next) => {
     try {
       const parsed = registerSchema.parse(req.body);
       const headerLoc = req.header('X-Kudula-Locale');
@@ -566,8 +570,18 @@ export function createV1Router(): Router {
         (headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
           ? headerLoc
           : undefined);
-      // Explicitly pick allowed fields (prevents mass assignment of role/ownerId/id)
-      const session = registerAccount({
+      const originHeader = req.header('origin');
+      const forwardedProto = req.header('x-forwarded-proto')?.split(',')[0]?.trim();
+      const hostHeader = req.header('x-forwarded-host') || req.header('host');
+      const derivedBaseUrl =
+        originHeader && /^https?:\/\//i.test(originHeader)
+          ? originHeader
+          : hostHeader
+            ? `${forwardedProto || req.protocol}://${hostHeader}`
+            : undefined;
+
+      // Explicitly pick allowed fields (prevents mass assignment of role/ownerId/memberNumber/referralsCount)
+      const session = await registerAccount({
         name: parsed.name,
         email: parsed.email,
         phone: parsed.phone,
@@ -580,6 +594,8 @@ export function createV1Router(): Router {
         locale,
         termsAccepted: parsed.termsAccepted,
         termsVersion: parsed.termsVersion,
+        ref: parsed.ref,
+        appBaseUrl: derivedBaseUrl,
       });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
@@ -682,7 +698,7 @@ export function createV1Router(): Router {
   });
 
   // Exploration / Preview session endpoint (disabled in production; isolated ephemeral guest in preview)
-  router.post('/auth/session', authRegisterRateLimit, (req, res, next) => {
+  router.post('/auth/session', authRegisterRateLimit, async (req, res, next) => {
     try {
       const parsed = createSessionSchema.parse(req.body ?? {});
       const headerLoc = req.header('X-Kudula-Locale');
@@ -691,7 +707,7 @@ export function createV1Router(): Router {
         (headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
           ? headerLoc
           : undefined);
-      const session = createFoundationSession({
+      const session = await createFoundationSession({
         name: parsed?.name,
         institution: parsed?.institution,
         locale,
@@ -759,6 +775,46 @@ export function createV1Router(): Router {
       next(err);
     }
   });
+
+  router.patch('/users/me/welcome-card-seen', requireAuth, (req, res, next) => {
+    try {
+      const updated = markWelcomeCardSeenForUser(req.authUser!.id);
+      sendEnvelope(res, 200, updated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/users/me/resend-welcome-card',
+    requireAuth,
+    welcomeCardResendRateLimit,
+    async (req, res, next) => {
+      try {
+        const originHeader = req.header('origin');
+        const forwardedProto = req.header('x-forwarded-proto')?.split(',')[0]?.trim();
+        const hostHeader = req.header('x-forwarded-host') || req.header('host');
+        const derivedBaseUrl =
+          originHeader && /^https?:\/\//i.test(originHeader)
+            ? originHeader
+            : hostHeader
+              ? `${forwardedProto || req.protocol}://${hostHeader}`
+              : undefined;
+        const headerLoc = req.header('X-Kudula-Locale');
+        const locale =
+          headerLoc === 'pt-AO' || headerLoc === 'pt-PT' || headerLoc === 'en-US' || headerLoc === 'fr-FR'
+            ? headerLoc
+            : undefined;
+        const result = await resendWelcomeCardEmailForUser(req.authUser!.id, {
+          appBaseUrl: derivedBaseUrl,
+          locale,
+        });
+        sendEnvelope(res, 200, result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.patch('/users/me/preferences', requireAuth, (req, res, next) => {
     try {

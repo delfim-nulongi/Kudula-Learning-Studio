@@ -19,12 +19,14 @@ import {
   ReceiptText,
   RotateCcw,
   Settings,
+  Sparkles,
   Sun,
   Upload,
 } from 'lucide-react';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import { pickLocale } from '@/src/lib/i18n';
 import { useKudu } from '@/src/lib/kudu/kuduContext';
+import { formatMemberPassNumber } from '@/src/lib/referral/referralStorage';
 import { useApp } from '@/src/stores/appContext';
 import type { RouteId, ThemeMode } from '@/src/types/contracts';
 import { AvatarEditorModal } from '../profile/AvatarEditorModal';
@@ -51,6 +53,7 @@ export function AppHeader() {
     signOut,
     navigate,
     openSettingsAtSection,
+    openMemberPass,
     replaySplash,
     locale,
     t,
@@ -310,6 +313,29 @@ export function AppHeader() {
           )}
         </div>
 
+        {/* Discreet Member Pass Trigger ("O Meu Passe Kudu") */}
+        {isAuthenticated && user && (
+          <button
+            type="button"
+            onClick={openMemberPass}
+            title={L({
+              pt: 'Abrir o teu Passe de Membro Kudula',
+              en: 'Open your Kudula Member Pass',
+              fr: 'Ouvrir votre Passe de Membre Kudula',
+            })}
+            className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/18 transition-colors cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {L({
+                pt: 'O Meu Passe Kudu',
+                en: 'My Kudu Pass',
+                fr: 'Mon Passe Kudu',
+              })}
+            </span>
+          </button>
+        )}
+
         {/* Tutor Kudu Dock Quick Toggle */}
         <Button
           variant={tutorDockState === 'expanded' ? 'primary' : 'ghost'}
@@ -458,6 +484,33 @@ export function AppHeader() {
                             kuduSnapshot.preferences.visible ? 'translate-x-4.5' : 'translate-x-0.5'
                           }`}
                         />
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Interactive Member Pass Reopen Entry */}
+                  <div className="border-b border-[var(--color-border-default)] py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        openMemberPass();
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/8 px-2.5 py-2 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-amber-500/15 transition-colors cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                        <span className="truncate">
+                          {L({
+                            pt: 'O Meu Passe Kudu',
+                            en: 'My Kudu Pass',
+                            fr: 'Mon Passe Kudu',
+                          })}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[10px] font-bold text-amber-600 dark:text-amber-300 shrink-0">
+                        {formatMemberPassNumber(user.memberNumber)}
+                        {(user.referralsCount ?? 0) > 0 ? ` · ${user.referralsCount}` : ''}
                       </span>
                     </button>
                   </div>

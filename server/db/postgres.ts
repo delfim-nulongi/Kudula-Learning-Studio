@@ -249,6 +249,17 @@ export async function initializeDatabaseSchema(): Promise<{
     const schemaSql = fs.readFileSync(schemaPath, 'utf8');
     await activePool.query(schemaSql);
 
+    // 4. Execute Welcome Member Pass & Viral Referral migration (003_welcome_member_pass.sql)
+    const memberPassMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '003_welcome_member_pass.sql',
+    );
+    if (fs.existsSync(memberPassMigrationPath)) {
+      const memberPassSql = fs.readFileSync(memberPassMigrationPath, 'utf8');
+      await activePool.query(memberPassSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

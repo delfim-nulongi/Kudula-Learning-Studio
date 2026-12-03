@@ -22,6 +22,10 @@ import { Button } from '@/src/components/ui/Button';
 import { ErrorState } from '@/src/components/ui/States';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { pickLocale } from '@/src/lib/i18n';
+import {
+  clearPendingReferralCode,
+  getPendingReferralCode,
+} from '@/src/lib/referral/referralStorage';
 import { useApp } from '@/src/stores/appContext';
 import {
   CURRENT_TERMS_VERSION,
@@ -197,6 +201,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
   const [submitting, setSubmitting] = useState(false);
   const [problem, setProblem] = useState<ProblemDetails | null>(null);
   const [clientError, setClientError] = useState<string | null>(null);
+  const pendingReferralCode = useMemo(() => getPendingReferralCode(), []);
 
   const selectedCard = profileCards.find((c) => c.id === profileType) ?? profileCards[0];
   const policy = evaluatePasswordPolicy(password, 'register', locale);
@@ -309,7 +314,9 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
         locale,
         termsAccepted: true,
         termsVersion: CURRENT_TERMS_VERSION,
+        ref: pendingReferralCode ?? undefined,
       });
+      clearPendingReferralCode();
       await adoptAuthSession(res.data, { fromRegistration: true });
       pushToast({
         tone: 'success',
@@ -457,6 +464,24 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               {L({ pt: 'Acesso Livre', en: 'Open Access', fr: 'Accès Libre' })}
             </span>
           </div>
+
+          {pendingReferralCode && (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-[var(--color-text-primary)]">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                <span>
+                  {L({
+                    pt: 'Convite de Membro Fundador aplicado automaticamente:',
+                    en: 'Founding Member invite automatically applied:',
+                    fr: 'Invitation Membre Fondateur appliquée automatiquement :',
+                  })}
+                </span>
+              </div>
+              <span className="font-mono text-[11px] font-bold text-amber-600 dark:text-amber-300">
+                {pendingReferralCode}
+              </span>
+            </div>
+          )}
 
           {/* 4 Interactive Profile Selector Cards */}
           <div className="space-y-2">

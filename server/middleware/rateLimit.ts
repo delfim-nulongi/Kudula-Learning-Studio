@@ -182,3 +182,13 @@ export const uploadRateLimit = createRateLimiter({
   keyBy: 'userOrIp',
   detail: 'Demasiados envios de ficheiros num curto período. Aguarde alguns minutos.',
 });
+
+/** Protects Welcome Member Pass e-mail resend (1 request per authenticated user per 24h) */
+export const welcomeCardResendRateLimit = createRateLimiter({
+  name: 'welcome_card_resend',
+  windowMs: 24 * 60 * 60 * 1000,
+  maxRequests: 1,
+  keyBy: 'userOrIp',
+  detail:
+    'Já enviámos uma cópia do teu Passe de Membro recentemente. Podes pedir um novo envio por e-mail dentro de 24 horas.',
+});

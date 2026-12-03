@@ -26,8 +26,17 @@ import {
 } from '../repositories/store.ts';
 import { deleteUserAvatarFileByUrl } from './avatarService.ts';
 import { purgeAllUserDocumentFiles } from './documentService.ts';
-import { sendPasswordRecoveryEmail } from './emailService.ts';
+import { sendPasswordRecoveryEmail, sendWelcomeMemberPassEmail } from './emailService.ts';
 import { structuredLogger } from './logger.ts';
+
+const REFERRAL_CODE_REGEX = /^[A-Z0-9-]{4,24}$/;
+
+export function sanitizeReferralCode(raw?: string | null): string | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toUpperCase();
+  if (!normalized || !REFERRAL_CODE_REGEX.test(normalized)) return null;
+  return normalized;
+}
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -157,11 +166,11 @@ function mapProfileTypeToRole(profileType: AccountProfileType): UserRole {
 }
 
 // --- Exploration / Preview Session (strictly disabled in production, never hijacks existing accounts) ---
-export function createFoundationSession(input?: {
+export async function createFoundationSession(input?: {
   name?: string;
   institution?: string;
   locale?: AppLocale;
-}): AuthSession {
+}): Promise<AuthSession> {
   const isProd = process.env.NODE_ENV === 'production';
   const allowProdDemo = process.env.KUDULA_ENABLE_DEMO_SESSION === 'true';
   if (isProd && !allowProdDemo) {
@@ -177,6 +186,8 @@ export function createFoundationSession(input?: {
   const guestSuffix = crypto.randomBytes(6).toString('hex');
   const ephemeralEmail = `guest_${guestSuffix}@preview.kudula.local`;
   const now = new Date().toISOString();
+  const memberNumber = await foundationStore.userRepo.allocateMemberNumber();
+  const referralCode = foundationStore.userRepo.generateUniqueReferralCode();
 
   const user = foundationStore.userRepo.upsert({
     id: `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
@@ -191,6 +202,11 @@ export function createFoundationSession(input?: {
     },
     safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
     onboarding: createDefaultOnboardingState('university', { status: 'completed' }),
+    memberNumber,
+    referralCode,
+    referredBy: null,
+    referralsCount: 0,
+    welcomeCardSeen: true,
     createdAt: now,
   });
 
@@ -211,7 +227,7 @@ export function createFoundationSession(input?: {
 }
 
 // --- F1 SCR-03 & SCR-110: Multi-Institutional, General Education & Autodidact Registration ---
-export function registerAccount(input: {
+export async function registerAccount(input: {
   name: string;
   email: string;
   phone?: string;
@@ -224,7 +240,9 @@ export function registerAccount(input: {
   locale?: AppLocale;
   termsAccepted: boolean;
   termsVersion?: string;
-}): AuthSession {
+  ref?: string;
+  appBaseUrl?: string;
+}): Promise<AuthSession> {
   if (input.termsAccepted !== true) {
     throw new ApiProblemError({
       status: 422,
@@ -282,8 +300,24 @@ export function registerAccount(input: {
     guardianContactEmail: input.guardianContactEmail?.trim() || undefined,
   });
 
+  const newUserId = existing?.id ?? `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  const memberNumber = existing?.memberNumber ?? (await foundationStore.userRepo.allocateMemberNumber());
+  const referralCode = existing?.referralCode ?? foundationStore.userRepo.generateUniqueReferralCode();
+
+  // Validate optional viral referral code (?ref=) — strict alphanumeric/hyphen check, no self-referrals
+  const sanitizedRef = sanitizeReferralCode(input.ref);
+  const matchedReferrer = sanitizedRef
+    ? foundationStore.userRepo.findByReferralCode(sanitizedRef)
+    : undefined;
+  const validReferrer =
+    matchedReferrer &&
+    matchedReferrer.id !== newUserId &&
+    matchedReferrer.referralCode !== referralCode
+      ? matchedReferrer
+      : undefined;
+
   const user: UserProfile = {
-    id: existing?.id ?? `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    id: newUserId,
     name: input.name.trim(),
     email: normalizedEmail,
     phone: input.phone?.trim() || undefined,
@@ -317,34 +351,145 @@ export function registerAccount(input: {
     }),
     termsAcceptedAt: now,
     termsVersion: (input.termsVersion?.trim() || CURRENT_TERMS_VERSION).slice(0, 20),
+    memberNumber,
+    referralCode,
+    referredBy: validReferrer?.referralCode ?? null,
+    referralsCount: existing?.referralsCount ?? 0,
+    welcomeCardSeen: false,
     createdAt: existing?.createdAt ?? now,
   };
 
-  foundationStore.userRepo.upsert(user);
+  const savedUser = foundationStore.userRepo.upsert(user);
+
+  if (validReferrer) {
+    foundationStore.userRepo.incrementReferralsCount(validReferrer.id);
+    structuredLogger.info('referral.attributed', {
+      userId: savedUser.id,
+      meta: {
+        referrerId: validReferrer.id,
+        referralCode: validReferrer.referralCode,
+      },
+    });
+  }
 
   const passwordHash = hashSecret(input.password);
   foundationStore.credentialRepo.save({
-    userId: user.id,
+    userId: savedUser.id,
     passwordHash,
     passwordHistory: [passwordHash],
     updatedAt: now,
   });
 
-  if (foundationStore.workspaceRepo.listByOwner(user.id).length === 0) {
+  if (foundationStore.workspaceRepo.listByOwner(savedUser.id).length === 0) {
     foundationStore.workspaceRepo.create({
-      ownerId: user.id,
+      ownerId: savedUser.id,
       name: 'Meu Workspace',
-      description: `Espaço principal de ${user.name} (${defaultInstitution}).`,
+      description: `Espaço principal de ${savedUser.name} (${defaultInstitution}).`,
       defaultStudioTab: 'documents',
     });
   }
 
-  const session = foundationStore.sessionRepo.create(user.id, true, generateSignedSessionToken());
+  // Non-blocking asynchronous welcome member pass email via Resend
+  void sendWelcomeMemberPassEmail({
+    userId: savedUser.id,
+    toEmail: savedUser.email,
+    maskedEmail: maskEmail(savedUser.email),
+    recipientName: savedUser.name,
+    institution: savedUser.institution,
+    memberNumber: savedUser.memberNumber ?? memberNumber,
+    referralCode: savedUser.referralCode ?? referralCode,
+    appBaseUrl: input.appBaseUrl,
+    locale: savedUser.preferences?.locale,
+  }).catch(() => {
+    // Errors are already logged inside emailService without blocking registration
+  });
+
+  const session = foundationStore.sessionRepo.create(savedUser.id, true, generateSignedSessionToken());
   return {
     sessionId: session.sessionId,
     token: session.token,
     expiresAt: session.expiresAt,
-    user,
+    user: savedUser,
+  };
+}
+
+export function markWelcomeCardSeenForUser(userId: string): UserProfile {
+  const updated = foundationStore.userRepo.markWelcomeCardSeen(userId);
+  if (!updated) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível actualizar o estado do Passe de Membro Kudula.',
+    });
+  }
+  return updated;
+}
+
+export async function resendWelcomeCardEmailForUser(
+  userId: string,
+  options?: { appBaseUrl?: string; locale?: AppLocale },
+): Promise<{
+  sent: boolean;
+  mode: 'resend' | 'skipped';
+  maskedEmail: string;
+  memberNumber: number;
+  referralCode: string;
+  messageId?: string;
+}> {
+  let user = foundationStore.userRepo.findById(userId);
+  if (!user) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível localizar a conta associada ao Passe de Membro.',
+    });
+  }
+
+  // Ensure legacy accounts always have memberNumber & referralCode populated
+  if (!user.memberNumber || !user.referralCode) {
+    const memberNumber =
+      user.memberNumber ?? (await foundationStore.userRepo.allocateMemberNumber());
+    const referralCode =
+      user.referralCode ?? foundationStore.userRepo.generateUniqueReferralCode();
+    user = foundationStore.userRepo.upsert({
+      ...user,
+      memberNumber,
+      referralCode,
+    });
+  }
+
+  const maskedEmail = maskEmail(user.email);
+  const result = await sendWelcomeMemberPassEmail({
+    userId: user.id,
+    toEmail: user.email,
+    maskedEmail,
+    recipientName: user.name,
+    institution: user.institution,
+    memberNumber: user.memberNumber!,
+    referralCode: user.referralCode!,
+    appBaseUrl: options?.appBaseUrl,
+    locale: options?.locale ?? user.preferences?.locale,
+  });
+
+  if (result.mode === 'resend' && !result.sent) {
+    throw new ApiProblemError({
+      status: 502,
+      code: 'WELCOME_EMAIL_DELIVERY_FAILED',
+      title: 'Não foi possível enviar a cópia por e-mail',
+      detail:
+        'O serviço de e-mail encontrou uma falha temporária ao entregar o teu Passe de Membro. Tenta novamente mais tarde.',
+    });
+  }
+
+  return {
+    sent: result.sent,
+    mode: result.mode,
+    maskedEmail,
+    memberNumber: user.memberNumber!,
+    referralCode: user.referralCode!,
+    messageId: result.messageId,
   };
 }
 
