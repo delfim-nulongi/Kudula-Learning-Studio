@@ -2382,8 +2382,117 @@ export interface CourseProgressOverviewResponse {
   totalLessonsWithActivities: number;
 }
 
+// ============================================================================
+// Bloco 1 — Motor de Estudo Rápido (Modo Exame)
+// ============================================================================
 
+export type ExamModeKind = 'solve_exam' | 'qa_20' | 'revision_sheet';
 
+export interface ExamModeLaunchPayload {
+  mode: ExamModeKind;
+  documentId: string;
+  examDocumentId?: string;
+  examQuestionsText?: string;
+  autoRun?: boolean;
+}
 
+export interface ExamModeGenerateRequest {
+  mode: ExamModeKind;
+  documentId: string;
+  examDocumentId?: string;
+  examQuestionsText?: string;
+  locale?: AppLocale;
+}
 
+export interface ExamModeGeneratedMaterial {
+  id: string;
+  mode: ExamModeKind;
+  title: string;
+  documentId: string;
+  documentTitle: string;
+  examDocumentId?: string;
+  examDocumentTitle?: string;
+  contentMarkdown: string;
+  citations: StudioCitation[];
+  modelUsed: string;
+  latencyMs: number;
+  generatedAt: string;
+  isFreePreview?: boolean;
+  previewNote?: string;
+}
+
+// ============================================================================
+// Bloco 2 — Monetização Local (Passe de 7 Dias + Checkout Multicaixa Express)
+// ============================================================================
+
+export type MonetizationPlanId = 'free' | 'exam_pass_7d' | 'essential' | 'pro' | 'premium';
+export type PaidMonetizationPlanId = 'exam_pass_7d' | 'essential' | 'pro' | 'premium';
+export type PaymentProofStatus = 'pending_verification' | 'approved' | 'rejected';
+export type UserBillingStatus =
+  | 'free'
+  | 'pending_verification'
+  | 'active'
+  | 'expired'
+  | 'rejected';
+
+export interface BillingPlanLimits {
+  maxDocuments: number;
+  maxPagesPerDocument: number;
+  maxExamSolves: number;
+  maxExamMaterials: number;
+  maxVoiceSeconds: number;
+  maxTutorMessagesPerDay: number;
+  examModePreviewOnly: boolean;
+  pdfExportAllowed: boolean;
+  qaQuestionCount: number;
+  examSolveMaxQuestions: number | null;
+}
+
+export interface BillingUsageSummary {
+  documentsCount: number;
+  examSolvesUsed: number;
+  examMaterialsUsed: number;
+  voiceSecondsUsed: number;
+  tutorMessagesToday: number;
+}
+
+export interface PaymentProofRecord {
+  id: string;
+  userId: string;
+  planId: PaidMonetizationPlanId;
+  planName: string;
+  amountKz: number;
+  referenceCode: string;
+  proofUrl: string;
+  proofMimeType: string;
+  proofFilename: string;
+  payerPhone: string | null;
+  status: PaymentProofStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface AdminPaymentProofRecord extends PaymentProofRecord {
+  userName: string;
+  userEmail: string;
+  userInstitution: string | null;
+}
+
+export interface BillingStatusSnapshot {
+  planCode: MonetizationPlanId;
+  planName: string;
+  status: UserBillingStatus;
+  startedAt: string | null;
+  expiresAt: string | null;
+  remainingHours: number | null;
+  remainingDays: number | null;
+  isAdmin: boolean;
+  limits: BillingPlanLimits;
+  usage: BillingUsageSummary;
+  latestProof: PaymentProofRecord | null;
+  paymentProofs: PaymentProofRecord[];
+}
 

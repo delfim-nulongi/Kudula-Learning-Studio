@@ -24,6 +24,7 @@ import type {
   AsyncTask,
   AuthScreenId,
   AuthSession,
+  ExamModeLaunchPayload,
   KuiOverviewResponse,
   LegalDocumentId,
   LibraryDocument,
@@ -156,6 +157,9 @@ interface AppContextValue {
   ) => void;
   openVisualBoardInStudio: () => void;
   consumePendingVisualBoard: () => void;
+  pendingExamLaunch: ExamModeLaunchPayload | null;
+  openExamModeInStudio: (payload: ExamModeLaunchPayload) => void;
+  consumePendingExamLaunch: () => void;
   clearStudioTargetDoc: () => void;
   practiceContext: PracticeLaunchContext | null;
   openPracticeTab: (tab: 'flashcards' | 'quiz', ctx?: PracticeLaunchContext) => void;
@@ -289,6 +293,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [studioTargetDocId, setStudioTargetDocId] = useState<string | null>(null);
   const [studioOpenTutorSignal, setStudioOpenTutorSignal] = useState(0);
   const [pendingVisualBoardOpen, setPendingVisualBoardOpen] = useState(false);
+  const [pendingExamLaunch, setPendingExamLaunch] = useState<ExamModeLaunchPayload | null>(null);
   const [practiceContext, setPracticeContext] = useState<PracticeLaunchContext | null>(null);
   const [studioStatusSummary, setStudioStatusSummary] = useState<{
     linkedCount: number;
@@ -596,6 +601,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const consumePendingVisualBoard = useCallback(() => {
     setPendingVisualBoardOpen(false);
+  }, []);
+
+  const openExamModeInStudio = useCallback(
+    (payload: ExamModeLaunchPayload) => {
+      setActiveReaderDocId(null);
+      setStudioTargetDocId(payload.documentId);
+      setStudioTab('reading');
+      setTutorDockState('expanded');
+      setStudioOpenTutorSignal((n) => n + 1);
+      setPendingExamLaunch({ ...payload, autoRun: payload.autoRun ?? true });
+      setActiveRoute('studio');
+      setMobileNavOpen(false);
+    },
+    [setTutorDockState],
+  );
+
+  const consumePendingExamLaunch = useCallback(() => {
+    setPendingExamLaunch(null);
   }, []);
 
   const openPracticeTab = useCallback(
@@ -1062,6 +1085,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openDocumentInStudio,
       openVisualBoardInStudio,
       consumePendingVisualBoard,
+      pendingExamLaunch,
+      openExamModeInStudio,
+      consumePendingExamLaunch,
       clearStudioTargetDoc,
       practiceContext,
       openPracticeTab,
@@ -1148,6 +1174,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       openDocumentInStudio,
       openVisualBoardInStudio,
       consumePendingVisualBoard,
+      pendingExamLaunch,
+      openExamModeInStudio,
+      consumePendingExamLaunch,
       clearStudioTargetDoc,
       practiceContext,
       openPracticeTab,

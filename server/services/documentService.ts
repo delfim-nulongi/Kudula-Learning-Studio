@@ -25,6 +25,11 @@ import {
 } from './documentChunkingService.ts';
 import { structuredLogger } from './logger.ts';
 import {
+  assertDocumentPageQuota,
+  assertDocumentUploadQuota,
+  recordBillingUsageEvent,
+} from './monetizationService.ts';
+import {
   deleteStorageObject,
   getStorageObject,
   putStorageObject,
@@ -1698,6 +1703,9 @@ export async function uploadDocumentFile(input: {
     });
   }
 
+  // Authoritative plan quota check (Free: 3 docs, Exam Pass 7d: 15 docs, Monthly: 20-100 docs)
+  await assertDocumentUploadQuota(input.ownerId);
+
   const normalizedOriginalFilename = normalizeUploadedFilename(input.originalFilename);
   const format = detectDocumentFormat(normalizedOriginalFilename, input.mimeType, input.buffer);
   const sha256Prefix = crypto
@@ -1748,7 +1756,24 @@ export async function uploadDocumentFile(input: {
       usedMultimodalOcr = Boolean(extracted.usedMultimodalOcr);
       ocrExtractedPages = extracted.ocrExtractedPages;
       pendingBackgroundOcr = extracted.pendingBackgroundOcr;
+
+      // Enforce per-file page limit (Free: 50 pages, Exam Pass 7d: 150 pages)
+      await assertDocumentPageQuota(input.ownerId, pageCount);
+      void recordBillingUsageEvent({
+        userId: input.ownerId,
+        eventType: 'document_upload',
+        quantity: 1,
+        referenceId: docId,
+      });
     } catch (err) {
+      if (err instanceof ApiProblemError && err.code === 'PLAN_LIMIT_PAGES_EXCEEDED') {
+        await deleteStorageObject({
+          bucket: 'documents',
+          objectKey: storageKeys.objectKey,
+          legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+        }).catch(() => {});
+        throw err;
+      }
       status = 'failed';
       errorMessage =
         err instanceof Error

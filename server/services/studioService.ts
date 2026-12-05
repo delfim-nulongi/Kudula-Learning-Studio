@@ -41,6 +41,7 @@ import {
   pickServerLocale,
 } from './ai/localePrompt.ts';
 import { aiOrchestrator } from './ai/modelRegistry.ts';
+import { assertTutorMessageQuota, recordBillingUsageEvent } from './monetizationService.ts';
 import {
   buildDocumentChunks,
   indexDocumentChunksAndEmbeddings,
@@ -1189,6 +1190,7 @@ export async function askTutorKudu(
     socraticIntent?: SocraticIntent;
   },
 ): Promise<TutorAskResponse> {
+  await assertTutorMessageQuota(user.id);
   const prepared = await prepareTutorTurn(workspaceId, user, input);
 
   const aiResult = await aiOrchestrator.generateText({
@@ -1235,6 +1237,13 @@ export async function askTutorKudu(
     source: 'backend',
   });
 
+  void recordBillingUsageEvent({
+    userId: user.id,
+    eventType: 'tutor_message',
+    quantity: 1,
+    referenceId: workspaceId,
+  });
+
   return result;
 }
 
@@ -1256,6 +1265,8 @@ export async function askTutorKuduStream(
     signal?: AbortSignal;
   },
 ): Promise<TutorAskResponse> {
+  await assertTutorMessageQuota(user.id);
+
   callbacks.onStatus(
     pickServerLocale(user.preferences?.locale, {
       pt: 'A interpretar pedido e consultar fontes ligadas...',
@@ -1353,6 +1364,13 @@ export async function askTutorKuduStream(
       socratic: Boolean(prepared.socraticPlan),
     },
     source: 'backend',
+  });
+
+  void recordBillingUsageEvent({
+    userId: user.id,
+    eventType: 'tutor_message',
+    quantity: 1,
+    referenceId: workspaceId,
   });
 
   return result;

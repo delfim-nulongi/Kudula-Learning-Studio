@@ -18,6 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { ExamModeQuickCards } from '@/src/features/dashboard/ExamModeQuickCards';
 import { KuiDashboardCard } from '@/src/features/kui/KuiDashboardCard';
 import {
   formatNumber,
@@ -525,6 +526,9 @@ export function DashboardShellView() {
           </div>
         </div>
       </section>
+
+      {/* BLOCO 1 — MOTOR DE ESTUDO RÁPIDO (MODO EXAME) */}
+      <ExamModeQuickCards />
 
       {/* KUDULA USER INTELLIGENCE (KUI) — Insights & Quick Exploratory Assessments */}
       <KuiDashboardCard />

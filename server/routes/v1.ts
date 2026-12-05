@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import {
@@ -100,6 +100,17 @@ import {
   updateDocumentForUser,
   uploadDocumentFile,
 } from '../services/documentService.ts';
+import { generateExamModeMaterial } from '../services/examModeService.ts';
+import {
+  approvePaymentProof,
+  getPaymentProofFileForCaller,
+  getUserBillingStatus,
+  isAdminUser,
+  listAdminPaymentProofs,
+  MAX_PROOF_FILE_BYTES,
+  rejectPaymentProof,
+  submitMulticaixaPaymentProof,
+} from '../services/monetizationService.ts';
 import {
   generateAnalysisSynthesis,
   generateComparisonMatrix,
@@ -1741,6 +1752,42 @@ export function createV1Router(): Router {
     }
   });
 
+  // --- Bloco 1: Motor de Estudo Rápido (Modo Exame) ---
+  router.post('/studio/:workspaceId/exam-mode/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
+    try {
+      const examModeSchema = z.object({
+        mode: z.enum(['solve_exam', 'qa_20', 'revision_sheet']),
+        documentId: z.string().trim().min(1, 'Selecione o documento base.').max(80),
+        examDocumentId: z.string().trim().min(1).max(80).optional(),
+        examQuestionsText: z.string().trim().max(15000).optional(),
+        locale: z.enum(['pt-AO', 'pt-PT', 'en-US', 'fr-FR']).optional(),
+      });
+      const parsed = examModeSchema.parse(req.body ?? {});
+      const requestLocale = resolveRequestLocale(
+        parsed.locale ?? req.authUser?.preferences?.locale,
+        req.header('X-Kudula-Locale'),
+      );
+      const result = await generateExamModeMaterial(req.params.workspaceId, req.authUser!, {
+        mode: parsed.mode,
+        documentId: parsed.documentId,
+        examDocumentId: parsed.examDocumentId,
+        examQuestionsText: parsed.examQuestionsText,
+        locale: requestLocale,
+      });
+      recordBehavioralEventForUser(req.authUser!, {
+        eventType: 'summary_generated',
+        module: 'studio',
+        contextId: req.params.workspaceId,
+        activityId: parsed.documentId,
+        properties: { format: `exam_mode_${parsed.mode}` },
+        source: 'backend',
+      });
+      sendEnvelope(res, 200, result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/studio/:workspaceId/summary/generate', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const schema = z
@@ -2390,29 +2437,34 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/studio/:workspaceId/voice/ticket', requireAuth, aiGenerationRateLimit, (req, res, next) => {
-    try {
-      const input = voiceTicketSchema.parse(req.body ?? {});
-      const effectiveLocale = resolveRequestLocale(
-        undefined,
-        req.header('x-kudula-locale'),
-        req.authUser?.preferences?.locale,
-      );
-      const ticket = issueVoiceSessionTicket({
-        workspaceId: req.params.workspaceId,
-        user: req.authUser!,
-        mode: input.mode,
-        voiceName: input.voiceName,
-        activeDocumentId: input.activeDocumentId,
-        activeTab: input.activeTab,
-        locale: effectiveLocale,
-        learningVoice: input.learningVoice,
-      });
-      sendEnvelope(res, 201, ticket);
-    } catch (err) {
-      next(err);
-    }
-  });
+  router.post(
+    '/studio/:workspaceId/voice/ticket',
+    requireAuth,
+    aiGenerationRateLimit,
+    async (req, res, next) => {
+      try {
+        const input = voiceTicketSchema.parse(req.body ?? {});
+        const effectiveLocale = resolveRequestLocale(
+          undefined,
+          req.header('x-kudula-locale'),
+          req.authUser?.preferences?.locale,
+        );
+        const ticket = await issueVoiceSessionTicket({
+          workspaceId: req.params.workspaceId,
+          user: req.authUser!,
+          mode: input.mode,
+          voiceName: input.voiceName,
+          activeDocumentId: input.activeDocumentId,
+          activeTab: input.activeTab,
+          locale: effectiveLocale,
+          learningVoice: input.learningVoice,
+        });
+        sendEnvelope(res, 201, ticket);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post('/studio/:workspaceId/voice/:voiceSessionId/event', requireAuth, (req, res, next) => {
     try {
@@ -3340,6 +3392,174 @@ export function createV1Router(): Router {
       next(err);
     }
   });
+
+  // --- Bloco 2: Monetização Local (Passe de 7 Dias + Checkout Multicaixa Express) ---
+  const paymentProofUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_PROOF_FILE_BYTES, files: 1 },
+  });
+
+  const requireAdmin: RequestHandler = async (req, _res, next) => {
+    try {
+      if (!req.authUser) {
+        next(
+          new ApiProblemError({
+            status: 401,
+            code: 'AUTH_REQUIRED',
+            title: 'Autenticação necessária',
+            detail: 'Inicie sessão para continuar.',
+          }),
+        );
+        return;
+      }
+      const allowed = await isAdminUser(req.authUser);
+      if (!allowed) {
+        next(
+          new ApiProblemError({
+            status: 403,
+            code: 'ADMIN_ACCESS_REQUIRED',
+            title: 'Acesso restrito a administradores',
+            detail: 'Esta área de validação de comprovativos é exclusiva da administração Kudula.',
+          }),
+        );
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  router.get('/billing/status', requireAuth, async (req, res, next) => {
+    try {
+      const status = await getUserBillingStatus(req.authUser!);
+      sendEnvelope(res, 200, status);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/billing/payment-proofs',
+    requireAuth,
+    uploadRateLimit,
+    (req, res, next) => {
+      paymentProofUpload.single('file')(req, res, (err) => {
+        if (!err) {
+          next();
+          return;
+        }
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          next(
+            new ApiProblemError({
+              status: 413,
+              code: 'PROOF_FILE_TOO_LARGE',
+              title: 'Comprovativo demasiado grande',
+              detail: 'O comprovativo Multicaixa Express deve ter no máximo 10 MB.',
+            }),
+          );
+          return;
+        }
+        next(err);
+      });
+    },
+    async (req, res, next) => {
+      try {
+        const schema = z.object({
+          planId: z.enum(['exam_pass_7d', 'essential', 'pro', 'premium']),
+          referenceCode: z.string().trim().min(4).max(24),
+          payerPhone: z.string().trim().max(32).optional(),
+        });
+        const parsed = schema.parse(req.body ?? {});
+        if (!req.file || !req.file.buffer) {
+          throw new ApiProblemError({
+            status: 400,
+            code: 'PROOF_FILE_REQUIRED',
+            title: 'Comprovativo obrigatório',
+            detail: 'Carregue o talão do Multicaixa Express em formato PDF, JPG ou PNG.',
+          });
+        }
+        const submitted = await submitMulticaixaPaymentProof({
+          user: req.authUser!,
+          planId: parsed.planId,
+          referenceCode: parsed.referenceCode,
+          payerPhone: parsed.payerPhone,
+          buffer: req.file.buffer,
+          originalFilename: req.file.originalname || 'comprovativo.pdf',
+        });
+        sendEnvelope(res, 201, submitted);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get('/billing/payment-proofs/:proofId/file', requireAuth, async (req, res, next) => {
+    try {
+      const proofId = String(req.params.proofId || '').trim();
+      const { buffer, mimeType, filename } = await getPaymentProofFileForCaller(
+        proofId,
+        req.authUser!,
+      );
+      const safeName = filename.replace(/["\\\r\n]/g, '_');
+      res.setHeader('Content-Type', mimeType);
+      res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(200).send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/admin/payment-proofs', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const rawStatus = typeof req.query.status === 'string' ? req.query.status.trim() : 'all';
+      const allowedStatus =
+        rawStatus === 'pending_verification' ||
+        rawStatus === 'approved' ||
+        rawStatus === 'rejected' ||
+        rawStatus === 'all'
+          ? rawStatus
+          : 'all';
+      const items = await listAdminPaymentProofs(allowedStatus);
+      sendEnvelope(res, 200, items);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/admin/payment-proofs/:proofId/approve',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const proofId = String(req.params.proofId || '').trim();
+        const updated = await approvePaymentProof(proofId, req.authUser!);
+        sendEnvelope(res, 200, updated);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/admin/payment-proofs/:proofId/reject',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const schema = z.object({ reason: z.string().trim().max(280).optional() }).optional();
+        const parsed = schema.parse(req.body ?? {});
+        const proofId = String(req.params.proofId || '').trim();
+        const updated = await rejectPaymentProof(proofId, req.authUser!, parsed?.reason);
+        sendEnvelope(res, 200, updated);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.get('/diagnostics/error-sample', requireAuth, (_req, _res, next) => {
     if (process.env.NODE_ENV === 'production') {

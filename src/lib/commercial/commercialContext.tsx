@@ -8,27 +8,48 @@ import React, {
 } from 'react';
 import { kudulaApi } from '@/src/lib/api/client';
 import { useApp } from '@/src/stores/appContext';
+import type {
+  BillingStatusSnapshot,
+  PaidMonetizationPlanId,
+} from '@/src/types/contracts';
 import { commercialService } from './commercialService';
 import { evaluateAllEntitlements } from './entitlementsEngine';
-import { DEFAULT_INITIAL_PLAN_CODE } from './planCatalog';
+import {
+  DEFAULT_INITIAL_PLAN_CODE,
+  EXAM_PASS_7D_PLAN,
+  getPlanByCodeFromCatalog,
+} from './planCatalog';
 import type {
   CommercialFeatureCode,
   CommercialSnapshot,
   CreditWallet,
   EntitlementEvaluation,
+  PaymentHistoryRecord,
   Plan,
   Subscription,
+  SubscriptionStatus,
   SubscriptionSubTab,
 } from './types';
 
 interface CommercialContextValue {
   plans: Plan[];
+  examPassPlan: Plan;
   currentPlan: Plan;
   subscription: Subscription | null;
+  billingStatus: BillingStatusSnapshot | null;
+  loadingBilling: boolean;
   creditWallet: CreditWallet | null;
   snapshot: CommercialSnapshot | null;
   entitlements: Record<CommercialFeatureCode, EntitlementEvaluation> | null;
   loadingUsage: boolean;
+  isAdmin: boolean;
+  checkoutModalOpen: boolean;
+  checkoutInitialPlanId: PaidMonetizationPlanId | null;
+  checkoutTriggerReason: string | null;
+  openCheckoutModal: (opts?: { planId?: PaidMonetizationPlanId; reason?: string }) => void;
+  closeCheckoutModal: () => void;
+  applyBillingSnapshot: (billing: BillingStatusSnapshot) => void;
+  refreshBillingStatus: () => Promise<void>;
   getEntitlement: (featureCode: CommercialFeatureCode) => EntitlementEvaluation | null;
   refreshUsage: () => Promise<void>;
   activateFreePlan: () => void;
@@ -53,9 +74,33 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
   const [coursesThisMonth, setCoursesThisMonth] = useState<number | null>(null);
   const [exercisesThisMonth, setExercisesThisMonth] = useState<number | null>(null);
   const [loadingUsage, setLoadingUsage] = useState(false);
+  const [billingStatus, setBillingStatus] = useState<BillingStatusSnapshot | null>(null);
+  const [loadingBilling, setLoadingBilling] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
+  // Global Plans & Multicaixa Express 2-Step Checkout Modal state
+  const [checkoutModalOpen, setCheckoutModalOpen] = useState(false);
+  const [checkoutInitialPlanId, setCheckoutInitialPlanId] =
+    useState<PaidMonetizationPlanId | null>(null);
+  const [checkoutTriggerReason, setCheckoutTriggerReason] = useState<string | null>(null);
+
   const plans = useMemo(() => commercialService.listPlans(), []);
+
+  const refreshBillingStatus = useCallback(async () => {
+    if (!isAuthenticated || !user) {
+      setBillingStatus(null);
+      return;
+    }
+    setLoadingBilling(true);
+    try {
+      const res = await kudulaApi.getBillingStatus();
+      setBillingStatus(res.data);
+    } catch {
+      // Keep previous status gracefully if offline
+    } finally {
+      setLoadingBilling(false);
+    }
+  }, [isAuthenticated, user]);
 
   const refreshUsage = useCallback(async () => {
     if (!isAuthenticated || !user) {
@@ -93,10 +138,12 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     if (!isAuthenticated || !user) {
       setCoursesThisMonth(null);
       setExercisesThisMonth(null);
+      setBillingStatus(null);
       return;
     }
     void refreshUsage();
-  }, [isAuthenticated, user?.id, refreshUsage]);
+    void refreshBillingStatus();
+  }, [isAuthenticated, user?.id, refreshUsage, refreshBillingStatus]);
 
   const activeDocumentsCount = useMemo(
     () => documents.filter((d) => d.status !== 'failed').length,
@@ -110,9 +157,8 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
 
   const snapshot = useMemo<CommercialSnapshot | null>(() => {
     if (!isAuthenticated || !user) return null;
-    // refreshTick allows re-evaluating subscription after explicit ensureFreeSubscription call
     void refreshTick;
-    return commercialService.getUserSnapshot({
+    const base = commercialService.getUserSnapshot({
       userId: user.id,
       userCreatedAt: user.createdAt,
       activeDocumentsCount,
@@ -120,6 +166,53 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
       coursesThisMonth,
       exercisesThisMonth,
     });
+
+    if (!billingStatus) return base;
+
+    const authoritativePlan = getPlanByCodeFromCatalog(billingStatus.planCode);
+    const mappedStatus: SubscriptionStatus =
+      billingStatus.status === 'pending_verification'
+        ? 'pending_verification'
+        : billingStatus.status === 'active'
+          ? 'active'
+          : billingStatus.status === 'expired'
+            ? 'expired'
+            : 'free';
+
+    const authoritativeSubscription: Subscription = {
+      ...base.subscription,
+      id: `sub_${billingStatus.planCode}_${user.id}`,
+      planId: authoritativePlan.id,
+      planCode: billingStatus.planCode,
+      status: mappedStatus,
+      source: 'backend_authoritative',
+      startedAt: billingStatus.startedAt ?? base.subscription.startedAt,
+      currentPeriodStart: billingStatus.startedAt,
+      currentPeriodEnd: billingStatus.expiresAt,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const paymentHistory: PaymentHistoryRecord[] = billingStatus.paymentProofs.map((proof) => ({
+      id: proof.id,
+      date: proof.createdAt,
+      planName: proof.planName,
+      amount: proof.amountKz,
+      currencySymbol: 'Kz',
+      status:
+        proof.status === 'approved'
+          ? 'paid'
+          : proof.status === 'rejected'
+            ? 'failed'
+            : 'pending',
+    }));
+
+    return {
+      ...base,
+      subscription: authoritativeSubscription,
+      plan: authoritativePlan,
+      paymentHistory,
+      billingReady: true,
+    };
   }, [
     isAuthenticated,
     user,
@@ -127,6 +220,7 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     totalStorageBytes,
     coursesThisMonth,
     exercisesThisMonth,
+    billingStatus,
     refreshTick,
   ]);
 
@@ -140,7 +234,7 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     return evaluateAllEntitlements({
       plan: snapshot.plan,
       usageByFeature: snapshot.usageByFeature,
-      enforcementMode: 'advisory_only',
+      enforcementMode: 'enforced',
     });
   }, [snapshot]);
 
@@ -164,15 +258,47 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     [openSettingsAtSection],
   );
 
+  const openCheckoutModal = useCallback(
+    (opts?: { planId?: PaidMonetizationPlanId; reason?: string }) => {
+      setCheckoutInitialPlanId(opts?.planId ?? null);
+      setCheckoutTriggerReason(opts?.reason ?? null);
+      setCheckoutModalOpen(true);
+    },
+    [],
+  );
+
+  const closeCheckoutModal = useCallback(() => {
+    setCheckoutModalOpen(false);
+    setCheckoutInitialPlanId(null);
+    setCheckoutTriggerReason(null);
+  }, []);
+
+  const applyBillingSnapshot = useCallback((nextBilling: BillingStatusSnapshot) => {
+    setBillingStatus(nextBilling);
+  }, []);
+
+  const isAdmin = Boolean(billingStatus?.isAdmin || user?.role === 'admin');
+
   const value = useMemo<CommercialContextValue>(
     () => ({
       plans,
+      examPassPlan: EXAM_PASS_7D_PLAN,
       currentPlan,
       subscription: snapshot?.subscription ?? null,
+      billingStatus,
+      loadingBilling,
       creditWallet: snapshot?.creditWallet ?? null,
       snapshot,
       entitlements,
       loadingUsage,
+      isAdmin,
+      checkoutModalOpen,
+      checkoutInitialPlanId,
+      checkoutTriggerReason,
+      openCheckoutModal,
+      closeCheckoutModal,
+      applyBillingSnapshot,
+      refreshBillingStatus,
       getEntitlement,
       refreshUsage,
       activateFreePlan,
@@ -182,8 +308,18 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
       plans,
       currentPlan,
       snapshot,
+      billingStatus,
+      loadingBilling,
       entitlements,
       loadingUsage,
+      isAdmin,
+      checkoutModalOpen,
+      checkoutInitialPlanId,
+      checkoutTriggerReason,
+      openCheckoutModal,
+      closeCheckoutModal,
+      applyBillingSnapshot,
+      refreshBillingStatus,
       getEntitlement,
       refreshUsage,
       activateFreePlan,

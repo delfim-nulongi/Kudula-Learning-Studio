@@ -20,6 +20,71 @@ export const COMMERCIAL_CATALOG_VERSION = '2026.1-prebilling';
 
 export const DEFAULT_INITIAL_PLAN_CODE: PlanCode = 'free';
 
+/**
+ * Isolated standalone pass: "Passe Rápido de Exame — 7 Dias (1.500 Kz)"
+ * Valid for 7 consecutive days (168 hours), one-time payment, zero auto-renewal.
+ * Kept strictly isolated from the 4 original plans (Free, Essential, Pro, Premium).
+ */
+export const EXAM_PASS_7D_PLAN: Plan = {
+  id: 'exam_pass_7d',
+  code: 'exam_pass_7d',
+  name: 'Passe Rápido de Exame — 7 Dias',
+  audience: {
+    pt: 'Pagamento único · 7 dias corridos (168h) · Sem renovação automática',
+    en: 'One-time pass · 7 consecutive days (168h) · No auto-renewal',
+    fr: 'Pass unique · 7 jours consécutifs (168h) · Sans renouvellement auto',
+  },
+  description: {
+    pt: 'Preparação intensiva para época de provas: resolve enunciados anteriores, gera questionários de 20 P&R, folhas de revisão de véspera e descarrega PDF Leve (Modo Bolso).',
+    en: 'Intensive exam preparation: full past paper solving, 20 Q&A generator, cheat sheets, and Pocket PDF offline downloads.',
+    fr: 'Préparation intensive aux examens : correction complète d’épreuves, 20 Q&R, fiches de veille et téléchargement PDF Poche.',
+  },
+  monthlyPrice: 1500,
+  currency: 'AOA',
+  currencySymbol: 'Kz',
+  recommended: true,
+  availableNow: true,
+  limits: {
+    active_documents: 15,
+    ai_credits_monthly: 150,
+    courses_monthly: 3,
+    quizzes_exercises_monthly: 20,
+    deep_analyses_monthly: 10,
+    career_explorations_monthly: 2,
+    storage_mb: 750,
+    history_days: 30,
+  },
+  features: [
+    {
+      pt: 'Até 15 documentos/sebentas nos 7 dias (máx. 150 págs. por ficheiro)',
+      en: 'Up to 15 study documents over 7 days (max 150 pages per file)',
+      fr: 'Jusqu’à 15 supports sur 7 jours (max 150 pages par fichier)',
+    },
+    {
+      pt: 'Resolução completa de até 10 Enunciados Anteriores com citações [C1]',
+      en: 'Full resolution of up to 10 Past Exam Papers with [C1] citations',
+      fr: 'Correction complète de 10 épreuves antérieures avec citations [C1]',
+    },
+    {
+      pt: 'Até 20 gerações (Questionário 20 P&R + Folha de Véspera) + PDF Leve (Modo Bolso)',
+      en: 'Up to 20 generations (20 Q&A + Cheat Sheet) + Pocket PDF download',
+      fr: 'Jusqu’à 20 générations (20 Q&R + Fiche Veille) + PDF Poche',
+    },
+    {
+      pt: '20 minutos de Kudu Voice incluídos nos 7 dias',
+      en: '20 minutes of Kudu Voice included over 7 days',
+      fr: '20 minutes de Kudu Voice incluses sur 7 jours',
+    },
+    {
+      pt: 'Até 100 mensagens de texto/dia no Tutor Kudu',
+      en: 'Up to 100 Tutor Kudu text messages per day',
+      fr: 'Jusqu’à 100 messages texte/jour sur le Tuteur Kudu',
+    },
+  ],
+  active: true,
+  version: COMMERCIAL_CATALOG_VERSION,
+};
+
 export const PLAN_CATALOG: readonly Plan[] = [
   {
     id: 'plan_free',
@@ -684,6 +749,7 @@ export const CREDIT_OPERATIONS_CATALOG: readonly CreditOperationDescriptor[] = [
 ];
 
 export function getPlanByCodeFromCatalog(code: PlanCode): Plan {
+  if (code === 'exam_pass_7d') return EXAM_PASS_7D_PLAN;
   return PLAN_CATALOG.find((p) => p.code === code) ?? PLAN_CATALOG[0];
 }
 

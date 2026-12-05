@@ -31,6 +31,7 @@ import {
   type UploadProgressInfo,
 } from '@/src/lib/api/client';
 import { formatBytes, formatNumber, pickLocale, type AppLocale } from '@/src/lib/i18n';
+import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import { useApp } from '@/src/stores/appContext';
 import type { DocumentPipelineStage, LibraryDocument } from '@/src/types/contracts';
 
@@ -307,6 +308,7 @@ export function ImportSourceView() {
     openLegalDocument,
     t,
   } = useApp();
+  const { billingStatus, openCheckoutModal, refreshBillingStatus } = useCommercial();
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
@@ -419,6 +421,22 @@ export function ImportSourceView() {
   const validQueue = queuedFiles.filter((f) => f.valid);
 
   const handleProcessDocuments = async () => {
+    if (
+      billingStatus &&
+      billingStatus.planCode === 'free' &&
+      billingStatus.usage.documentsCount >= billingStatus.limits.maxDocuments
+    ) {
+      openCheckoutModal({
+        planId: 'exam_pass_7d',
+        reason: L({
+          pt: `Atingiste o limite de ${billingStatus.limits.maxDocuments} documentos do Plano Grátis. Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para carregar até 15 sebentas (até 150 páginas cada).`,
+          en: `You reached the ${billingStatus.limits.maxDocuments}-document Free plan limit. Activate the 7-Day Exam Pass (1,500 Kz) to upload up to 15 documents.`,
+          fr: `Vous avez atteint la limite de ${billingStatus.limits.maxDocuments} documents du plan Gratuit. Activez le Pass Examen 7 jours (1 500 Kz) pour importer jusqu’à 15 documents.`,
+        }),
+      });
+      return;
+    }
+
     if (sourceMode === 'pasted') {
       if (noteTitle.trim().length < 2 || noteContent.trim().length < 10) {
         pushToast({
@@ -456,6 +474,7 @@ export function ImportSourceView() {
         setBatchResults((prev) => [res.data, ...prev]);
         setNoteTitle('');
         setNoteContent('');
+        void refreshBillingStatus();
         pushToast({
           tone: 'success',
           title: L({
@@ -470,6 +489,17 @@ export function ImportSourceView() {
           }),
         });
       } catch (err) {
+        if (
+          err instanceof KudulaApiError &&
+          (err.problem.status === 402 ||
+            err.problem.code === 'PLAN_LIMIT_DOCUMENTS_REACHED' ||
+            err.problem.code === 'PLAN_LIMIT_PAGES_EXCEEDED')
+        ) {
+          openCheckoutModal({
+            planId: 'exam_pass_7d',
+            reason: err.problem.detail,
+          });
+        }
         pushToast({
           tone: 'error',
           title: L({
@@ -562,6 +592,17 @@ export function ImportSourceView() {
             fr: 'Impossible de téléverser ce fichier.',
           }),
         );
+        if (
+          err instanceof KudulaApiError &&
+          (err.problem.status === 402 ||
+            err.problem.code === 'PLAN_LIMIT_DOCUMENTS_REACHED' ||
+            err.problem.code === 'PLAN_LIMIT_PAGES_EXCEEDED')
+        ) {
+          openCheckoutModal({
+            planId: 'exam_pass_7d',
+            reason: detail,
+          });
+        }
         failedUploads.push({ filename: item.file.name, detail });
         pushToast({
           tone: 'error',
@@ -583,6 +624,7 @@ export function ImportSourceView() {
     }
     setQueuedFiles((prev) => prev.filter((item) => !succeededIds.has(item.id)));
     if (createdList.length > 0) {
+      void refreshBillingStatus();
       setBatchResults((prev) => [...createdList, ...prev]);
       const readyCount = createdList.filter((d) => d.status === 'ready').length;
       const failedCount = createdList.length - readyCount;

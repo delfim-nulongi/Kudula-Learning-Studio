@@ -3,6 +3,7 @@ import {
   type AccountDeletionResponse,
   type AccountProfileType,
   AgeBand,
+  AdminPaymentProofRecord,
   AIHealthCheckResult,
   AIModelSpec,
   AIProviderDescriptor,
@@ -12,6 +13,7 @@ import {
   AppLocale,
   AsyncTask,
   AuthSession,
+  BillingStatusSnapshot,
   CareerHubOverview,
   CareerProfileUpdatePayload,
   CompleteFlashcardSessionRequest,
@@ -23,6 +25,11 @@ import {
   CourseProgressOverviewResponse,
   CourseSummary,
   DocumentChunk,
+  ExamModeGeneratedMaterial,
+  ExamModeGenerateRequest,
+  PaidMonetizationPlanId,
+  PaymentProofRecord,
+  PaymentProofStatus,
   GenerateCourseRequest,
   GenerateCourseResponse,
   GenerateFlashcardsRequest,
@@ -1452,6 +1459,18 @@ export const kudulaApi = {
       body: documentId ? { documentId } : {},
     }),
 
+  generateExamMode: (workspaceId: string, input: ExamModeGenerateRequest) =>
+    request<ExamModeGeneratedMaterial>(
+      `/studio/${encodeURIComponent(workspaceId)}/exam-mode/generate`,
+      {
+        method: 'POST',
+        body: {
+          ...input,
+          locale: input.locale ?? currentApiLocale,
+        },
+      },
+    ),
+
   generateLayeredSummaryStream: (
     workspaceId: string,
     documentId: string | null | undefined,
@@ -1874,6 +1893,70 @@ export const kudulaApi = {
     const qs = params.toString();
     return request<LearningTelemetryEventRecord[]>(`/telemetry/learning${qs ? `?${qs}` : ''}`);
   },
+
+  // --- Bloco 2: Monetização Local & Multicaixa Express ---
+  getBillingStatus: () => request<BillingStatusSnapshot>('/billing/status'),
+
+  submitPaymentProof: async (input: {
+    planId: PaidMonetizationPlanId;
+    referenceCode: string;
+    payerPhone?: string;
+    file: File;
+  }): Promise<ApiEnvelope<{ proof: PaymentProofRecord; billing: BillingStatusSnapshot }>> => {
+    const formData = new FormData();
+    formData.append('planId', input.planId);
+    formData.append('referenceCode', input.referenceCode);
+    if (input.payerPhone && input.payerPhone.trim()) {
+      formData.append('payerPhone', input.payerPhone.trim());
+    }
+    formData.append('file', input.file, input.file.name);
+
+    const response = await fetch('/api/v1/billing/payment-proofs', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'KudulaSPA',
+        'X-Kudula-Locale': currentApiLocale,
+      },
+      body: formData,
+    });
+
+    const json = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new KudulaApiError(
+        (json as ProblemDetails) ?? {
+          type: 'https://kudula.ao/problems/proof_upload_failed',
+          title: 'Falha ao enviar comprovativo',
+          status: response.status,
+          detail: 'Não foi possível submeter o comprovativo Multicaixa Express. Tente novamente.',
+          instance: '/api/v1/billing/payment-proofs',
+          code: 'PROOF_UPLOAD_FAILED',
+          requestId: generateClientId('prf'),
+        },
+      );
+    }
+    return json as ApiEnvelope<{ proof: PaymentProofRecord; billing: BillingStatusSnapshot }>;
+  },
+
+  getPaymentProofFileUrl: (proofId: string) =>
+    `/api/v1/billing/payment-proofs/${encodeURIComponent(proofId)}/file`,
+
+  listAdminPaymentProofs: (status?: PaymentProofStatus | 'all') => {
+    const qs = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+    return request<AdminPaymentProofRecord[]>(`/admin/payment-proofs${qs}`);
+  },
+
+  approveAdminPaymentProof: (proofId: string) =>
+    request<AdminPaymentProofRecord>(
+      `/admin/payment-proofs/${encodeURIComponent(proofId)}/approve`,
+      { method: 'POST', body: {} },
+    ),
+
+  rejectAdminPaymentProof: (proofId: string, reason?: string) =>
+    request<AdminPaymentProofRecord>(
+      `/admin/payment-proofs/${encodeURIComponent(proofId)}/reject`,
+      { method: 'POST', body: reason ? { reason } : {} },
+    ),
 
   triggerSampleError: () => request<never>('/diagnostics/error-sample'),
 };

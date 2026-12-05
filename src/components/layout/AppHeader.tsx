@@ -5,8 +5,10 @@ import {
   Camera,
   Check,
   ChevronDown,
+  Clock,
   Columns2,
   CreditCard,
+  Crown,
   Eye,
   EyeOff,
   Layers,
@@ -19,9 +21,11 @@ import {
   ReceiptText,
   RotateCcw,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import { pickLocale } from '@/src/lib/i18n';
@@ -60,7 +64,8 @@ export function AppHeader() {
   } = useApp();
 
   const { snapshot: kuduSnapshot, updateKuduPreferences } = useKudu();
-  const { currentPlan, openSubscriptionArea } = useCommercial();
+  const { currentPlan, billingStatus, isAdmin, openSubscriptionArea, openCheckoutModal } =
+    useCommercial();
 
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -349,6 +354,69 @@ export function AppHeader() {
           <span className="hidden md:inline">{t('shell.openTutor')}</span>
         </Button>
 
+        {/* Plan Status Indicator Pill (Top Navbar — opens Plans & Multicaixa Express Checkout Modal) */}
+        {isAuthenticated && user && (() => {
+          const planCode = billingStatus?.planCode ?? currentPlan.code;
+          const status = billingStatus?.status ?? 'free';
+          const remainingDays = billingStatus?.remainingDays ?? 7;
+
+          if (status === 'pending_verification') {
+            return (
+              <button
+                type="button"
+                onClick={() => openCheckoutModal()}
+                title="Acesso provisório de 24h ativo enquanto validamos o teu comprovativo Multicaixa Express"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/12 px-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">Passe Ativo (Em verificação)</span>
+                <span className="sm:hidden">Em verificação</span>
+              </button>
+            );
+          }
+
+          if (planCode === 'exam_pass_7d' && status === 'active') {
+            return (
+              <button
+                type="button"
+                onClick={() => openCheckoutModal()}
+                title="Passe Rápido de Exame — 7 Dias ativo"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/45 bg-gradient-to-r from-emerald-500/15 to-amber-500/15 px-2.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 hover:from-emerald-500/22 hover:to-amber-500/22 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Zap className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                <span>Passe Exame • {remainingDays}d restantes</span>
+              </button>
+            );
+          }
+
+          if (planCode !== 'free' && status === 'active') {
+            return (
+              <button
+                type="button"
+                onClick={() => openCheckoutModal()}
+                title={`Plano ${currentPlan.name} ativo`}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Crown className="h-3.5 w-3.5 shrink-0" />
+                <span>Plano {currentPlan.name}</span>
+              </button>
+            );
+          }
+
+          return (
+            <button
+              type="button"
+              onClick={() => openCheckoutModal()}
+              title="Ver planos e ativar o Passe Rápido de Exame (1.500 Kz)"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--color-action-primary)]/30 bg-[var(--color-bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] hover:text-[var(--color-action-primary)] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Zap className="h-3 w-3 shrink-0 text-[var(--color-action-primary)]" />
+              <span className="hidden sm:inline">Plano Grátis • Fazer Upgrade</span>
+              <span className="sm:hidden">Upgrade</span>
+            </button>
+          );
+        })()}
+
         {/* User / Session Menu */}
         <div className="relative">
           <button
@@ -591,6 +659,21 @@ export function AppHeader() {
                         })}
                       </span>
                     </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          openSettingsAtSection('admin-payments');
+                        }}
+                        className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/18 cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>Validar Comprovativos (Admin)</span>
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="pt-1.5 space-y-0.5">

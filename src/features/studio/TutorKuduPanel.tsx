@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
   BookmarkPlus,
@@ -14,11 +14,13 @@ import {
   Lightbulb,
   Loader2,
   Maximize2,
+  MessageSquare,
   Mic,
   Minimize2,
   PanelRightClose,
   Presentation,
   Save,
+  ScrollText,
   Send,
   ShieldCheck,
   Sparkles,
@@ -28,10 +30,14 @@ import {
 import { KuduCompanion } from '@/src/components/kudu/KuduCompanion';
 import { Button } from '@/src/components/ui/Button';
 import { RichTutorText } from '@/src/components/ui/RichTutorText';
+import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
+import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import { pickLocale } from '@/src/lib/i18n';
 import { useKudu } from '@/src/lib/kudu/kuduContext';
 import { useApp } from '@/src/stores/appContext';
 import type {
+  ExamModeKind,
+  ExamModeLaunchPayload,
   KuduVoiceMode,
   KuduVoiceVisualAid,
   LibraryDocument,
@@ -46,6 +52,12 @@ import type {
   TutorPedagogicalMode,
   UserProfile,
 } from '@/src/types/contracts';
+import { ExamGeneratedMaterialView } from './examMode/ExamGeneratedMaterialView';
+import {
+  loadExamMaterialsForDocument,
+  saveExamMaterialToLocalCache,
+  type ExamModeDocCache,
+} from './examMode/examModeStorage';
 import { KuduVoiceExperience } from './voice/KuduVoiceExperience';
 
 interface TutorKuduPanelProps {
@@ -97,6 +109,9 @@ interface TutorKuduPanelProps {
   onOpenVisualBoard?: () => void;
   onPinMessageToVisualBoard?: (message: StudioChatMessage) => void;
   onVoiceVisualAidsChange?: (aids: KuduVoiceVisualAid[]) => void;
+  allReadyDocuments?: LibraryDocument[];
+  pendingExamLaunch?: ExamModeLaunchPayload | null;
+  onConsumePendingExamLaunch?: () => void;
 }
 
 function formatMessageTime(iso: string, locale: string): string {
@@ -156,8 +171,12 @@ export function TutorKuduPanel({
   onOpenVisualBoard,
   onPinMessageToVisualBoard,
   onVoiceVisualAidsChange,
+  allReadyDocuments = [],
+  pendingExamLaunch = null,
+  onConsumePendingExamLaunch,
 }: TutorKuduPanelProps) {
-  const { t, locale } = useApp();
+  const { t, locale, pushToast } = useApp();
+  const { openCheckoutModal, refreshBillingStatus } = useCommercial();
   const { snapshot: kuduSnapshot, activeDefinition: kuduDef, emitEvent: emitKuduEvent } = useKudu();
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -170,6 +189,132 @@ export function TutorKuduPanel({
   const [switchToNormalOnFinish, setSwitchToNormalOnFinish] = useState(false);
   const [localVoiceLaunchMode, setLocalVoiceLaunchMode] = useState<KuduVoiceMode | null>(null);
   const [localVoiceLaunchSignal, setLocalVoiceLaunchSignal] = useState(0);
+
+  // Exam Mode ("Material Gerado") sub-tab state — preserves Chat history intact
+  const [panelSubTab, setPanelSubTab] = useState<'chat' | 'generated'>('chat');
+  const [examMode, setExamMode] = useState<ExamModeKind>('qa_20');
+  const [materialsByMode, setMaterialsByMode] = useState<ExamModeDocCache>(() =>
+    loadExamMaterialsForDocument(activeDocument?.id),
+  );
+  const [examLoadingMode, setExamLoadingMode] = useState<ExamModeKind | null>(null);
+  const [examError, setExamError] = useState<string | null>(null);
+  const [examDraftText, setExamDraftText] = useState('');
+  const [examDraftDocId, setExamDraftDocId] = useState('');
+  const [examInputMethod, setExamInputMethod] = useState<'paste' | 'pdf'>('paste');
+
+  const resolvedExamDoc = activeDocument ?? linkedDocuments[0] ?? null;
+  const examCachedCount = Object.keys(materialsByMode).length;
+
+  useEffect(() => {
+    setMaterialsByMode(loadExamMaterialsForDocument(resolvedExamDoc?.id));
+    setExamError(null);
+  }, [resolvedExamDoc?.id]);
+
+  const handleGenerateExamMode = useCallback(
+    async (
+      mode: ExamModeKind,
+      overrides?: {
+        documentId?: string;
+        examQuestionsText?: string;
+        examDocumentId?: string;
+      },
+    ) => {
+      const targetDocId = overrides?.documentId ?? resolvedExamDoc?.id;
+      if (!workspaceId || !targetDocId) {
+        setExamError('Seleciona primeiro um documento pronto na tua sessão.');
+        return;
+      }
+
+      setPanelSubTab('generated');
+      setExamMode(mode);
+      setExamError(null);
+      setExamLoadingMode(mode);
+
+      try {
+        const res = await kudulaApi.generateExamMode(workspaceId, {
+          mode,
+          documentId: targetDocId,
+          examQuestionsText: overrides?.examQuestionsText,
+          examDocumentId: overrides?.examDocumentId,
+        });
+        const generated = res.data;
+        const updatedCache = saveExamMaterialToLocalCache(generated);
+        setMaterialsByMode(updatedCache);
+        void refreshBillingStatus();
+        pushToast({
+          tone: 'success',
+          title: 'Material de exame gerado',
+          description: 'Guardado offline neste dispositivo com citações [C1] verificadas.',
+        });
+      } catch (err) {
+        if (err instanceof KudulaApiError && err.problem.status === 402) {
+          openCheckoutModal({
+            planId: 'exam_pass_7d',
+            reason: err.problem.detail,
+          });
+        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Não foi possível concluir a geração do Modo Exame. Tenta novamente.';
+        setExamError(msg);
+      } finally {
+        setExamLoadingMode(null);
+      }
+    },
+    [openCheckoutModal, pushToast, refreshBillingStatus, resolvedExamDoc?.id, workspaceId],
+  );
+
+  // Auto-trigger Exam Mode when launched from Dashboard Quick Action Cards
+  useEffect(() => {
+    if (!pendingExamLaunch || !workspaceId) return;
+    const payload = pendingExamLaunch;
+    onConsumePendingExamLaunch?.();
+    if (onToggleVoice && voiceOpen) {
+      onToggleVoice(false);
+    }
+    setPanelSubTab('generated');
+    setExamMode(payload.mode);
+    if (payload.examQuestionsText) {
+      setExamInputMethod('paste');
+      setExamDraftText(payload.examQuestionsText);
+    }
+    if (payload.examDocumentId) {
+      setExamInputMethod('pdf');
+      setExamDraftDocId(payload.examDocumentId);
+    }
+    void handleGenerateExamMode(payload.mode, {
+      documentId: payload.documentId,
+      examQuestionsText: payload.examQuestionsText,
+      examDocumentId: payload.examDocumentId,
+    });
+  }, [
+    handleGenerateExamMode,
+    onConsumePendingExamLaunch,
+    onToggleVoice,
+    pendingExamLaunch,
+    voiceOpen,
+    workspaceId,
+  ]);
+
+  const handleQuickExamChip = (mode: ExamModeKind) => {
+    setPanelSubTab('generated');
+    setExamMode(mode);
+    setExamError(null);
+
+    if (mode === 'solve_exam') {
+      const trimmedDraft = draft.trim();
+      if (trimmedDraft.length >= 12) {
+        setExamInputMethod('paste');
+        setExamDraftText(trimmedDraft);
+        onChangeDraft('');
+        void handleGenerateExamMode('solve_exam', { examQuestionsText: trimmedDraft });
+      }
+      return;
+    }
+
+    void handleGenerateExamMode(mode);
+  };
 
   const tutorMode: TutorPedagogicalMode = session.socraticState?.mode ?? 'normal';
   const isSocraticMode = tutorMode === 'socratic';
@@ -719,11 +864,78 @@ export function TutorKuduPanel({
         />
       )}
 
-      {/* Text Chat View (hidden while Voice/Learning Voice occupies the full dock height) */}
+      {/* Text Chat & Exam Mode Material View (hidden while Voice/Learning Voice occupies the full dock height) */}
       {!isVoicePanelActive && (
         <>
-          {/* Pedagogical Mode Switcher + Live Execution Tracker Strip */}
-          <div className="shrink-0 border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-4 py-2.5 space-y-2">
+          {/* Clean Side-Panel Sub-Tab Switcher: Chat | Material Gerado */}
+          <div className="shrink-0 flex items-center gap-1 border-b border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => setPanelSubTab('chat')}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                panelSubTab === 'chat'
+                  ? 'bg-[var(--color-bg-navy)] text-white'
+                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              <span>Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanelSubTab('generated')}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                panelSubTab === 'generated'
+                  ? 'bg-[var(--color-action-primary)] text-white'
+                  : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              {examLoadingMode ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
+              ) : (
+                <ScrollText className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>Material Gerado</span>
+              {examCachedCount > 0 && !examLoadingMode && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                    panelSubTab === 'generated'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[var(--color-bg-container)] text-[var(--color-action-primary)]'
+                  }`}
+                >
+                  {examCachedCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {panelSubTab === 'generated' ? (
+            <ExamGeneratedMaterialView
+              activeDocument={resolvedExamDoc}
+              allReadyDocuments={allReadyDocuments.length > 0 ? allReadyDocuments : linkedDocuments}
+              activeMode={examMode}
+              onChangeMode={(mode) => {
+                setExamMode(mode);
+                setExamError(null);
+              }}
+              materialsByMode={materialsByMode}
+              loadingMode={examLoadingMode}
+              errorMessage={examError}
+              examDraftText={examDraftText}
+              onChangeExamDraftText={setExamDraftText}
+              examDraftDocId={examDraftDocId}
+              onChangeExamDraftDocId={setExamDraftDocId}
+              examInputMethod={examInputMethod}
+              onChangeExamInputMethod={setExamInputMethod}
+              onGenerate={(mode, overrides) => handleGenerateExamMode(mode, overrides)}
+              onOpenCitation={onOpenCitation}
+              onNotify={pushToast}
+            />
+          ) : (
+            <>
+              {/* Pedagogical Mode Switcher + Live Execution Tracker Strip */}
+              <div className="shrink-0 border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-4 py-2.5 space-y-2">
         {onChangeTutorMode && (
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
@@ -1502,6 +1714,40 @@ export function TutorKuduPanel({
           </div>
         )}
 
+        {/* Discreet Exam Mode Quick Action Chips directly above chat input */}
+        <div
+          aria-label="Atalhos Modo Exame"
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            disabled={examLoadingMode !== null || !resolvedExamDoc}
+            onClick={() => handleQuickExamChip('solve_exam')}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--color-action-primary)]/35 bg-[var(--color-bg-container)]/65 px-2.5 py-1 text-[11px] font-semibold text-[var(--color-action-primary)] hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span aria-hidden="true">📝</span>
+            <span>Resolver Enunciado</span>
+          </button>
+          <button
+            type="button"
+            disabled={examLoadingMode !== null || !resolvedExamDoc}
+            onClick={() => handleQuickExamChip('qa_20')}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--color-action-primary)]/35 bg-[var(--color-bg-container)]/65 px-2.5 py-1 text-[11px] font-semibold text-[var(--color-action-primary)] hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span aria-hidden="true">❓</span>
+            <span>Gerar 20 P&amp;R</span>
+          </button>
+          <button
+            type="button"
+            disabled={examLoadingMode !== null || !resolvedExamDoc}
+            onClick={() => handleQuickExamChip('revision_sheet')}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--color-action-primary)]/35 bg-[var(--color-bg-container)]/65 px-2.5 py-1 text-[11px] font-semibold text-[var(--color-action-primary)] hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span aria-hidden="true">⚡</span>
+            <span>Resumo de Véspera</span>
+          </button>
+        </div>
+
         <form onSubmit={handleSubmit} className="flex items-end gap-2">
           <label htmlFor="studio-tutor-input" className="sr-only">
             {L({
@@ -1567,6 +1813,8 @@ export function TutorKuduPanel({
           })}
         </p>
       </div>
+            </>
+          )}
         </>
       )}
     </aside>

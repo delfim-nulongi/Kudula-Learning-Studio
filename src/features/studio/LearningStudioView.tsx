@@ -158,6 +158,8 @@ export function LearningStudioView() {
     studioOpenTutorSignal,
     pendingVisualBoardOpen,
     consumePendingVisualBoard,
+    pendingExamLaunch,
+    consumePendingExamLaunch,
     clearStudioTargetDoc,
     setStudioStatusSummary,
     openPracticeTab,
@@ -234,7 +236,9 @@ export function LearningStudioView() {
   const [selectedArtifact, setSelectedArtifact] = useState<StudioArtifact | null>(null);
   const [sourcesDrawerOpen, setSourcesDrawerOpen] = useState(false);
   const [desktopSourcesCollapsed, setDesktopSourcesCollapsed] = useState(false);
-  const [mobileTutorOpen, setMobileTutorOpen] = useState(false);
+  const [mobileTutorOpen, setMobileTutorOpen] = useState(
+    () => Boolean(pendingExamLaunch) && typeof window !== 'undefined' && window.innerWidth < 1280,
+  );
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceLaunchSignal, setVoiceLaunchSignal] = useState(0);
   const [voiceLaunchMode, setVoiceLaunchMode] = useState<KuduVoiceMode | null>(null);
@@ -299,6 +303,15 @@ export function LearningStudioView() {
       setVisualBoardOpen(true);
     }
   }, [pendingVisualBoardOpen, consumePendingVisualBoard]);
+
+  // Ensure Tutor Kudu drawer opens cleanly on narrow screens when Exam Mode is launched from Dashboard
+  useEffect(() => {
+    if (!pendingExamLaunch) return;
+    setVoiceOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+      setMobileTutorOpen(true);
+    }
+  }, [pendingExamLaunch]);
 
   useEffect(() => {
     return () => {
@@ -2471,6 +2484,11 @@ export function LearningStudioView() {
           onOpenVisualBoard={handleOpenVisualBoard}
           onPinMessageToVisualBoard={handlePinMessageToVisualBoard}
           onVoiceVisualAidsChange={setVoiceVisualAids}
+          allReadyDocuments={documents.filter((d) => d.status === 'ready')}
+          pendingExamLaunch={
+            typeof window === 'undefined' || window.innerWidth >= 1280 ? pendingExamLaunch : null
+          }
+          onConsumePendingExamLaunch={consumePendingExamLaunch}
         />
       </div>
 
@@ -2534,6 +2552,9 @@ export function LearningStudioView() {
               onOpenVisualBoard={handleOpenVisualBoard}
               onPinMessageToVisualBoard={handlePinMessageToVisualBoard}
               onVoiceVisualAidsChange={setVoiceVisualAids}
+              allReadyDocuments={documents.filter((d) => d.status === 'ready')}
+              pendingExamLaunch={mobileTutorOpen ? pendingExamLaunch : null}
+              onConsumePendingExamLaunch={consumePendingExamLaunch}
             />
           </div>
         </div>

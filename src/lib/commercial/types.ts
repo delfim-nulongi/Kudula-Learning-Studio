@@ -16,13 +16,14 @@
  */
 import type { AppLocale } from '@/src/types/contracts';
 
-export type PlanCode = 'free' | 'essential' | 'pro' | 'premium';
+export type PlanCode = 'free' | 'exam_pass_7d' | 'essential' | 'pro' | 'premium';
 
 export type CurrencyCode = 'AOA';
 
 export type SubscriptionStatus =
   | 'free'
   | 'pending'
+  | 'pending_verification'
   | 'active'
   | 'past_due'
   | 'grace_period'

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, Info } from 'lucide-react';
+import React from 'react';
+import { ArrowRight, Check, Clock, ShieldCheck, Zap } from 'lucide-react';
 import {
   COMMERCIAL_FEATURE_META,
   FEATURE_DISPLAY_ORDER,
@@ -9,19 +9,24 @@ import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import type { Plan, PlanCode } from '@/src/lib/commercial/types';
 import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
+import type { PaidMonetizationPlanId } from '@/src/types/contracts';
 
 export function PlansComparisonPanel() {
   const { locale, pushToast } = useApp();
-  const { plans, currentPlan, activateFreePlan } = useCommercial();
-
-  const [selectedInfoPlan, setSelectedInfoPlan] = useState<Plan | null>(null);
+  const {
+    plans,
+    examPassPlan,
+    currentPlan,
+    billingStatus,
+    activateFreePlan,
+    openCheckoutModal,
+  } = useCommercial();
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
   const handlePlanAction = (plan: Plan) => {
     if (plan.code === 'free') {
       if (currentPlan.code === 'free') {
-        setSelectedInfoPlan(null);
         return;
       }
       activateFreePlan();
@@ -42,11 +47,14 @@ export function PlansComparisonPanel() {
       return;
     }
 
-    // Paid plans: never simulate checkout, upgrade, or payment — inform calmly.
-    setSelectedInfoPlan(plan);
+    openCheckoutModal({
+      planId: plan.code as PaidMonetizationPlanId,
+    });
   };
 
   const isCurrent = (code: PlanCode) => currentPlan.code === code;
+  const isExamPassActive = currentPlan.code === 'exam_pass_7d';
+  const isPendingVerification = billingStatus?.status === 'pending_verification';
 
   return (
     <div className="space-y-6">
@@ -54,56 +62,117 @@ export function PlansComparisonPanel() {
       <div className="space-y-1">
         <h3 className="text-base font-bold text-[var(--color-text-primary)]">
           {L({
-            pt: 'Planos da Kudula',
-            en: 'Kudula Plans',
-            fr: 'Plans Kudula',
+            pt: 'Planos da Kudula Learning Studio',
+            en: 'Kudula Learning Studio Plans',
+            fr: 'Plans Kudula Learning Studio',
           })}
         </h3>
         <p className="max-w-3xl text-xs leading-relaxed text-[var(--color-text-secondary)]">
           {L({
-            pt: 'Conhece os quatro planos comerciais previstos para a Kudula. Os valores em Kwanzas (Kz) são preços de referência mensais. Durante esta fase inicial, todos os utilizadores acedem gratuitamente através do plano Free.',
-            en: 'Review the four commercial plans planned for Kudula. Values in Angolan Kwanza (Kz) are monthly reference prices. During this early-access phase, all users access Kudula free on the Free plan.',
-            fr: 'Découvrez les quatre plans commerciaux prévus pour Kudula. Les montants en Kwanzas (Kz) sont des prix mensuels de référence. Durant cette phase initiale, tous les utilisateurs accèdent gratuitement via le plan Free.',
+            pt: 'Escolhe entre o Passe Rápido de Exame de 7 dias (pagamento avulso) ou os quatro planos originais da Kudula. Activação imediata via Multicaixa Express ou Transferência Bancária.',
+            en: 'Choose between the standalone 7-Day Exam Pass or Kudula’s four core plans. Immediate activation via Multicaixa Express or Bank Transfer.',
+            fr: 'Choisissez entre le Pass Examen 7 jours (paiement unique) ou les quatre plans principaux de Kudula. Activation immédiate via Multicaixa Express ou Virement Bancaire.',
           })}
         </p>
       </div>
 
-      {/* Calm Pre-Billing Notice when a paid plan is selected */}
-      {selectedInfoPlan && (
-        <div
-          role="status"
-          className="rounded-2xl border border-[var(--color-action-primary)]/40 bg-[var(--color-bg-subtle)] p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-        >
-          <div className="flex items-start gap-2.5">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
-            <div className="space-y-1">
-              <p className="text-xs font-bold text-[var(--color-text-primary)]">
-                {selectedInfoPlan.name} ·{' '}
-                <span className="tabular-nums">
-                  {formatPlanPriceKz(selectedInfoPlan.monthlyPrice, locale)} /{' '}
-                  {L({ pt: 'mês', en: 'month', fr: 'mois' })}
-                </span>
-              </p>
-              <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
+      {/* Isolated Featured Option: Passe Rápido de Exame — 7 Dias (1.500 Kz) */}
+      <section className="rounded-2xl border-2 border-[var(--color-action-primary)] bg-[var(--color-bg-surface)] p-5 sm:p-6 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-action-primary)] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-text)]">
+                <Zap className="h-3 w-3" />
                 {L({
-                  pt: 'Os planos pagos estarão disponíveis numa próxima fase. Neste momento, podes continuar a utilizar gratuitamente a Kudula.',
-                  en: 'Paid plans will be available in an upcoming phase. Right now, you can continue using Kudula free of charge.',
-                  fr: 'Les plans payants seront disponibles dans une prochaine phase. Pour le moment, vous pouvez continuer à utiliser Kudula gratuitement.',
+                  pt: 'Mais Escolhido em Época de Provas',
+                  en: 'Most Popular During Exam Season',
+                  fr: 'Le Plus Choisi en Période d’Examens',
+                })}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-bg-subtle)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-text-secondary)]">
+                <Clock className="h-3 w-3" />
+                {L({
+                  pt: 'Pagamento único · 7 dias corridos · Sem renovação automática',
+                  en: 'One-time · 7 consecutive days · No auto-renewal',
+                  fr: 'Paiement unique · 7 jours consécutifs · Sans renouvellement auto',
+                })}
+              </span>
+            </div>
+
+            <div>
+              <h4 className="text-lg font-bold text-[var(--color-text-primary)]">
+                {examPassPlan.name}
+              </h4>
+              <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                {L(examPassPlan.description)}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5 pt-1">
+              {examPassPlan.features.map((feat, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-start gap-2 text-xs text-[var(--color-text-primary)]"
+                >
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-action-primary)]" />
+                  <span>{L(feat)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col items-start lg:items-end justify-between gap-3 border-t lg:border-t-0 lg:border-l border-[var(--color-border-default)] pt-4 lg:pt-0 lg:pl-6 shrink-0">
+            <div className="lg:text-right">
+              <p className="text-3xl font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
+                {formatPlanPriceKz(examPassPlan.monthlyPrice, locale)}
+              </p>
+              <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
+                {L({
+                  pt: 'Avulso · Válido por 7 dias (168h)',
+                  en: 'Standalone · Valid for 7 days (168h)',
+                  fr: 'Forfait unique · Valable 7 jours (168h)',
                 })}
               </p>
             </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedInfoPlan(null)}
-            className="shrink-0 text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
-          >
-            {L({ pt: 'Fechar', en: 'Dismiss', fr: 'Fermer' })}
-          </button>
-        </div>
-      )}
 
-      {/* 4 Responsive Plan Cards */}
+            {isExamPassActive ? (
+              <div className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[var(--color-action-primary)]/40 bg-[var(--color-bg-subtle)] px-4 text-xs font-semibold text-[var(--color-text-primary)]">
+                <ShieldCheck className="h-4 w-4 text-[var(--color-action-primary)]" />
+                <span>
+                  {isPendingVerification
+                    ? L({
+                        pt: 'Passe Activo (Em verificação)',
+                        en: 'Pass Active (Pending review)',
+                        fr: 'Pass Actif (En vérification)',
+                      })
+                    : L({
+                        pt: `Passe Activo · ${billingStatus?.remainingDays ?? 7}d restantes`,
+                        en: `Pass Active · ${billingStatus?.remainingDays ?? 7}d left`,
+                        fr: `Pass Actif · ${billingStatus?.remainingDays ?? 7}j restants`,
+                      })}
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openCheckoutModal({ planId: 'exam_pass_7d' })}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--color-action-primary)] px-5 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors cursor-pointer"
+              >
+                <span>
+                  {L({
+                    pt: 'Activar Passe com Multicaixa Express',
+                    en: 'Activate Pass with Multicaixa Express',
+                    fr: 'Activer le Pass avec Multicaixa Express',
+                  })}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Original Plan Cards (Free 0 Kz, Essential 5.000 Kz, Pro 10.000 Kz, Premium 14.900 Kz) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {plans.map((plan) => {
           const active = isCurrent(plan.code);
@@ -130,11 +199,17 @@ export function PlansComparisonPanel() {
                               en: 'Recommended plan',
                               fr: 'Plan recommandé',
                             })
-                          : L({
-                              pt: 'Disponível em breve',
-                              en: 'Available soon',
-                              fr: 'Bientôt disponible',
-                            })}
+                          : plan.code === 'free'
+                            ? L({
+                                pt: 'Plano gratuito',
+                                en: 'Free tier',
+                                fr: 'Forfait gratuit',
+                              })
+                            : L({
+                                pt: 'Plano mensal · 30 dias',
+                                en: 'Monthly plan · 30 days',
+                                fr: 'Plan mensuel · 30 jours',
+                              })}
                     </span>
                     {isPro && (
                       <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-action-primary)]" />
@@ -160,9 +235,9 @@ export function PlansComparisonPanel() {
                           fr: 'Par mois · Gratuit',
                         })
                       : L({
-                          pt: 'Por mês · Preço de referência',
-                          en: 'Per month · Reference price',
-                          fr: 'Par mois · Prix de référence',
+                          pt: 'Por mês · Multicaixa Express / IBAN',
+                          en: 'Per month · Multicaixa Express / IBAN',
+                          fr: 'Par mois · Multicaixa Express / IBAN',
                         })}
                   </p>
                 </div>
@@ -196,30 +271,34 @@ export function PlansComparisonPanel() {
                   <button
                     type="button"
                     onClick={() => handlePlanAction(plan)}
-                    className="flex h-9 w-full items-center justify-center rounded-xl bg-[var(--color-action-primary)] text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors cursor-pointer"
+                    className="flex h-9 w-full items-center justify-center rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] transition-colors cursor-pointer"
                   >
                     {L({
-                      pt: 'Activar plano Free',
-                      ptPT: 'Ativar plano Free',
-                      en: 'Activate Free plan',
-                      fr: 'Activer le plan Free',
+                      pt: 'Voltar ao plano Free',
+                      ptPT: 'Voltar ao plano Free',
+                      en: 'Switch to Free plan',
+                      fr: 'Passer au plan Free',
                     })}
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => handlePlanAction(plan)}
-                    className={`flex h-9 w-full items-center justify-center rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                       isPro
                         ? 'bg-[var(--color-action-primary)] text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)]'
                         : 'border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]'
                     }`}
                   >
-                    {L({
-                      pt: 'Disponível em breve · Ver detalhes',
-                      en: 'Available soon · View details',
-                      fr: 'Bientôt disponible · Voir détails',
-                    })}
+                    <span>
+                      {L({
+                        pt: 'Activar via Express',
+                        ptPT: 'Ativar via Express',
+                        en: 'Activate via Express',
+                        fr: 'Activer via Express',
+                      })}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>

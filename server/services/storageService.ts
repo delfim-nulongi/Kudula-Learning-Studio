@@ -14,11 +14,12 @@ import path from 'node:path';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { assertSafeExternalUrl } from './urlSafety.ts';
 
-export type StorageBucketName = 'documents' | 'avatars';
+export type StorageBucketName = 'documents' | 'avatars' | 'payment-proofs';
 
 const BUCKET_CONFIG: Record<StorageBucketName, { isPublic: boolean; localSubdir: string }> = {
   documents: { isPublic: false, localSubdir: 'uploads' },
   avatars: { isPublic: false, localSubdir: 'avatars' },
+  'payment-proofs': { isPublic: false, localSubdir: 'payment-proofs' },
 };
 
 const DATA_ROOT = path.resolve(process.cwd(), '.kudula-data');
@@ -239,17 +240,18 @@ export async function initializeStorageBackend(): Promise<{
     );
     return {
       mode: 'local',
-      bucketsReady: { documents: true, avatars: true },
+      bucketsReady: { documents: true, avatars: true, 'payment-proofs': true },
     };
   }
 
-  const [documentsReady, avatarsReady] = await Promise.all([
+  const [documentsReady, avatarsReady, paymentProofsReady] = await Promise.all([
     ensureSupabaseBucket('documents'),
     ensureSupabaseBucket('avatars'),
+    ensureSupabaseBucket('payment-proofs'),
   ]);
 
   console.log(
-    `[Kudula Storage] Supabase Storage activo (documents=${documentsReady ? 'ok' : 'pendente'}, avatars=${avatarsReady ? 'ok' : 'pendente'}).`,
+    `[Kudula Storage] Supabase Storage activo (documents=${documentsReady ? 'ok' : 'pendente'}, avatars=${avatarsReady ? 'ok' : 'pendente'}, payment-proofs=${paymentProofsReady ? 'ok' : 'pendente'}).`,
   );
 
   return {
@@ -257,6 +259,7 @@ export async function initializeStorageBackend(): Promise<{
     bucketsReady: {
       documents: documentsReady,
       avatars: avatarsReady,
+      'payment-proofs': paymentProofsReady,
     },
   };
 }
@@ -280,12 +283,13 @@ export async function checkStorageHealth(timeoutMs = 5_000): Promise<{
     try {
       fs.mkdirSync(getLocalBucketDir('documents'), { recursive: true });
       fs.mkdirSync(getLocalBucketDir('avatars'), { recursive: true });
+      fs.mkdirSync(getLocalBucketDir('payment-proofs'), { recursive: true });
       return {
         mode: 'local',
         configured: false,
         status: 'ok',
         latencyMs: Date.now() - startedAt,
-        buckets: { documents: 'ok', avatars: 'ok' },
+        buckets: { documents: 'ok', avatars: 'ok', 'payment-proofs': 'ok' },
       };
     } catch (err) {
       return {
@@ -293,7 +297,7 @@ export async function checkStorageHealth(timeoutMs = 5_000): Promise<{
         configured: false,
         status: 'error',
         latencyMs: Date.now() - startedAt,
-        buckets: { documents: 'error', avatars: 'error' },
+        buckets: { documents: 'error', avatars: 'error', 'payment-proofs': 'error' },
         detail: err instanceof Error ? err.message.slice(0, 120) : 'Directório local indisponível.',
       };
     }
@@ -314,12 +318,14 @@ export async function checkStorageHealth(timeoutMs = 5_000): Promise<{
     }
   };
 
-  const [documentsStatus, avatarsStatus] = await Promise.all([
+  const [documentsStatus, avatarsStatus, paymentProofsStatus] = await Promise.all([
     probeBucket('documents'),
     probeBucket('avatars'),
+    probeBucket('payment-proofs'),
   ]);
 
-  const allOk = documentsStatus === 'ok' && avatarsStatus === 'ok';
+  const allOk =
+    documentsStatus === 'ok' && avatarsStatus === 'ok' && paymentProofsStatus === 'ok';
   return {
     mode: 'supabase',
     configured: true,
@@ -328,11 +334,12 @@ export async function checkStorageHealth(timeoutMs = 5_000): Promise<{
     buckets: {
       documents: documentsStatus,
       avatars: avatarsStatus,
+      'payment-proofs': paymentProofsStatus,
     },
     ...(allOk
       ? {}
       : {
-          detail: `Supabase Storage buckets indisponíveis (documents=${documentsStatus}, avatars=${avatarsStatus}).`,
+          detail: `Supabase Storage buckets indisponíveis (documents=${documentsStatus}, avatars=${avatarsStatus}, payment-proofs=${paymentProofsStatus}).`,
         }),
   };
 }

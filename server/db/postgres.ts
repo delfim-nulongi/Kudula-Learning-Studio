@@ -260,6 +260,17 @@ export async function initializeDatabaseSchema(): Promise<{
       await activePool.query(memberPassSql);
     }
 
+    // 5. Execute Local Monetization & Multicaixa Express migration (004_monetization_multicaixa.sql)
+    const monetizationMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '004_monetization_multicaixa.sql',
+    );
+    if (fs.existsSync(monetizationMigrationPath)) {
+      const monetizationSql = fs.readFileSync(monetizationMigrationPath, 'utf8');
+      await activePool.query(monetizationSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

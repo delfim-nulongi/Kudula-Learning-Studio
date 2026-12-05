@@ -34,9 +34,11 @@ import { KuduCompanion } from '@/src/components/kudu/KuduCompanion';
 import { KuduDiagnosticsPanel } from '@/src/components/kudu/KuduDiagnosticsPanel';
 import { AvatarEditorModal } from '@/src/components/profile/AvatarEditorModal';
 import { UserAvatar } from '@/src/components/profile/UserAvatar';
+import { AdminPaymentProofsPanel } from '@/src/features/billing/AdminPaymentProofsPanel';
 import { KuiSettingsPanel } from '@/src/features/kui/KuiSettingsPanel';
 import { SubscriptionHubView } from '@/src/features/settings/subscription/SubscriptionHubView';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
+import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import type { SubscriptionSubTab } from '@/src/lib/commercial/types';
 import {
   SUPPORTED_LOCALES,
@@ -63,6 +65,7 @@ type SettingsSection =
   | 'general'
   | 'profile'
   | 'subscription'
+  | 'admin-payments'
   | 'intelligence'
   | 'sovereignty'
   | 'tutor'
@@ -110,6 +113,7 @@ export function SettingsView() {
     settingsTargetSection,
     clearSettingsTargetSection,
   } = useApp();
+  const { isAdmin } = useCommercial();
   const { snapshot: kuduSnapshot, updateKuduPreferences } = useKudu();
 
   const [section, setSection] = useState<SettingsSection>('general');
@@ -155,8 +159,11 @@ export function SettingsView() {
       }
       setSection('subscription');
       clearSettingsTargetSection();
+    } else if (settingsTargetSection === 'admin-payments' && isAdmin) {
+      setSection('admin-payments');
+      clearSettingsTargetSection();
     }
-  }, [settingsTargetSection, clearSettingsTargetSection]);
+  }, [settingsTargetSection, clearSettingsTargetSection, isAdmin]);
 
   // Preferences draft (SCR-94)
   const [prefs, setPrefs] = useState<UserPreferences>({
@@ -660,6 +667,24 @@ export function SettingsView() {
                 sub: t('settings.section.diagnosticsSub'),
                 icon: <Cpu className="h-4 w-4" />,
               },
+              ...(isAdmin
+                ? [
+                    {
+                      id: 'admin-payments' as const,
+                      title: L({
+                        pt: 'Validação Express (Admin)',
+                        en: 'Express Validation (Admin)',
+                        fr: 'Validation Express (Admin)',
+                      }),
+                      sub: L({
+                        pt: 'Aprovar ou rejeitar comprovativos',
+                        en: 'Approve or reject payment proofs',
+                        fr: 'Approuver ou rejeter les reçus',
+                      }),
+                      icon: <ShieldCheck className="h-4 w-4" />,
+                    },
+                  ]
+                : []),
             ].map((nav) => {
               const active = section === nav.id;
               return (
@@ -1290,6 +1315,9 @@ export function SettingsView() {
               onChangeSubTab={setSubscriptionSubTab}
             />
           )}
+
+          {/* SECTION 2C: ADMIN MULTICAIXA EXPRESS VALIDATION */}
+          {section === 'admin-payments' && isAdmin && <AdminPaymentProofsPanel />}
 
           {/* SECTION 3: SOVEREIGNTY & DATA */}
           {section === 'sovereignty' && (

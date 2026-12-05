@@ -38,6 +38,7 @@ import {
   pickServerLocale,
 } from '../ai/localePrompt.ts';
 import { aiOrchestrator } from '../ai/modelRegistry.ts';
+import { getVoiceRemainingSeconds, recordBillingUsageEvent } from '../monetizationService.ts';
 import { recordBehavioralEventForUser } from '../kui/kuiService.ts';
 import {
   chunkDocument,
@@ -110,7 +111,7 @@ export function listVoiceSessionsForWorkspace(
   };
 }
 
-export function issueVoiceSessionTicket(params: {
+export async function issueVoiceSessionTicket(params: {
   workspaceId: string;
   user: UserProfile;
   mode?: KuduVoiceMode;
@@ -119,7 +120,7 @@ export function issueVoiceSessionTicket(params: {
   activeTab?: string;
   locale?: AppLocale;
   learningVoice?: LearningVoiceContextInput;
-}): KuduVoiceTicketResponse {
+}): Promise<KuduVoiceTicketResponse> {
   pruneExpiredTickets();
 
   const studioSession = getOrCreateStudioSession(params.workspaceId, params.user.id);
@@ -198,6 +199,22 @@ export function issueVoiceSessionTicket(params: {
             contextDocuments.some((d) => d.id === studioSession.activeDocumentId)
           ? studioSession.activeDocumentId
           : contextDocuments[0]?.id ?? null;
+
+  const voiceAllowance = await getVoiceRemainingSeconds(params.user.id);
+  if (voiceAllowance.remainingSeconds <= 0) {
+    throw new ApiProblemError({
+      status: 402,
+      code: 'PLAN_LIMIT_VOICE_REACHED',
+      title:
+        voiceAllowance.planCode === 'free'
+          ? 'Tempo gratuito de teste do Kudu Voice concluído (2 min)'
+          : 'Minutos de Kudu Voice esgotados no plano atual',
+      detail:
+        voiceAllowance.planCode === 'free'
+          ? 'Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para desbloquear 20 minutos de Kudu Voice ou escolhe um plano mensal.'
+          : 'Faz upgrade de plano para continuar as tuas sessões de voz com o Tutor Kudu.',
+    });
+  }
 
   const now = Date.now();
   const voiceSessionId = `kvoice_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
@@ -859,6 +876,13 @@ export async function completeKuduVoiceSession(params: {
       durationMs: savedRecord.durationSeconds * 1000,
     });
   }
+
+  void recordBillingUsageEvent({
+    userId: params.user.id,
+    eventType: 'voice_seconds',
+    quantity: Math.max(0, savedRecord.durationSeconds),
+    referenceId: savedRecord.id,
+  });
 
   recordBehavioralEventForUser(params.user, {
     eventType: 'voice_session_completed',
