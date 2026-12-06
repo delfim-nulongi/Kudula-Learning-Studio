@@ -393,7 +393,16 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
     expect(events[0].event).toBe('stream_init');
 
     const doneEvent = events.find((e) => e.event === 'done');
-    expect(doneEvent).toBeTruthy();
+    expect(
+      doneEvent,
+      `Expected SSE 'done' event, received: ${JSON.stringify(
+        events.map((e) => ({
+          id: e.id,
+          event: e.event,
+          ...(e.event === 'error' ? { error: e.data } : {}),
+        })),
+      )}`,
+    ).toBeTruthy();
 
     const donePayload = doneEvent!.data as {
       tutorMessage: {

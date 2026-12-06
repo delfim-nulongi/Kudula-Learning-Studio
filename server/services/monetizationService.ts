@@ -695,10 +695,15 @@ export async function getUserBillingStatus(user: UserProfile): Promise<BillingSt
   };
 }
 
+function isE2eQuotaBypassActive(): boolean {
+  return process.env.NODE_ENV === 'test' || process.env.E2E_BYPASS_PLAN_LIMITS === 'true';
+}
+
 /**
  * Authoritative quota assertions (protect API margins & enforce Free / Exam Pass / Monthly rules).
  */
 export async function assertDocumentUploadQuota(userId: string): Promise<void> {
+  if (isE2eQuotaBypassActive()) return;
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
   const activeCount = foundationStore.documentRepo
@@ -725,6 +730,7 @@ export async function assertDocumentPageQuota(
   userId: string,
   pageCount: number | null,
 ): Promise<void> {
+  if (isE2eQuotaBypassActive()) return;
   if (!pageCount || pageCount <= 0) return;
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
@@ -752,6 +758,14 @@ export async function evaluateExamModeAccess(
 }> {
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
+  if (isE2eQuotaBypassActive()) {
+    return {
+      planCode: sub.planCode,
+      isFreePreview: false,
+      qaQuestionCount: 20,
+      examSolveMaxQuestions: null,
+    };
+  }
   const usage = await computeUsageSummary(userId, sub);
 
   if (sub.planCode === 'free') {
@@ -793,6 +807,7 @@ export async function evaluateExamModeAccess(
 }
 
 export async function assertTutorMessageQuota(userId: string): Promise<void> {
+  if (isE2eQuotaBypassActive()) return;
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
   const usage = await computeUsageSummary(userId, sub);
@@ -818,6 +833,14 @@ export async function getVoiceRemainingSeconds(userId: string): Promise<{
 }> {
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
+  if (isE2eQuotaBypassActive()) {
+    return {
+      planCode: sub.planCode,
+      allowedSeconds: 3600,
+      usedSeconds: 0,
+      remainingSeconds: 3600,
+    };
+  }
   const usage = await computeUsageSummary(userId, sub);
   const remaining = Math.max(0, rule.limits.maxVoiceSeconds - usage.voiceSecondsUsed);
   return {
