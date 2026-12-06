@@ -642,6 +642,41 @@ export async function getUserBillingStatus(user: UserProfile): Promise<BillingSt
     remainingDays = Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
   }
 
+  const pickNonPlaceholder = (candidates: Array<string | undefined>, fallback: string): string => {
+    for (const raw of candidates) {
+      const cleaned = raw?.trim();
+      if (
+        cleaned &&
+        cleaned !== 'AO06.0000.0000.0000.0000.0000.0' &&
+        cleaned !== '923 000 000'
+      ) {
+        return cleaned;
+      }
+    }
+    return fallback;
+  };
+
+  const paymentInstructions = {
+    phone: pickNonPlaceholder(
+      [process.env.VITE_EXPRESS_PHONE, process.env.EXPRESS_PHONE, process.env.MULTICAIXA_PHONE],
+      '923 000 000',
+    ),
+    iban: pickNonPlaceholder(
+      [
+        process.env.VITE_EXPRESS_IBAN,
+        process.env.EXPRESS_IBAN,
+        process.env.VITE_IBAN,
+        process.env.BANK_IBAN,
+        process.env.MULTICAIXA_IBAN,
+      ],
+      '0040 0000 5626 4261 101 69',
+    ),
+    holder: pickNonPlaceholder(
+      [process.env.VITE_EXPRESS_HOLDER, process.env.EXPRESS_HOLDER, process.env.BANK_HOLDER],
+      'Kudula Learning Studio, Lda.',
+    ),
+  };
+
   const publicProofs = proofs.map(toPublicProof);
   return {
     planCode: sub.planCode,
@@ -656,6 +691,7 @@ export async function getUserBillingStatus(user: UserProfile): Promise<BillingSt
     usage,
     latestProof: publicProofs[0] ?? null,
     paymentProofs: publicProofs,
+    paymentInstructions,
   };
 }
 

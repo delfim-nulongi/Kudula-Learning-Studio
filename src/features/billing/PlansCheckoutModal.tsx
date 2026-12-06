@@ -22,12 +22,15 @@ import { EXAM_PASS_7D_PLAN, formatPlanPriceKz, PLAN_CATALOG } from '@/src/lib/co
 import { useApp } from '@/src/stores/appContext';
 import type { PaidMonetizationPlanId, PaymentProofRecord } from '@/src/types/contracts';
 
-const EXPRESS_PHONE =
+const PLACEHOLDER_IBAN = 'AO06.0000.0000.0000.0000.0000.0';
+const DEFAULT_EXPRESS_IBAN = '0040 0000 5626 4261 101 69';
+
+const ENV_EXPRESS_PHONE =
   (import.meta.env.VITE_EXPRESS_PHONE as string | undefined)?.trim() || '923 000 000';
-const EXPRESS_IBAN =
-  (import.meta.env.VITE_EXPRESS_IBAN as string | undefined)?.trim() ||
-  'AO06.0000.0000.0000.0000.0000.0';
-const EXPRESS_HOLDER =
+const RAW_ENV_IBAN = (import.meta.env.VITE_EXPRESS_IBAN as string | undefined)?.trim();
+const ENV_EXPRESS_IBAN =
+  RAW_ENV_IBAN && RAW_ENV_IBAN !== PLACEHOLDER_IBAN ? RAW_ENV_IBAN : DEFAULT_EXPRESS_IBAN;
+const ENV_EXPRESS_HOLDER =
   (import.meta.env.VITE_EXPRESS_HOLDER as string | undefined)?.trim() ||
   'Kudula Learning Studio, Lda.';
 
@@ -538,9 +541,33 @@ export function PlansCheckoutModal() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   {[
-                    { key: 'phone', label: 'Telemóvel Multicaixa Express', value: EXPRESS_PHONE },
-                    { key: 'iban', label: 'IBAN (Transferência Bancária)', value: EXPRESS_IBAN },
-                    { key: 'holder', label: 'Titular da Conta', value: EXPRESS_HOLDER },
+                    {
+                      key: 'phone',
+                      label: 'Telemóvel Multicaixa Express',
+                      value:
+                        billingStatus?.paymentInstructions?.phone &&
+                        billingStatus.paymentInstructions.phone !== '923 000 000'
+                          ? billingStatus.paymentInstructions.phone
+                          : ENV_EXPRESS_PHONE,
+                    },
+                    {
+                      key: 'iban',
+                      label: 'IBAN (Transferência Bancária)',
+                      value:
+                        billingStatus?.paymentInstructions?.iban &&
+                        billingStatus.paymentInstructions.iban !== PLACEHOLDER_IBAN
+                          ? billingStatus.paymentInstructions.iban
+                          : ENV_EXPRESS_IBAN,
+                    },
+                    {
+                      key: 'holder',
+                      label: 'Titular da Conta',
+                      value:
+                        billingStatus?.paymentInstructions?.holder &&
+                        billingStatus.paymentInstructions.holder !== 'Kudula Learning Studio, Lda.'
+                          ? billingStatus.paymentInstructions.holder
+                          : ENV_EXPRESS_HOLDER,
+                    },
                     {
                       key: 'ref',
                       label: 'Código de Referência Único (Incluir na descrição)',
@@ -556,12 +583,12 @@ export function PlansCheckoutModal() {
                           : 'border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]'
                       }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
                           {item.label}
                         </p>
                         <p
-                          className={`truncate font-mono text-xs font-bold ${
+                          className={`break-words select-all font-mono text-xs font-bold leading-snug ${
                             item.highlight
                               ? 'text-[var(--color-action-primary)]'
                               : 'text-[var(--color-text-primary)]'

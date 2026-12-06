@@ -2494,5 +2494,10 @@ export interface BillingStatusSnapshot {
   usage: BillingUsageSummary;
   latestProof: PaymentProofRecord | null;
   paymentProofs: PaymentProofRecord[];
+  paymentInstructions?: {
+    phone: string;
+    iban: string;
+    holder: string;
+  };
 }
 
