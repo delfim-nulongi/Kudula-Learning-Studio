@@ -14,6 +14,7 @@ export type RouteId =
   | 'studio' // Learning Studio (F2)
   | 'career' // Career Hub — Base Arquitectural (Lançamento integral F7)
   | 'settings' // SCR-94 Configurações
+  | 'admin' // Console de Administração (/admin)
   | 'theme-validator'; // SCR-210 Validação Light/Dark
 
 export type AuthScreenId =
@@ -202,7 +203,7 @@ export type CanonicalStudioTabId =
 
 export type TutorDockState = 'expanded' | 'compact' | 'collapsed';
 
-export type UserRole = 'student' | 'educator' | 'researcher' | 'admin';
+export type UserRole = 'student' | 'teacher' | 'educator' | 'researcher' | 'admin';
 
 export type TaskExecutionState =
   | 'idle'
@@ -2500,4 +2501,95 @@ export interface BillingStatusSnapshot {
     holder: string;
   };
 }
+
+// ============================================================================
+// Admin Console (/admin) — Métricas, Gestão de Utilizadores & Telemetria
+// ============================================================================
+
+export interface AdminPlanBreakdownItem {
+  planCode: MonetizationPlanId;
+  planName: string;
+  activeCount: number;
+  revenueKz: number;
+}
+
+export interface AdminDailySignupPoint {
+  date: string;
+  count: number;
+}
+
+export interface AdminOverviewMetrics {
+  includeTestAccounts: boolean;
+  totalUsers: number;
+  realUsersCount: number;
+  testUsersCount: number;
+  newUsersLast7Days: number;
+  totalDocuments: number;
+  examModeGenerations: number;
+  studioSessionsCount: number;
+  telemetryEventsCount: number;
+  confirmedRevenueKz: number;
+  activeSubscriptionsCount: number;
+  pendingProofsCount: number;
+  planBreakdown: AdminPlanBreakdownItem[];
+  dailySignups7d: AdminDailySignupPoint[];
+  generatedAt: string;
+}
+
+export interface AdminUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  role: UserRole;
+  institution: string;
+  createdAt: string;
+  planCode: MonetizationPlanId;
+  planName: string;
+  planStatus: UserBillingStatus;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+  subscriptionSource: string | null;
+  documentsCount: number;
+  isTestAccount: boolean;
+}
+
+export interface AdminUsersListResponse {
+  items: AdminUserRecord[];
+  total: number;
+  includeTestAccounts: boolean;
+}
+
+export interface AdminDisciplineStat {
+  label: string;
+  category: 'discipline' | 'topic';
+  count: number;
+}
+
+export interface AdminTelemetryEventRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  eventType: string;
+  courseTitle: string | null;
+  lessonTitle: string | null;
+  scorePercent: number | null;
+  durationSeconds: number | null;
+  createdAt: string;
+}
+
+export interface AdminTelemetryOverview {
+  includeTestAccounts: boolean;
+  totalEvents: number;
+  totalLessonsTracked: number;
+  completedLessonsCount: number;
+  averageQuizScore: number | null;
+  topDisciplines: AdminDisciplineStat[];
+  topTopics: AdminDisciplineStat[];
+  eventTypeBreakdown: Array<{ eventType: string; count: number }>;
+  recentEvents: AdminTelemetryEventRow[];
+  generatedAt: string;
+}
+
 

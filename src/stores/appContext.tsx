@@ -265,11 +265,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [showSplash, setShowSplash] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    // Direct navigation to public /legal/* pages bypasses splash immediately
-    return parseLegalDocFromPathname(window.location.pathname) === null;
+    // Direct navigation to public /legal/* pages or /admin bypasses splash immediately
+    const path = window.location.pathname;
+    if (parseLegalDocFromPathname(path) !== null) return false;
+    if (/^\/admin(\/|$)/i.test(path)) return false;
+    return true;
   });
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('landing');
-  const [activeRoute, setActiveRoute] = useState<RouteId>('home');
+  const [activeRoute, setActiveRoute] = useState<RouteId>(() => {
+    if (typeof window !== 'undefined' && /^\/admin(\/|$)/i.test(window.location.pathname)) {
+      return 'admin';
+    }
+    return 'home';
+  });
   const [previousRoute, setPreviousRoute] = useState<RouteId>('home');
   const [railExpanded, setRailExpandedState] = useState<boolean>(readStoredRail);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -360,6 +368,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveLegalDoc(nextLegal);
       if (nextLegal) {
         setShowSplash(false);
+        return;
+      }
+      if (/^\/admin(\/|$)/i.test(window.location.pathname)) {
+        setShowSplash(false);
+        setActiveRoute('admin');
+      } else {
+        setActiveRoute((curr) => (curr === 'admin' ? 'home' : curr));
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -511,6 +526,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return route;
     });
     setMobileNavOpen(false);
+    try {
+      if (route === 'admin') {
+        if (!/^\/admin(\/|$)/i.test(window.location.pathname)) {
+          window.history.pushState({ route: 'admin' }, '', '/admin');
+        }
+      } else if (/^\/admin(\/|$)/i.test(window.location.pathname)) {
+        window.history.pushState({ route }, '', '/');
+      }
+    } catch {
+      // Ignore history errors in restricted frames
+    }
   }, []);
 
   const openThemeValidator = useCallback(() => {
@@ -702,7 +728,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         onboardingStatus === 'not_started' ||
         onboardingStatus === 'in_progress';
 
-      setActiveRoute(shouldStartOnboarding ? 'onboarding' : 'home');
+      const onAdminPath =
+        typeof window !== 'undefined' && /^\/admin(\/|$)/i.test(window.location.pathname);
+
+      if (shouldStartOnboarding) {
+        setActiveRoute('onboarding');
+      } else if (onAdminPath && session.user.role === 'admin') {
+        setActiveRoute('admin');
+      } else {
+        setActiveRoute('home');
+        if (onAdminPath) {
+          try {
+            window.history.replaceState({}, '', '/');
+          } catch {
+            // Ignore history errors in restricted frames
+          }
+        }
+      }
     },
     [loadWorkspaces, refreshDocuments, refreshKuiProfile],
   );

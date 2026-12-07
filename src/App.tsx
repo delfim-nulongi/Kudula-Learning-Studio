@@ -2,6 +2,7 @@ import React from 'react';
 import { AppShell } from '@/src/components/layout/AppShell';
 import { ErrorState } from '@/src/components/ui/States';
 import { ToastContainer } from '@/src/components/ui/ToastContainer';
+import { AdminConsoleView } from '@/src/features/admin/AdminConsoleView';
 import { AuthFlowRouter } from '@/src/features/auth/AuthFlowRouter';
 import { CareerHubView } from '@/src/features/career/CareerHubView';
 import { DashboardShellView } from '@/src/features/dashboard/DashboardShellView';
@@ -68,7 +69,18 @@ class AppErrorBoundary extends React.Component<
 }
 
 function KudulaWorkspaceRouter() {
-  const { showSplash, isAuthenticated, activeRoute } = useApp();
+  const { showSplash, isAuthenticated, activeRoute, user, navigate } = useApp();
+
+  React.useEffect(() => {
+    if (isAuthenticated && activeRoute === 'admin' && user?.role !== 'admin') {
+      navigate('home');
+      try {
+        window.history.replaceState({}, '', '/');
+      } catch {
+        // Ignore history errors in restricted frames
+      }
+    }
+  }, [isAuthenticated, activeRoute, user?.role, navigate]);
 
   // SCR-01 / SCR-158 — Splash Screen
   if (showSplash) {
@@ -85,15 +97,20 @@ function KudulaWorkspaceRouter() {
     return <OnboardingFlowRouter />;
   }
 
-  // Authenticated Workspace Shell (F1 Core 1.0: SCR-07, SCR-10, SCR-11, Studio, SCR-94, SCR-210)
+  const isVerifiedAdmin = user?.role === 'admin';
+
+  // Authenticated Workspace Shell (F1 Core 1.0: SCR-07, SCR-10, SCR-11, Studio, SCR-94, /admin, SCR-210)
   return (
     <AppShell>
-      {activeRoute === 'home' && <DashboardShellView />}
+      {(activeRoute === 'home' || (activeRoute === 'admin' && !isVerifiedAdmin)) && (
+        <DashboardShellView />
+      )}
       {activeRoute === 'library' && <LibraryShellView />}
       {activeRoute === 'import' && <ImportSourceView />}
       {activeRoute === 'studio' && <StudioShellView />}
       {activeRoute === 'career' && <CareerHubView />}
       {activeRoute === 'settings' && <SettingsView />}
+      {activeRoute === 'admin' && isVerifiedAdmin && <AdminConsoleView />}
       {activeRoute === 'theme-validator' && <ThemeComparatorView />}
       <DocumentReaderModal />
     </AppShell>

@@ -19,6 +19,7 @@ import {
   welcomeCardResendRateLimit,
 } from '../middleware/rateLimit.ts';
 import { sendEnvelope } from '../middleware/requestContext.ts';
+import { dbQuery, isDatabaseReady } from '../db/postgres.ts';
 import { foundationStore } from '../repositories/store.ts';
 import { structuredLogger } from '../services/logger.ts';
 import { parseLastEventId, sseStreamRegistry } from '../services/sseStreamBuffer.ts';
@@ -111,6 +112,14 @@ import {
   rejectPaymentProof,
   submitMulticaixaPaymentProof,
 } from '../services/monetizationService.ts';
+import {
+  buildAdminTelemetryCsv,
+  getAdminAcademicTelemetry,
+  getAdminOverviewMetrics,
+  grantAdminUserSubscription,
+  listAdminUsers,
+  updateAdminUserRole,
+} from '../services/adminService.ts';
 import {
   generateAnalysisSynthesis,
   generateComparisonMatrix,
@@ -281,7 +290,7 @@ const resetPasswordSchema = z.object({
 
 const updateRoleSchema = z.object({
   // Self-service role switching is strictly limited to non-privileged learner roles (never admin)
-  role: z.enum(['student', 'educator', 'researcher']),
+  role: z.enum(['student', 'teacher', 'educator', 'researcher']),
 });
 
 const updateProfileSchema = z.object({
@@ -691,7 +700,7 @@ export function createV1Router(): Router {
   });
 
   // Restore active session from HttpOnly cookie or Bearer token (survives browser reloads)
-  router.get('/auth/session', requireAuth, (req, res, next) => {
+  router.get('/auth/session', requireAuth, async (req, res, next) => {
     try {
       const active = req.authToken ? getActiveSessionByToken(req.authToken) : null;
       if (!active) {
@@ -701,6 +710,29 @@ export function createV1Router(): Router {
           title: 'Sessão inválida ou expirada',
           detail: 'Inicie sessão novamente para continuar.',
         });
+      }
+      if (isDatabaseReady()) {
+        try {
+          const roleRes = await dbQuery<{ role: string | null }>(
+            `SELECT role FROM public.users WHERE id = $1 LIMIT 1`,
+            [active.user.id],
+          );
+          const dbRole = roleRes.rows[0]?.role;
+          if (
+            dbRole &&
+            (dbRole === 'student' ||
+              dbRole === 'teacher' ||
+              dbRole === 'educator' ||
+              dbRole === 'researcher' ||
+              dbRole === 'admin') &&
+            dbRole !== active.user.role
+          ) {
+            foundationStore.userRepo.updateRole(active.user.id, dbRole);
+            active.user = { ...active.user, role: dbRole };
+          }
+        } catch {
+          // Keep cached user role if transient DB lookup fails
+        }
       }
       sendEnvelope(res, 200, active);
     } catch (err) {
@@ -3560,6 +3592,110 @@ export function createV1Router(): Router {
       }
     },
   );
+
+  // --- Admin Console (/admin): Overview, Users & Roles, Grants, Academic Telemetry ---
+  router.get('/admin/overview', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const includeTest = String(req.query.includeTest || '').toLowerCase() === 'true';
+      const metrics = await getAdminOverviewMetrics(includeTest);
+      sendEnvelope(res, 200, metrics);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/admin/users', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 120) : '';
+      const role = typeof req.query.role === 'string' ? req.query.role.trim() : 'all';
+      const includeTestAccounts = String(req.query.includeTest || '').toLowerCase() === 'true';
+      const parsedLimit = Number.parseInt(String(req.query.limit || '100'), 10);
+      const parsedOffset = Number.parseInt(String(req.query.offset || '0'), 10);
+      const list = await listAdminUsers({
+        search,
+        role,
+        includeTestAccounts,
+        limit: Number.isFinite(parsedLimit) ? parsedLimit : 100,
+        offset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
+      });
+      sendEnvelope(res, 200, list);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/admin/users/:userId/role', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const schema = z.object({
+        role: z.enum(['student', 'teacher', 'researcher', 'admin']),
+      });
+      const parsed = schema.parse(req.body ?? {});
+      const targetUserId = String(req.params.userId || '').trim();
+      const updated = await updateAdminUserRole({
+        targetUserId,
+        nextRole: parsed.role,
+        adminUser: req.authUser!,
+      });
+      sendEnvelope(res, 200, updated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post(
+    '/admin/users/:userId/subscription',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const schema = z.object({
+          days: z.union([z.literal(7), z.literal(30)]),
+          planCode: z.enum(['exam_pass_7d', 'essential', 'pro', 'premium']).optional(),
+          note: z.string().trim().max(240).optional(),
+        });
+        const parsed = schema.parse(req.body ?? {});
+        const targetUserId = String(req.params.userId || '').trim();
+        const updated = await grantAdminUserSubscription({
+          targetUserId,
+          days: parsed.days,
+          planCode: parsed.planCode,
+          note: parsed.note,
+          adminUser: req.authUser!,
+        });
+        sendEnvelope(res, 200, updated);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get('/admin/telemetry', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const includeTest = String(req.query.includeTest || '').toLowerCase() === 'true';
+      const telemetry = await getAdminAcademicTelemetry(includeTest);
+      sendEnvelope(res, 200, telemetry);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/admin/telemetry/export.csv', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const includeTest = String(req.query.includeTest || '').toLowerCase() === 'true';
+      const csv = await buildAdminTelemetryCsv(includeTest);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="kudula-relatorio-academico-${dateStamp}.csv"`,
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.status(200).send(csv);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get('/diagnostics/error-sample', requireAuth, (_req, _res, next) => {
     if (process.env.NODE_ENV === 'production') {

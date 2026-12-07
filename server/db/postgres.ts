@@ -271,6 +271,17 @@ export async function initializeDatabaseSchema(): Promise<{
       await activePool.query(monetizationSql);
     }
 
+    // 6. Execute Admin Console & User Subscriptions migration (005_admin_console_subscriptions.sql)
+    const adminSubscriptionsMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '005_admin_console_subscriptions.sql',
+    );
+    if (fs.existsSync(adminSubscriptionsMigrationPath)) {
+      const adminSubscriptionsSql = fs.readFileSync(adminSubscriptionsMigrationPath, 'utf8');
+      await activePool.query(adminSubscriptionsSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

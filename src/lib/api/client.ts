@@ -3,7 +3,11 @@ import {
   type AccountDeletionResponse,
   type AccountProfileType,
   AgeBand,
+  AdminOverviewMetrics,
   AdminPaymentProofRecord,
+  AdminTelemetryOverview,
+  AdminUserRecord,
+  AdminUsersListResponse,
   AIHealthCheckResult,
   AIModelSpec,
   AIProviderDescriptor,
@@ -1957,6 +1961,84 @@ export const kudulaApi = {
       `/admin/payment-proofs/${encodeURIComponent(proofId)}/reject`,
       { method: 'POST', body: reason ? { reason } : {} },
     ),
+
+  // --- Admin Console (/admin) ---
+  getAdminOverview: (includeTest = false) =>
+    request<AdminOverviewMetrics>(
+      `/admin/overview?includeTest=${includeTest ? 'true' : 'false'}`,
+    ),
+
+  listAdminUsers: (params?: {
+    search?: string;
+    role?: string;
+    includeTest?: boolean;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.role && params.role !== 'all') qs.set('role', params.role);
+    if (params?.includeTest) qs.set('includeTest', 'true');
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.offset) qs.set('offset', String(params.offset));
+    const queryStr = qs.toString();
+    return request<AdminUsersListResponse>(`/admin/users${queryStr ? `?${queryStr}` : ''}`);
+  },
+
+  updateAdminUserRole: (userId: string, role: UserRole) =>
+    request<AdminUserRecord>(`/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      body: { role },
+    }),
+
+  grantAdminUserSubscription: (
+    userId: string,
+    input: { days: 7 | 30; planCode?: PaidMonetizationPlanId; note?: string },
+  ) =>
+    request<AdminUserRecord>(`/admin/users/${encodeURIComponent(userId)}/subscription`, {
+      method: 'POST',
+      body: input,
+    }),
+
+  getAdminTelemetry: (includeTest = false) =>
+    request<AdminTelemetryOverview>(
+      `/admin/telemetry?includeTest=${includeTest ? 'true' : 'false'}`,
+    ),
+
+  downloadAdminTelemetryCsv: async (includeTest = false): Promise<void> => {
+    const requestId = generateClientId('csv');
+    const headers: Record<string, string> = {
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+      'X-Requested-With': 'KudulaSPA',
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+
+    const endpoint = `/api/v1/admin/telemetry/export.csv?includeTest=${includeTest ? 'true' : 'false'}`;
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+
+    if (!response.ok) {
+      throw await parseErrorResponse(response, endpoint, requestId);
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    a.download = `kudula-relatorio-academico-${dateStamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   triggerSampleError: () => request<never>('/diagnostics/error-sample'),
 };

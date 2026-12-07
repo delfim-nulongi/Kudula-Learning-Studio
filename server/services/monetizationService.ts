@@ -186,26 +186,43 @@ function getConfiguredAdminEmails(): Set<string> {
   return emails;
 }
 
+/**
+ * Strict Admin Verification: confirms directly against public.users that role === 'admin'
+ * (falling back to foundationStore.userRepo only when PostgreSQL is unavailable in local/CI tests).
+ */
 export async function isAdminUser(user: Pick<UserProfile, 'id' | 'email' | 'role'>): Promise<boolean> {
-  if (user.role === 'admin') return true;
-  if (getConfiguredAdminEmails().has(user.email.trim().toLowerCase())) {
-    return true;
-  }
   if (isDatabaseReady()) {
     try {
-      const res = await dbQuery<{ is_admin: boolean; role: string }>(
-        `SELECT is_admin, role FROM public.users WHERE id = $1 LIMIT 1`,
+      const res = await dbQuery<{ role: string | null }>(
+        `SELECT role FROM public.users WHERE id = $1 LIMIT 1`,
         [user.id],
       );
       const row = res.rows[0];
-      if (row && (row.is_admin === true || row.role === 'admin')) {
-        return true;
-      }
+      return row?.role === 'admin';
     } catch {
-      // Fallback to memory state below
+      return false;
     }
   }
-  return memorySubscriptions.get(user.id)?.isAdmin === true;
+  const stored = foundationStore.userRepo.findById(user.id);
+  return (stored?.role ?? user.role) === 'admin';
+}
+
+export function syncMemorySubscription(params: {
+  userId: string;
+  planCode: MonetizationPlanId;
+  planStatus: UserBillingStatus;
+  planStartedAt: string | null;
+  planExpiresAt: string | null;
+}): void {
+  const prev = memorySubscriptions.get(params.userId);
+  memorySubscriptions.set(params.userId, {
+    userId: params.userId,
+    planCode: params.planCode,
+    planStatus: params.planStatus,
+    planStartedAt: params.planStartedAt,
+    planExpiresAt: params.planExpiresAt,
+    isAdmin: prev?.isAdmin ?? false,
+  });
 }
 
 function normalizePlanCode(value: string | null | undefined): MonetizationPlanId {
@@ -962,6 +979,31 @@ export async function submitMulticaixaPaymentProof(params: {
          WHERE id = $1`,
         [params.user.id, params.planId, createdAt, trustExpiresAt],
       );
+
+      await client.query(
+        `INSERT INTO public.user_subscriptions (
+           id, user_id, plan_code, status, source, amount_kz,
+           payment_proof_id, started_at, expires_at, created_at, updated_at
+         ) VALUES ($1, $2, $3, 'pending_verification', 'multicaixa_express', $4, $5, $6, $7, $6, NOW())
+         ON CONFLICT (user_id) DO UPDATE SET
+           plan_code = EXCLUDED.plan_code,
+           status = 'pending_verification',
+           source = 'multicaixa_express',
+           amount_kz = EXCLUDED.amount_kz,
+           payment_proof_id = EXCLUDED.payment_proof_id,
+           started_at = EXCLUDED.started_at,
+           expires_at = EXCLUDED.expires_at,
+           updated_at = NOW()`,
+        [
+          `sub_${params.user.id}`,
+          params.user.id,
+          params.planId,
+          planRule.priceKz,
+          proofId,
+          createdAt,
+          trustExpiresAt,
+        ],
+      );
     });
   }
 
@@ -1230,6 +1272,35 @@ export async function approvePaymentProof(
         [existing.user_id, planId, startedAtIso, fullExpiresAt],
       );
 
+      const approvedAmountKz = PLAN_RULES[planId]?.priceKz ?? 0;
+      await client.query(
+        `INSERT INTO public.user_subscriptions (
+           id, user_id, plan_code, status, source, amount_kz,
+           payment_proof_id, granted_by, grant_note, started_at, expires_at, created_at, updated_at
+         ) VALUES ($1, $2, $3, 'active', 'multicaixa_express', $4, $5, $6, NULL, $7, $8, NOW(), NOW())
+         ON CONFLICT (user_id) DO UPDATE SET
+           plan_code = EXCLUDED.plan_code,
+           status = 'active',
+           source = 'multicaixa_express',
+           amount_kz = EXCLUDED.amount_kz,
+           payment_proof_id = EXCLUDED.payment_proof_id,
+           granted_by = EXCLUDED.granted_by,
+           grant_note = NULL,
+           started_at = EXCLUDED.started_at,
+           expires_at = EXCLUDED.expires_at,
+           updated_at = NOW()`,
+        [
+          `sub_${existing.user_id}`,
+          existing.user_id,
+          planId,
+          approvedAmountKz,
+          proofId,
+          adminUser.id,
+          startedAtIso,
+          fullExpiresAt,
+        ],
+      );
+
       const joined = await client.query<{
         id: string;
         user_id: string;
@@ -1375,6 +1446,17 @@ export async function rejectPaymentProof(
              updated_at = NOW()
          WHERE id = $1`,
         [existing.user_id],
+      );
+
+      await client.query(
+        `UPDATE public.user_subscriptions
+         SET status = 'rejected',
+             expires_at = $2,
+             granted_by = $3,
+             grant_note = $4,
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [existing.user_id, reviewedAt, adminUser.id, cleanReason],
       );
 
       const joined = await client.query<{

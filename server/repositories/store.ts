@@ -261,6 +261,7 @@ export interface UserRepository {
   findByEmail(email: string): UserProfile | undefined;
   findByIdentifier(identifier: string): UserProfile | undefined;
   findByReferralCode(code: string): UserProfile | undefined;
+  listAll(): UserProfile[];
   allocateMemberNumber(): Promise<number>;
   generateUniqueReferralCode(): string;
   upsert(user: UserProfile): UserProfile;
@@ -1548,6 +1549,7 @@ class PostgresFoundationStore {
       }
       return `KUDU-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     },
+    listAll: () => Array.from(this.users.values()),
     upsert: (user) => {
       const normalized = normalizeUser(user);
       if (normalized.memberNumber && normalized.memberNumber >= this.nextMemberNumber) {

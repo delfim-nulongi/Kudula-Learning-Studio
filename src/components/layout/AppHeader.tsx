@@ -64,7 +64,7 @@ export function AppHeader() {
   } = useApp();
 
   const { snapshot: kuduSnapshot, updateKuduPreferences } = useKudu();
-  const { currentPlan, billingStatus, isAdmin, openSubscriptionArea, openCheckoutModal } =
+  const { currentPlan, billingStatus, openSubscriptionArea, openCheckoutModal } =
     useCommercial();
 
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -99,6 +99,7 @@ export function AppHeader() {
     studio: { section: 'Learning Studio', page: t('nav.studio') },
     career: { section: 'Kudula Learning Studio', page: t('nav.career') },
     settings: { section: 'Kudula Learning Studio', page: t('nav.settings') },
+    admin: { section: 'Kudula Learning Studio', page: 'Admin Console' },
     'theme-validator': {
       section: L({ pt: 'Design System', en: 'Design System', fr: 'Design System' }),
       page: t('nav.themeValidator'),
@@ -659,18 +660,21 @@ export function AppHeader() {
                         })}
                       </span>
                     </button>
-                    {isAdmin && (
+                    {user?.role === 'admin' && (
                       <button
                         type="button"
                         onClick={() => {
                           setProfileMenuOpen(false);
-                          openSettingsAtSection('admin-payments');
+                          navigate('admin');
                         }}
-                        className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/18 cursor-pointer"
+                        className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-2">
-                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                          <span>Validar Comprovativos (Admin)</span>
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--color-action-primary)]" />
+                          <span>Admin Console</span>
+                        </span>
+                        <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                          /admin
                         </span>
                       </button>
                     )}
