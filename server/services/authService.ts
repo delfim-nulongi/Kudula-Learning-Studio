@@ -22,12 +22,19 @@ import {
   DEFAULT_SCHOOL_CONTEXT,
   DEFAULT_USER_PREFERENCES,
   foundationStore,
+  type StoredCredential,
   type StoredRecoveryChallenge,
+  type StoredSession,
 } from '../repositories/store.ts';
+import { isDatabaseReady } from '../db/postgres.ts';
 import { deleteUserAvatarFileByUrl } from './avatarService.ts';
 import { purgeAllUserDocumentFiles } from './documentService.ts';
 import { sendPasswordRecoveryEmail, sendWelcomeMemberPassEmail } from './emailService.ts';
 import { structuredLogger } from './logger.ts';
+import {
+  getSupabaseServiceConfig,
+  persistNewAccountToSupabaseOrPostgres,
+} from './supabaseAccountPersistence.ts';
 
 const REFERRAL_CODE_REGEX = /^[A-Z0-9-]{4,24}$/;
 
@@ -301,7 +308,11 @@ export async function registerAccount(input: {
   });
 
   const newUserId = existing?.id ?? `usr_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
-  const memberNumber = existing?.memberNumber ?? (await foundationStore.userRepo.allocateMemberNumber());
+  const useSupabaseRest = getSupabaseServiceConfig() !== null;
+  const hasAllocatedMemberNumberFromDb = !useSupabaseRest && isDatabaseReady();
+  const memberNumber =
+    existing?.memberNumber ??
+    (useSupabaseRest ? 0 : await foundationStore.userRepo.allocateMemberNumber());
   const referralCode = existing?.referralCode ?? foundationStore.userRepo.generateUniqueReferralCode();
 
   // Validate optional viral referral code (?ref=) — strict alphanumeric/hyphen check, no self-referrals
@@ -351,7 +362,7 @@ export async function registerAccount(input: {
     }),
     termsAcceptedAt: now,
     termsVersion: (input.termsVersion?.trim() || CURRENT_TERMS_VERSION).slice(0, 20),
-    memberNumber,
+    memberNumber: memberNumber > 0 ? memberNumber : undefined,
     referralCode,
     referredBy: validReferrer?.referralCode ?? null,
     referralsCount: existing?.referralsCount ?? 0,
@@ -359,7 +370,65 @@ export async function registerAccount(input: {
     createdAt: existing?.createdAt ?? now,
   };
 
-  const savedUser = foundationStore.userRepo.upsert(user);
+  const passwordHash = hashSecret(input.password);
+  const credential: StoredCredential = {
+    userId: user.id,
+    passwordHash,
+    passwordHistory: [passwordHash],
+    updatedAt: now,
+  };
+
+  const initialWorkspace =
+    foundationStore.workspaceRepo.listByOwner(user.id).length === 0
+      ? {
+          id: `ws_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+          ownerId: user.id,
+          name: 'Meu Workspace',
+          description: `Espaço principal de ${user.name} (${defaultInstitution}).`,
+          defaultStudioTab: 'documents' as const,
+          createdAt: now,
+          updatedAt: now,
+        }
+      : null;
+
+  const sessionTtlMs = 1000 * 60 * 60 * 24 * 7;
+  const sessionRecord: StoredSession = {
+    sessionId: `ses_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`,
+    token: generateSignedSessionToken(),
+    userId: user.id,
+    rememberDevice: true,
+    createdAt: now,
+    expiresAt: new Date(Date.now() + sessionTtlMs).toISOString(),
+  };
+
+  // STRICT AWAITED PERSISTENCE: Inserts into public.users, public.user_credentials,
+  // public.workspaces & public.user_sessions BEFORE returning HTTP 201.
+  // Throws explicit HTTP 400 / 409 / 500 on any database error or missing DB configuration.
+  const persisted = await persistNewAccountToSupabaseOrPostgres({
+    user,
+    credential,
+    workspace: initialWorkspace,
+    session: sessionRecord,
+    hasAllocatedMemberNumberFromDb,
+  });
+
+  const savedUser = foundationStore.cacheRegisteredAccount({
+    user: {
+      ...user,
+      memberNumber: persisted.memberNumber,
+    },
+    credential,
+    workspace: initialWorkspace,
+    session: sessionRecord,
+  });
+
+  structuredLogger.info('auth.register.persisted', {
+    userId: savedUser.id,
+    meta: {
+      persistedTo: persisted.persistedTo,
+      memberNumber: savedUser.memberNumber,
+    },
+  });
 
   if (validReferrer) {
     foundationStore.userRepo.incrementReferralsCount(validReferrer.id);
@@ -372,23 +441,6 @@ export async function registerAccount(input: {
     });
   }
 
-  const passwordHash = hashSecret(input.password);
-  foundationStore.credentialRepo.save({
-    userId: savedUser.id,
-    passwordHash,
-    passwordHistory: [passwordHash],
-    updatedAt: now,
-  });
-
-  if (foundationStore.workspaceRepo.listByOwner(savedUser.id).length === 0) {
-    foundationStore.workspaceRepo.create({
-      ownerId: savedUser.id,
-      name: 'Meu Workspace',
-      description: `Espaço principal de ${savedUser.name} (${defaultInstitution}).`,
-      defaultStudioTab: 'documents',
-    });
-  }
-
   // Non-blocking asynchronous welcome member pass email via Resend
   void sendWelcomeMemberPassEmail({
     userId: savedUser.id,
@@ -396,7 +448,7 @@ export async function registerAccount(input: {
     maskedEmail: maskEmail(savedUser.email),
     recipientName: savedUser.name,
     institution: savedUser.institution,
-    memberNumber: savedUser.memberNumber ?? memberNumber,
+    memberNumber: savedUser.memberNumber ?? persisted.memberNumber,
     referralCode: savedUser.referralCode ?? referralCode,
     appBaseUrl: input.appBaseUrl,
     locale: savedUser.preferences?.locale,
@@ -404,11 +456,10 @@ export async function registerAccount(input: {
     // Errors are already logged inside emailService without blocking registration
   });
 
-  const session = foundationStore.sessionRepo.create(savedUser.id, true, generateSignedSessionToken());
   return {
-    sessionId: session.sessionId,
-    token: session.token,
-    expiresAt: session.expiresAt,
+    sessionId: sessionRecord.sessionId,
+    token: sessionRecord.token,
+    expiresAt: sessionRecord.expiresAt,
     user: savedUser,
   };
 }

@@ -597,6 +597,29 @@ class PostgresFoundationStore {
   }
 
   /**
+   * Hydrates the in-memory read cache AFTER an account has already been committed
+   * synchronously to Supabase/PostgreSQL (avoids duplicate background enqueueDbWrite calls).
+   */
+  public cacheRegisteredAccount(params: {
+    user: UserProfile;
+    credential: StoredCredential;
+    workspace: WorkspaceContext | null;
+    session: StoredSession;
+  }): UserProfile {
+    const normalized = normalizeUser(params.user);
+    if (normalized.memberNumber && normalized.memberNumber >= this.nextMemberNumber) {
+      this.nextMemberNumber = normalized.memberNumber + 1;
+    }
+    this.users.set(normalized.id, normalized);
+    this.credentials.set(params.credential.userId, params.credential);
+    if (params.workspace) {
+      this.workspaces.set(params.workspace.id, params.workspace);
+    }
+    this.sessions.set(params.session.token, params.session);
+    return normalized;
+  }
+
+  /**
    * Connects to PostgreSQL (via process.env.DATABASE_URL), activates pgvector,
    * runs 000_unified_schema.sql, hydrates all repositories from PostgreSQL,
    * and ensures the default workspace/user exists in PostgreSQL.
