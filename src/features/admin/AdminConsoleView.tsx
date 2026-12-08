@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Crown,
   Download,
@@ -37,12 +39,51 @@ import type {
 
 type AdminTabId = 'overview' | 'payments' | 'users' | 'telemetry';
 
+const USERS_PAGE_SIZE = 25;
+
 const ROLE_OPTIONS: Array<{ value: UserRole; label: string }> = [
   { value: 'student', label: 'Estudante (student)' },
   { value: 'teacher', label: 'Professor (teacher)' },
   { value: 'researcher', label: 'Investigador (researcher)' },
   { value: 'admin', label: 'Administrador (admin)' },
 ];
+
+function buildPaginationItems(
+  currentPage: number,
+  totalPages: number,
+): Array<number | 'ellipsis'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  const pages = new Set<number>([
+    1,
+    totalPages,
+    currentPage,
+    Math.max(1, currentPage - 1),
+    Math.min(totalPages, currentPage + 1),
+  ]);
+  if (currentPage <= 3) {
+    pages.add(2);
+    pages.add(3);
+    pages.add(4);
+  } else if (currentPage >= totalPages - 2) {
+    pages.add(totalPages - 1);
+    pages.add(totalPages - 2);
+    pages.add(totalPages - 3);
+  }
+  const sorted = Array.from(pages)
+    .filter((p) => p >= 1 && p <= totalPages)
+    .sort((a, b) => a - b);
+
+  const result: Array<number | 'ellipsis'> = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+      result.push('ellipsis');
+    }
+    result.push(sorted[i]);
+  }
+  return result;
+}
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   lesson_opened: 'Lição aberta',
@@ -254,6 +295,7 @@ export function AdminConsoleView() {
   // Tab 3 — Users & Roles
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [usersTotal, setUsersTotal] = useState(0);
+  const [usersPage, setUsersPage] = useState(1);
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
@@ -290,10 +332,16 @@ export function AdminConsoleView() {
     }
   }, [user, navigate]);
 
-  // Debounce user search query
+  // Debounce user search query & reset pagination back to page 1
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setDebouncedUserSearch(userSearch.trim());
+      const next = userSearch.trim();
+      setDebouncedUserSearch((prev) => {
+        if (prev !== next) {
+          setUsersPage(1);
+        }
+        return next;
+      });
     }, 240);
     return () => window.clearTimeout(timer);
   }, [userSearch]);
@@ -328,11 +376,13 @@ export function AdminConsoleView() {
     setUsersLoading(true);
     setUsersError(null);
     try {
+      const offset = (usersPage - 1) * USERS_PAGE_SIZE;
       const res = await kudulaApi.listAdminUsers({
         search: debouncedUserSearch || undefined,
         role: userRoleFilter,
         includeTest: includeTestAccounts,
-        limit: 150,
+        limit: USERS_PAGE_SIZE,
+        offset,
       });
       setUsers(res.data.items);
       setUsersTotal(res.data.total);
@@ -341,7 +391,7 @@ export function AdminConsoleView() {
     } finally {
       setUsersLoading(false);
     }
-  }, [debouncedUserSearch, userRoleFilter, includeTestAccounts]);
+  }, [debouncedUserSearch, userRoleFilter, includeTestAccounts, usersPage]);
 
   const loadTelemetry = useCallback(async () => {
     setTelemetryLoading(true);
@@ -693,7 +743,10 @@ export function AdminConsoleView() {
           >
             <button
               type="button"
-              onClick={() => setIncludeTestAccounts(false)}
+              onClick={() => {
+                setIncludeTestAccounts(false);
+                setUsersPage(1);
+              }}
               className={`rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
                 !includeTestAccounts
                   ? 'bg-[var(--color-action-primary)] text-white'
@@ -704,7 +757,10 @@ export function AdminConsoleView() {
             </button>
             <button
               type="button"
-              onClick={() => setIncludeTestAccounts(true)}
+              onClick={() => {
+                setIncludeTestAccounts(true);
+                setUsersPage(1);
+              }}
               className={`rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
                 includeTestAccounts
                   ? 'bg-[var(--color-action-primary)] text-white'
@@ -1177,7 +1233,10 @@ export function AdminConsoleView() {
 
               <select
                 value={userRoleFilter}
-                onChange={(e) => setUserRoleFilter(e.target.value)}
+                onChange={(e) => {
+                  setUserRoleFilter(e.target.value);
+                  setUsersPage(1);
+                }}
                 aria-label="Filtrar por role"
                 className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
               >
@@ -1200,169 +1259,272 @@ export function AdminConsoleView() {
             </div>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
-            <div className="overflow-x-auto">
-              <table className="min-w-full border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/50 text-xs font-medium text-[var(--color-text-muted)]">
-                    <th className="px-4 py-3">Membro / Utilizador</th>
-                    <th className="px-3 py-3">Contacto</th>
-                    <th className="px-3 py-3">Perfil (Role)</th>
-                    <th className="px-3 py-3">Subscrição</th>
-                    <th className="px-3 py-3 text-right">Docs</th>
-                    <th className="px-4 py-3 text-right">Oferta / Extensão</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--color-border-default)]">
-                  {usersLoading ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-xs text-[var(--color-text-muted)]">
-                        A carregar utilizadores de public.users...
-                      </td>
-                    </tr>
-                  ) : users.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-xs text-[var(--color-text-muted)]">
-                        Nenhum utilizador corresponde aos filtros actuais.
-                      </td>
-                    </tr>
-                  ) : (
-                    users.map((row) => {
-                      const isSelf = row.id === user.id;
-                      const isBusy = busyUserId === row.id;
-                      const subMeta = planStatusMeta(row.planStatus);
-                      const memberTag =
-                        row.memberNumber !== null
-                          ? `#${String(row.memberNumber).padStart(4, '0')}`
-                          : '—';
+          {(() => {
+            const totalUserPages = Math.max(1, Math.ceil(usersTotal / USERS_PAGE_SIZE));
+            const safeUserPage = Math.min(usersPage, totalUserPages);
+            const rangeStart = usersTotal === 0 ? 0 : (safeUserPage - 1) * USERS_PAGE_SIZE + 1;
+            const rangeEnd =
+              usersTotal === 0 ? 0 : Math.min(usersTotal, rangeStart + users.length - 1);
+            const paginationItems = buildPaginationItems(safeUserPage, totalUserPages);
 
-                      return (
-                        <tr key={row.id} className="align-middle hover:bg-[var(--color-bg-subtle)]/35">
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2 font-medium text-[var(--color-text-primary)]">
-                              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--color-action-primary)]">
-                                {memberTag}
-                              </span>
-                              <span>{row.name}</span>
-                              {isSelf && (
-                                <span className="text-[11px] font-normal text-[var(--color-text-muted)]">
-                                  (tu)
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
-                              {row.id} · {formatShortDate(row.createdAt)}
-                            </div>
-                          </td>
-                          <td className="px-3 py-3 text-xs text-[var(--color-text-secondary)]">
-                            <div>{row.email}</div>
-                            <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
-                              {row.phone || 'Sem telefone'}
-                            </div>
-                          </td>
-                          <td className="px-3 py-3">
-                            <select
-                              value={row.role === 'educator' ? 'teacher' : row.role}
-                              disabled={isSelf || isBusy}
-                              onChange={(e) =>
-                                handleUpdateUserRole(row, e.target.value as UserRole)
-                              }
-                              aria-label={`Alterar perfil de ${row.name}`}
-                              className="rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2 py-1 text-xs font-medium text-[var(--color-text-primary)] disabled:opacity-60 focus:border-[var(--color-action-primary)] focus:outline-none"
-                            >
-                              {ROLE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-3 py-3">
-                            {(() => {
-                              const shortLabel = formatPlanShortLabel(row.planCode);
-                              const isLifetime =
-                                row.isUnlimited ||
-                                (row.planStatus === 'active' &&
-                                  row.planCode !== 'free' &&
-                                  !row.planExpiresAt);
-
-                              if (isLifetime) {
-                                return (
-                                  <div>
-                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                                      <Crown className="h-3 w-3 shrink-0" />
-                                      <span>{shortLabel} · Ilimitado</span>
-                                    </span>
-                                    <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
-                                      Acesso vitalício
-                                      {row.subscriptionSource === 'admin_grant' && ' · Oferta Admin'}
-                                    </div>
-                                  </div>
-                                );
-                              }
-
-                              return (
-                                <div>
-                                  <div className="text-xs font-semibold text-[var(--color-text-primary)]">
-                                    {shortLabel}
-                                  </div>
-                                  <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                                    <span className={`font-semibold ${subMeta.toneClass}`}>
-                                      {subMeta.label}
-                                    </span>
-                                    {row.planExpiresAt &&
-                                      ` · até ${formatNumericDate(row.planExpiresAt)}`}
-                                    {row.subscriptionSource === 'admin_grant' && ' · Oferta Admin'}
-                                  </div>
-                                </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-[var(--color-text-primary)]">
-                            {formatNumber(row.documentsCount)}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleGrantSubscription(row, 7)}
-                                title="Atribuir ou estender +7 dias (Passe Intensivo 7 Dias)"
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2 py-1 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
-                              >
-                                <Gift className="h-3 w-3" />
-                                +7d
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => handleGrantSubscription(row, 30)}
-                                title="Atribuir ou estender +30 dias (Plano Pro)"
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2 py-1 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
-                              >
-                                <Gift className="h-3 w-3" />
-                                +30d
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => openPlanModal(row)}
-                                title="Gerir plano completo (Essential, Pro, Premium, Vitalício ou Revogar)"
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-action-primary)]/40 bg-[var(--color-action-primary)]/8 px-2.5 py-1 text-xs font-medium text-[var(--color-action-primary)] hover:bg-[var(--color-action-primary)] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
-                              >
-                                <Crown className="h-3 w-3" />
-                                Gerir Plano
-                              </button>
-                            </div>
+            return (
+              <div className="overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/50 text-xs font-medium text-[var(--color-text-muted)]">
+                        <th className="min-w-[260px] whitespace-nowrap px-4 py-2.5">
+                          Membro / Utilizador
+                        </th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Contacto</th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Perfil (Role)</th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Subscrição</th>
+                        <th className="whitespace-nowrap px-3 py-2.5 text-right">Docs</th>
+                        <th className="whitespace-nowrap px-4 py-2.5 text-right">
+                          Oferta / Extensão
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--color-border-default)]">
+                      {usersLoading ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-4 py-10 text-center text-xs text-[var(--color-text-muted)]"
+                          >
+                            A carregar utilizadores de public.users...
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                      ) : users.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-4 py-10 text-center text-xs text-[var(--color-text-muted)]"
+                          >
+                            Nenhum utilizador corresponde aos filtros actuais.
+                          </td>
+                        </tr>
+                      ) : (
+                        users.map((row) => {
+                          const isSelf = row.id === user.id;
+                          const isBusy = busyUserId === row.id;
+                          const subMeta = planStatusMeta(row.planStatus);
+                          const memberTag =
+                            row.memberNumber !== null
+                              ? `#${String(row.memberNumber).padStart(4, '0')}`
+                              : '—';
+
+                          return (
+                            <tr
+                              key={row.id}
+                              className="align-middle hover:bg-[var(--color-bg-subtle)]/35"
+                            >
+                              <td className="min-w-[260px] max-w-[340px] px-4 py-2.5">
+                                <div className="flex items-center gap-2 whitespace-nowrap font-medium text-[var(--color-text-primary)]">
+                                  <span className="shrink-0 rounded bg-[var(--color-action-primary)]/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--color-action-primary)]">
+                                    {memberTag}
+                                  </span>
+                                  <span className="min-w-0 truncate text-xs font-semibold" title={row.name}>
+                                    {row.name}
+                                  </span>
+                                  {isSelf && (
+                                    <span className="shrink-0 text-[11px] font-normal text-[var(--color-text-muted)]">
+                                      (tu)
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                                  <span>{row.id}</span>
+                                  <span>·</span>
+                                  <span>{formatNumericDate(row.createdAt)}</span>
+                                </div>
+                              </td>
+                              <td className="max-w-[240px] whitespace-nowrap px-3 py-2.5 text-xs text-[var(--color-text-secondary)]">
+                                <div className="truncate" title={row.email}>
+                                  {row.email}
+                                </div>
+                                <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                                  {row.phone || 'Sem telefone'}
+                                </div>
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2.5">
+                                <select
+                                  value={row.role === 'educator' ? 'teacher' : row.role}
+                                  disabled={isSelf || isBusy}
+                                  onChange={(e) =>
+                                    handleUpdateUserRole(row, e.target.value as UserRole)
+                                  }
+                                  aria-label={`Alterar perfil de ${row.name}`}
+                                  className="h-8 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2 text-xs font-medium text-[var(--color-text-primary)] disabled:opacity-60 focus:border-[var(--color-action-primary)] focus:outline-none"
+                                >
+                                  {ROLE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2.5">
+                                {(() => {
+                                  const shortLabel = formatPlanShortLabel(row.planCode);
+                                  const isLifetime =
+                                    row.isUnlimited ||
+                                    (row.planStatus === 'active' &&
+                                      row.planCode !== 'free' &&
+                                      !row.planExpiresAt);
+
+                                  if (isLifetime) {
+                                    return (
+                                      <div>
+                                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                          <Crown className="h-3 w-3 shrink-0" />
+                                          <span>{shortLabel} · Ilimitado</span>
+                                        </span>
+                                        <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                                          Acesso vitalício
+                                          {row.subscriptionSource === 'admin_grant' &&
+                                            ' · Oferta Admin'}
+                                        </div>
+                                      </div>
+                                    );
+                                  }
+
+                                  return (
+                                    <div>
+                                      <div className="text-xs font-semibold text-[var(--color-text-primary)]">
+                                        {shortLabel}
+                                      </div>
+                                      <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                                        <span className={`font-semibold ${subMeta.toneClass}`}>
+                                          {subMeta.label}
+                                        </span>
+                                        {row.planExpiresAt &&
+                                          ` · até ${formatNumericDate(row.planExpiresAt)}`}
+                                        {row.subscriptionSource === 'admin_grant' &&
+                                          ' · Oferta Admin'}
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular-nums text-[var(--color-text-primary)]">
+                                {formatNumber(row.documentsCount)}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                                <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleGrantSubscription(row, 7)}
+                                    title="Atribuir ou estender +7 dias (Passe Intensivo 7 Dias)"
+                                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <Gift className="h-3 w-3 shrink-0" />
+                                    <span>+7d</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleGrantSubscription(row, 30)}
+                                    title="Atribuir ou estender +30 dias (Plano Pro)"
+                                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <Gift className="h-3 w-3 shrink-0" />
+                                    <span>+30d</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => openPlanModal(row)}
+                                    title="Gerir plano completo (Essential, Pro, Premium, Vitalício ou Revogar)"
+                                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--color-action-primary)]/40 bg-[var(--color-action-primary)]/8 px-2.5 text-xs font-medium text-[var(--color-action-primary)] hover:bg-[var(--color-action-primary)] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                                  >
+                                    <Crown className="h-3 w-3 shrink-0" />
+                                    <span>Gerir Plano</span>
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Fixed 25-row Pagination Footer */}
+                {usersTotal > 0 && (
+                  <div className="flex flex-col gap-3 border-t border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="text-xs text-[var(--color-text-secondary)] tabular-nums">
+                      A mostrar{' '}
+                      <span className="font-semibold text-[var(--color-text-primary)]">
+                        {formatNumber(rangeStart)}–{formatNumber(rangeEnd)}
+                      </span>{' '}
+                      de{' '}
+                      <span className="font-semibold text-[var(--color-text-primary)]">
+                        {formatNumber(usersTotal)}
+                      </span>{' '}
+                      {usersTotal === 1 ? 'utilizador' : 'utilizadores'}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <span className="mr-1 font-mono text-xs text-[var(--color-text-muted)] tabular-nums">
+                        Página {safeUserPage} de {totalUserPages}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={usersLoading || safeUserPage <= 1}
+                        onClick={() => setUsersPage((p) => Math.max(1, p - 1))}
+                        className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-45 cursor-pointer"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <span>Anterior</span>
+                      </button>
+
+                      <div className="inline-flex items-center gap-1">
+                        {paginationItems.map((item, idx) =>
+                          item === 'ellipsis' ? (
+                            <span
+                              key={`ellipsis-${idx}`}
+                              className="px-1.5 font-mono text-xs text-[var(--color-text-muted)]"
+                            >
+                              …
+                            </span>
+                          ) : (
+                            <button
+                              key={item}
+                              type="button"
+                              disabled={usersLoading}
+                              onClick={() => setUsersPage(item)}
+                              aria-current={item === safeUserPage ? 'page' : undefined}
+                              className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md border px-2 font-mono text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                                item === safeUserPage
+                                  ? 'border-[var(--color-action-primary)] bg-[var(--color-action-primary)] text-white'
+                                  : 'border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-text-primary)]'
+                              }`}
+                            >
+                              {item}
+                            </button>
+                          ),
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={usersLoading || safeUserPage >= totalUserPages}
+                        onClick={() => setUsersPage((p) => Math.min(totalUserPages, p + 1))}
+                        className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-45 cursor-pointer"
+                      >
+                        <span>Seguinte</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </section>
       )}
 

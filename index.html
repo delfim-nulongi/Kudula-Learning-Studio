@@ -2,6 +2,43 @@
 <html lang="pt-AO">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function () {
+        var extOrigin = /(?:chrome|moz|safari-web|safari)-extension:\/\//i;
+        var extMsg = /Window message\s+"chrome:\s+call method"\s+timed out/i;
+        function isExtError(src, stack, msg) {
+          return Boolean(
+            (src && extOrigin.test(String(src))) ||
+              (stack && extOrigin.test(String(stack))) ||
+              (msg && extMsg.test(String(msg)))
+          );
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var stack = e.error && e.error.stack ? e.error.stack : null;
+            if (isExtError(e.filename, stack, e.message)) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+        window.addEventListener(
+          'unhandledrejection',
+          function (e) {
+            var r = e.reason;
+            var stack = r && typeof r === 'object' && 'stack' in r ? r.stack : typeof r === 'string' ? r : null;
+            var msg = r && typeof r === 'object' && 'message' in r ? r.message : typeof r === 'string' ? r : null;
+            if (isExtError(null, stack, msg)) {
+              e.preventDefault();
+              e.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kudula Learning Studio — Inteligência para Aprender, Orientação para Crescer</title>
     <meta
