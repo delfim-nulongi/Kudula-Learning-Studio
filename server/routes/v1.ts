@@ -3669,17 +3669,73 @@ export function createV1Router(): Router {
     requireAdmin,
     async (req, res, next) => {
       try {
-        const schema = z.object({
-          days: z.union([z.literal(7), z.literal(30)]),
-          planCode: z.enum(['exam_pass_7d', 'essential', 'pro', 'premium']).optional(),
-          note: z.string().trim().max(240).optional(),
-        });
+        const planEnum = z.enum([
+          'free',
+          'pass_7d',
+          'exam_pass_7d',
+          'essential',
+          'pro',
+          'premium',
+        ]);
+        const schema = z
+          .object({
+            planCode: planEnum.optional(),
+            plan_code: planEnum.optional(),
+            duration: z.enum(['7d', '30d', '90d', '365d', 'unlimited', 'revoke']).optional(),
+            days: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)]).optional(),
+            reason: z.string().trim().max(300).optional(),
+            note: z.string().trim().max(300).optional(),
+            confirmed: z.boolean().optional(),
+          })
+          .superRefine((data, ctx) => {
+            const resolvedPlan = data.planCode ?? data.plan_code;
+            const isRevoke = data.duration === 'revoke' || resolvedPlan === 'free';
+            const isUnlimited = data.duration === 'unlimited';
+
+            if (!isRevoke && !isUnlimited && !data.duration && !data.days) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['duration'],
+                message: 'Indique a duração da subscrição ou selecione revogação.',
+              });
+            }
+
+            if (isUnlimited && resolvedPlan === 'free') {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['planCode'],
+                message: 'Não é possível atribuir modalidade ilimitada ao plano gratuito.',
+              });
+            }
+
+            const effectiveReason = (data.reason ?? data.note ?? '').trim();
+            if ((isUnlimited || resolvedPlan === 'premium') && effectiveReason.length < 5) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['reason'],
+                message:
+                  'É obrigatório indicar um motivo (mínimo 5 caracteres) para atribuir o plano Premium ou acesso Ilimitado.',
+              });
+            }
+          });
+
         const parsed = schema.parse(req.body ?? {});
         const targetUserId = String(req.params.userId || '').trim();
+        if (!targetUserId || targetUserId.length > 120) {
+          throw new ApiProblemError({
+            status: 400,
+            code: 'INVALID_USER_ID',
+            title: 'Identificador de utilizador inválido',
+            detail: 'O identificador do utilizador alvo é inválido.',
+          });
+        }
+
         const updated = await grantAdminUserSubscription({
           targetUserId,
+          planCode: parsed.planCode ?? parsed.plan_code,
+          duration: parsed.duration,
           days: parsed.days,
-          planCode: parsed.planCode,
+          reason: parsed.reason,
           note: parsed.note,
           adminUser: req.authUser!,
         });

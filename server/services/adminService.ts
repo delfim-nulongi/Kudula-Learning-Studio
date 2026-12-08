@@ -14,17 +14,19 @@
  * - public.lesson_progress (columns: owner_id, status, best_quiz_score_percent)
  * - public.courses (column: owner_id, topic, title) / public.course_lessons
  */
+import crypto from 'node:crypto';
 import type {
   AdminDailySignupPoint,
   AdminDisciplineStat,
   AdminOverviewMetrics,
   AdminPlanBreakdownItem,
+  AdminSubscriptionDuration,
+  AdminSubscriptionPlanInput,
   AdminTelemetryEventRow,
   AdminTelemetryOverview,
   AdminUserRecord,
   AdminUsersListResponse,
   MonetizationPlanId,
-  PaidMonetizationPlanId,
   UserBillingStatus,
   UserProfile,
   UserRole,
@@ -33,7 +35,11 @@ import { dbQuery, isDatabaseReady, withDbTransaction } from '../db/postgres.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { foundationStore } from '../repositories/store.ts';
 import { structuredLogger } from './logger.ts';
-import { PLAN_RULES, syncMemorySubscription } from './monetizationService.ts';
+import {
+  getMemorySubscription,
+  PLAN_RULES,
+  syncMemorySubscription,
+} from './monetizationService.ts';
 import { getSupabaseServiceConfig, type SupabaseRestConfig } from './supabaseAccountPersistence.ts';
 
 const TEST_EMAIL_DOMAIN = '@kudula.ao';
@@ -41,7 +47,7 @@ const TEST_EMAIL_DOMAIN = '@kudula.ao';
 const PLAN_LABELS: Record<MonetizationPlanId, string> = {
   free: 'Gratuito (Free)',
   exam_pass_7d: 'Passe Rápido de Exame — 7 Dias',
-  essential: 'Plano Essencial',
+  essential: 'Plano Essential',
   pro: 'Plano Pro',
   premium: 'Plano Premium',
 };
@@ -53,12 +59,10 @@ function isTestEmail(email: string | null | undefined): boolean {
 }
 
 function normalizePlanCode(value: string | null | undefined): MonetizationPlanId {
-  if (
-    value === 'exam_pass_7d' ||
-    value === 'essential' ||
-    value === 'pro' ||
-    value === 'premium'
-  ) {
+  if (value === 'pass_7d' || value === 'exam_pass_7d') {
+    return 'exam_pass_7d';
+  }
+  if (value === 'essential' || value === 'pro' || value === 'premium') {
     return value;
   }
   return 'free';
@@ -578,6 +582,7 @@ export async function listAdminUsers(params: {
         plan_status: string | null;
         plan_started_at: Date | string | null;
         plan_expires_at: Date | string | null;
+        is_unlimited: boolean | null;
         sub_source: string | null;
         documents_count: string;
       }>(
@@ -593,7 +598,11 @@ export async function listAdminUsers(params: {
            COALESCE(s.plan_code, u.plan_code, 'free') AS plan_code,
            COALESCE(s.status, u.plan_status, 'free') AS plan_status,
            COALESCE(s.started_at, u.plan_started_at) AS plan_started_at,
-           COALESCE(s.expires_at, u.plan_expires_at) AS plan_expires_at,
+           CASE
+             WHEN s.user_id IS NOT NULL THEN s.expires_at
+             ELSE u.plan_expires_at
+           END AS plan_expires_at,
+           COALESCE(s.is_unlimited, FALSE) AS is_unlimited,
            s.source AS sub_source,
            (SELECT COUNT(*) FROM public.documents d WHERE d.owner_id = u.id) AS documents_count
          FROM public.users u
@@ -617,8 +626,15 @@ export async function listAdminUsers(params: {
     const items: AdminUserRecord[] = rowsRes.rows.map((row) => {
       const planCode = normalizePlanCode(row.plan_code);
       let planStatus = normalizePlanStatus(row.plan_status);
-      const expiresAt = toIso(row.plan_expires_at);
+      const rawExpiresAt = toIso(row.plan_expires_at);
+      const isUnlimited =
+        planStatus === 'active' &&
+        planCode !== 'free' &&
+        (Boolean(row.is_unlimited) || rawExpiresAt === null);
+      const expiresAt = isUnlimited ? null : rawExpiresAt;
+
       if (
+        !isUnlimited &&
         (planStatus === 'active' || planStatus === 'pending_verification') &&
         expiresAt &&
         Date.parse(expiresAt) <= nowMs
@@ -640,6 +656,7 @@ export async function listAdminUsers(params: {
         planStatus,
         planStartedAt: toIso(row.plan_started_at),
         planExpiresAt: expiresAt,
+        isUnlimited,
         subscriptionSource: row.sub_source,
         documentsCount: toInt(row.documents_count),
         isTestAccount: isTestEmail(row.email),
@@ -656,6 +673,40 @@ export async function listAdminUsers(params: {
   // Supabase Service Role REST API path
   const supabaseCfg = getSupabaseServiceConfig();
   if (supabaseCfg) {
+    const fetchSubsWithOptionalUnlimited = async () => {
+      const res = await fetch(
+        `${supabaseCfg.url}/rest/v1/user_subscriptions?select=user_id,plan_code,status,source,started_at,expires_at,is_unlimited&limit=5000`,
+        { method: 'GET', headers: buildRestHeaders(supabaseCfg.serviceRoleKey) },
+      );
+      if (res.ok) {
+        const data = await res.json().catch(() => []);
+        return Array.isArray(data)
+          ? (data as Array<{
+              user_id: string;
+              plan_code: string;
+              status: string;
+              source?: string | null;
+              started_at?: string | null;
+              expires_at?: string | null;
+              is_unlimited?: boolean | null;
+            }>)
+          : [];
+      }
+      // Graceful fallback if migration 006 (is_unlimited column) has not been applied yet
+      return supabaseRestSelect<{
+        user_id: string;
+        plan_code: string;
+        status: string;
+        source?: string | null;
+        started_at?: string | null;
+        expires_at?: string | null;
+        is_unlimited?: boolean | null;
+      }>(
+        supabaseCfg,
+        'user_subscriptions?select=user_id,plan_code,status,source,started_at,expires_at&limit=5000',
+      );
+    };
+
     const [usersRows, subsRows, docsRows] = await Promise.all([
       supabaseRestSelect<{
         id: string;
@@ -674,17 +725,7 @@ export async function listAdminUsers(params: {
         supabaseCfg,
         'users?select=id,member_number,name,email,phone,role,institution,created_at,plan_code,plan_status,plan_started_at,plan_expires_at&order=created_at.desc&limit=5000',
       ),
-      supabaseRestSelect<{
-        user_id: string;
-        plan_code: string;
-        status: string;
-        source?: string | null;
-        started_at?: string | null;
-        expires_at?: string | null;
-      }>(
-        supabaseCfg,
-        'user_subscriptions?select=user_id,plan_code,status,source,started_at,expires_at&limit=5000',
-      ),
+      fetchSubsWithOptionalUnlimited(),
       supabaseRestSelect<{ owner_id: string }>(supabaseCfg, 'documents?select=owner_id&limit=10000'),
     ]);
 
@@ -715,8 +756,15 @@ export async function listAdminUsers(params: {
         const sub = subMap.get(row.id);
         const planCode = normalizePlanCode(sub?.plan_code ?? row.plan_code);
         let planStatus = normalizePlanStatus(sub?.status ?? row.plan_status);
-        const expiresAt = toIso(sub?.expires_at ?? row.plan_expires_at);
+        const rawExpiresAt = toIso(sub ? sub.expires_at : row.plan_expires_at);
+        const isUnlimited =
+          planStatus === 'active' &&
+          planCode !== 'free' &&
+          (Boolean(sub?.is_unlimited) || rawExpiresAt === null);
+        const expiresAt = isUnlimited ? null : rawExpiresAt;
+
         if (
+          !isUnlimited &&
           (planStatus === 'active' || planStatus === 'pending_verification') &&
           expiresAt &&
           Date.parse(expiresAt) <= nowMs
@@ -737,6 +785,7 @@ export async function listAdminUsers(params: {
           planStatus,
           planStartedAt: toIso(sub?.started_at ?? row.plan_started_at),
           planExpiresAt: expiresAt,
+          isUnlimited,
           subscriptionSource: sub?.source ?? null,
           documentsCount: docCounts.get(row.id) ?? 0,
           isTestAccount: isTestEmail(row.email),
@@ -766,24 +815,31 @@ export async function listAdminUsers(params: {
 
   const sliced = filtered.slice(offset, offset + limit);
   return {
-    items: sliced.map((u) => ({
-      id: u.id,
-      memberNumber: u.memberNumber ?? null,
-      name: u.name,
-      email: u.email,
-      phone: u.phone ?? null,
-      role: u.role,
-      institution: u.institution,
-      createdAt: u.createdAt,
-      planCode: 'free',
-      planName: PLAN_LABELS.free,
-      planStatus: 'free',
-      planStartedAt: null,
-      planExpiresAt: null,
-      subscriptionSource: null,
-      documentsCount: foundationStore.documentRepo.listByOwner(u.id).length,
-      isTestAccount: isTestEmail(u.email),
-    })),
+    items: sliced.map((u) => {
+      const memSub = getMemorySubscription(u.id);
+      const planCode = memSub?.planCode ?? 'free';
+      const planStatus = memSub?.planStatus ?? 'free';
+      const isUnlimited = Boolean(memSub?.isUnlimited && planStatus === 'active' && planCode !== 'free');
+      return {
+        id: u.id,
+        memberNumber: u.memberNumber ?? null,
+        name: u.name,
+        email: u.email,
+        phone: u.phone ?? null,
+        role: u.role,
+        institution: u.institution,
+        createdAt: u.createdAt,
+        planCode,
+        planName: PLAN_LABELS[planCode],
+        planStatus,
+        planStartedAt: memSub?.planStartedAt ?? null,
+        planExpiresAt: isUnlimited ? null : (memSub?.planExpiresAt ?? null),
+        isUnlimited,
+        subscriptionSource: planCode !== 'free' ? 'admin_grant' : null,
+        documentsCount: foundationStore.documentRepo.listByOwner(u.id).length,
+        isTestAccount: isTestEmail(u.email),
+      };
+    }),
     total: filtered.length,
     includeTestAccounts: params.includeTestAccounts,
   };
@@ -892,45 +948,111 @@ export async function updateAdminUserRole(params: {
   });
 }
 
+function resolveDurationDays(
+  duration?: AdminSubscriptionDuration,
+  days?: 7 | 30 | 90 | 365,
+): number | null {
+  if (duration === '7d') return 7;
+  if (duration === '30d') return 30;
+  if (duration === '90d') return 90;
+  if (duration === '365d') return 365;
+  if (duration === 'unlimited' || duration === 'revoke') return null;
+  if (days === 7 || days === 30 || days === 90 || days === 365) return days;
+  return null;
+}
+
 /**
- * Tab 3 — Manually grant or extend a complimentary subscription (+7 days or +30 days)
- * for ambassadors, teachers, and strategic testers.
+ * Tab 3 — Administratively grant, extend, make unlimited/lifetime, or revoke a user's
+ * subscription across all Kudula plans (free, pass_7d/exam_pass_7d, essential, pro, premium)
+ * while recording an immutable audit entry in `public.admin_audit_logs`.
  */
 export async function grantAdminUserSubscription(params: {
   targetUserId: string;
-  days: 7 | 30;
-  planCode?: PaidMonetizationPlanId;
+  planCode?: AdminSubscriptionPlanInput;
+  duration?: AdminSubscriptionDuration;
+  days?: 7 | 30 | 90 | 365;
+  reason?: string;
   note?: string;
   adminUser: UserProfile;
 }): Promise<AdminUserRecord> {
-  const planCode: PaidMonetizationPlanId =
-    params.planCode ?? (params.days === 7 ? 'exam_pass_7d' : 'pro');
-  if (!PLAN_RULES[planCode]) {
+  const isRevoke = params.duration === 'revoke' || params.planCode === 'free';
+  const isUnlimited = !isRevoke && params.duration === 'unlimited';
+  const durationDays = isRevoke || isUnlimited ? null : resolveDurationDays(params.duration, params.days);
+
+  if (!isRevoke && !isUnlimited && !durationDays) {
+    throw new ApiProblemError({
+      status: 400,
+      code: 'INVALID_SUBSCRIPTION_DURATION',
+      title: 'Duração inválida',
+      detail: 'Indique uma duração válida (+7d, +30d, +90d, +365d, unlimited ou revoke).',
+    });
+  }
+
+  const canonicalPlanCode: MonetizationPlanId = isRevoke
+    ? 'free'
+    : params.planCode
+      ? normalizePlanCode(params.planCode)
+      : durationDays === 7
+        ? 'exam_pass_7d'
+        : 'pro';
+
+  if (!isRevoke && (canonicalPlanCode === 'free' || !PLAN_RULES[canonicalPlanCode])) {
     throw new ApiProblemError({
       status: 400,
       code: 'INVALID_PLAN_CODE',
       title: 'Plano inválido',
-      detail: 'O plano seleccionado não é suportado para atribuição manual.',
+      detail: 'Escolha um plano válido: pass_7d, essential, pro ou premium.',
     });
   }
 
-  const now = new Date();
-  const startedAtIso = now.toISOString();
-  const grantMs = params.days * 24 * 60 * 60 * 1000;
-  const cleanNote =
-    params.note?.trim().slice(0, 240) ||
-    `Oferta manual (${params.days} dias) atribuída pelo Admin Console.`;
+  const rawReason = (params.reason ?? params.note ?? '').trim();
+  if ((isUnlimited || canonicalPlanCode === 'premium') && rawReason.length < 5) {
+    throw new ApiProblemError({
+      status: 400,
+      code: 'ADMIN_REASON_REQUIRED',
+      title: 'Motivo obrigatório para concessão privilegiada',
+      detail:
+        'Para atribuir o Plano Premium ou Acesso Ilimitado / Vitalício, é obrigatório indicar um motivo com pelo menos 5 caracteres.',
+    });
+  }
 
-  let finalExpiresAtIso = new Date(now.getTime() + grantMs).toISOString();
+  const durationLabel = isRevoke
+    ? 'Revogado (Gratuito)'
+    : isUnlimited
+      ? 'Ilimitado / Vitalício'
+      : `+${durationDays} dias`;
+
+  const cleanReason =
+    rawReason.slice(0, 300) ||
+    (isRevoke
+      ? 'Plano revogado manualmente no Admin Console (regresso ao Gratuito).'
+      : `Oferta manual (${durationLabel}) atribuída pelo Admin Console.`);
+
+  const auditId = `aud_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const grantMs = durationDays ? durationDays * 24 * 60 * 60 * 1000 : 0;
+
+  let nextStatus: UserBillingStatus = isRevoke ? 'free' : 'active';
+  let nextStartedAtIso: string | null = isRevoke ? null : nowIso;
+  let finalExpiresAtIso: string | null =
+    isRevoke || isUnlimited ? null : new Date(now.getTime() + grantMs).toISOString();
+  let auditAction: 'revoke' | 'grant_unlimited' | 'extend' | 'grant' = isRevoke
+    ? 'revoke'
+    : isUnlimited
+      ? 'grant_unlimited'
+      : 'grant';
+  const nextSource = isRevoke ? 'admin_revoke' : 'admin_grant';
 
   if (isDatabaseReady()) {
     await withDbTransaction(async (client) => {
       const userRes = await client.query<{
         id: string;
+        plan_code: string | null;
         plan_status: string | null;
         plan_expires_at: Date | string | null;
       }>(
-        `SELECT id, plan_status, plan_expires_at
+        `SELECT id, plan_code, plan_status, plan_expires_at
          FROM public.users
          WHERE id = $1
          FOR UPDATE`,
@@ -942,54 +1064,85 @@ export async function grantAdminUserSubscription(params: {
           status: 404,
           code: 'USER_NOT_FOUND',
           title: 'Utilizador não encontrado',
-          detail: 'Não foi possível localizar o utilizador para estender a subscrição.',
+          detail: 'Não foi possível localizar o utilizador para atualizar a subscrição.',
         });
       }
 
-      const existingExpiresMs = userRow.plan_expires_at
-        ? Date.parse(toIso(userRow.plan_expires_at) || '')
-        : NaN;
-      const baseMs =
-        userRow.plan_status === 'active' &&
-        Number.isFinite(existingExpiresMs) &&
-        existingExpiresMs > now.getTime()
-          ? existingExpiresMs
-          : now.getTime();
-      finalExpiresAtIso = new Date(baseMs + grantMs).toISOString();
+      if (!isRevoke && !isUnlimited && durationDays) {
+        const existingExpiresMs = userRow.plan_expires_at
+          ? Date.parse(toIso(userRow.plan_expires_at) || '')
+          : NaN;
+        const canExtendExisting =
+          userRow.plan_status === 'active' &&
+          Number.isFinite(existingExpiresMs) &&
+          existingExpiresMs > now.getTime();
+        const baseMs = canExtendExisting ? existingExpiresMs : now.getTime();
+        finalExpiresAtIso = new Date(baseMs + grantMs).toISOString();
+        if (canExtendExisting) {
+          auditAction = 'extend';
+        }
+      }
 
       await client.query(
         `UPDATE public.users
          SET plan_code = $2,
-             plan_status = 'active',
-             plan_started_at = $3,
-             plan_expires_at = $4,
+             plan_status = $3,
+             plan_started_at = $4,
+             plan_expires_at = $5,
              updated_at = NOW()
          WHERE id = $1`,
-        [params.targetUserId, planCode, startedAtIso, finalExpiresAtIso],
+        [
+          params.targetUserId,
+          canonicalPlanCode,
+          nextStatus,
+          nextStartedAtIso,
+          finalExpiresAtIso,
+        ],
       );
 
       await client.query(
         `INSERT INTO public.user_subscriptions (
            id, user_id, plan_code, status, source, amount_kz,
-           payment_proof_id, granted_by, grant_note, started_at, expires_at, created_at, updated_at
-         ) VALUES ($1, $2, $3, 'active', 'admin_grant', 0, NULL, $4, $5, $6, $7, NOW(), NOW())
+           payment_proof_id, granted_by, grant_note, is_unlimited,
+           started_at, expires_at, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, 0, NULL, $6, $7, $8, COALESCE($9::timestamptz, NOW()), $10::timestamptz, NOW(), NOW())
          ON CONFLICT (user_id) DO UPDATE SET
            plan_code = EXCLUDED.plan_code,
-           status = 'active',
-           source = 'admin_grant',
+           status = EXCLUDED.status,
+           source = EXCLUDED.source,
            granted_by = EXCLUDED.granted_by,
            grant_note = EXCLUDED.grant_note,
+           is_unlimited = EXCLUDED.is_unlimited,
            started_at = EXCLUDED.started_at,
            expires_at = EXCLUDED.expires_at,
            updated_at = NOW()`,
         [
           `sub_${params.targetUserId}`,
           params.targetUserId,
-          planCode,
+          canonicalPlanCode,
+          nextStatus,
+          nextSource,
           params.adminUser.id,
-          cleanNote,
-          startedAtIso,
+          cleanReason,
+          isUnlimited,
+          nextStartedAtIso,
           finalExpiresAtIso,
+        ],
+      );
+
+      // Immutable administrative audit record
+      await client.query(
+        `INSERT INTO public.admin_audit_logs (
+           id, admin_user_id, target_user_id, action, plan_code, duration_label, reason, created_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())`,
+        [
+          auditId,
+          params.adminUser.id,
+          params.targetUserId,
+          auditAction,
+          canonicalPlanCode,
+          durationLabel,
+          cleanReason,
         ],
       );
     });
@@ -1010,18 +1163,22 @@ export async function grantAdminUserSubscription(params: {
           status: 404,
           code: 'USER_NOT_FOUND',
           title: 'Utilizador não encontrado',
-          detail: 'Não foi possível localizar o utilizador para estender a subscrição.',
+          detail: 'Não foi possível localizar o utilizador para atualizar a subscrição.',
         });
       }
 
-      const existingExpiresMs = userRow.plan_expires_at ? Date.parse(userRow.plan_expires_at) : NaN;
-      const baseMs =
-        userRow.plan_status === 'active' &&
-        Number.isFinite(existingExpiresMs) &&
-        existingExpiresMs > now.getTime()
-          ? existingExpiresMs
-          : now.getTime();
-      finalExpiresAtIso = new Date(baseMs + grantMs).toISOString();
+      if (!isRevoke && !isUnlimited && durationDays) {
+        const existingExpiresMs = userRow.plan_expires_at ? Date.parse(userRow.plan_expires_at) : NaN;
+        const canExtendExisting =
+          userRow.plan_status === 'active' &&
+          Number.isFinite(existingExpiresMs) &&
+          existingExpiresMs > now.getTime();
+        const baseMs = canExtendExisting ? existingExpiresMs : now.getTime();
+        finalExpiresAtIso = new Date(baseMs + grantMs).toISOString();
+        if (canExtendExisting) {
+          auditAction = 'extend';
+        }
+      }
 
       const updateRes = await fetch(
         `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(params.targetUserId)}`,
@@ -1029,11 +1186,11 @@ export async function grantAdminUserSubscription(params: {
           method: 'PATCH',
           headers: buildRestHeaders(supabaseCfg.serviceRoleKey, 'return=minimal'),
           body: JSON.stringify({
-            plan_code: planCode,
-            plan_status: 'active',
-            plan_started_at: startedAtIso,
+            plan_code: canonicalPlanCode,
+            plan_status: nextStatus,
+            plan_started_at: nextStartedAtIso,
             plan_expires_at: finalExpiresAtIso,
-            updated_at: startedAtIso,
+            updated_at: nowIso,
           }),
         },
       );
@@ -1042,29 +1199,65 @@ export async function grantAdminUserSubscription(params: {
           status: 500,
           code: 'SUBSCRIPTION_GRANT_FAILED',
           title: 'Falha ao atualizar subscrição',
-          detail: 'Não foi possível gravar a extensão de subscrição em public.users.',
+          detail: 'Não foi possível gravar a subscrição em public.users.',
         });
       }
 
-      await fetch(`${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`, {
+      const subPayloadBase = {
+        id: `sub_${params.targetUserId}`,
+        user_id: params.targetUserId,
+        plan_code: canonicalPlanCode,
+        status: nextStatus,
+        source: nextSource,
+        amount_kz: 0,
+        payment_proof_id: null,
+        granted_by: params.adminUser.id,
+        grant_note: cleanReason,
+        started_at: nextStartedAtIso ?? nowIso,
+        expires_at: finalExpiresAtIso,
+        updated_at: nowIso,
+      };
+
+      const subUpsertRes = await fetch(
+        `${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`,
+        {
+          method: 'POST',
+          headers: buildRestHeaders(
+            supabaseCfg.serviceRoleKey,
+            'resolution=merge-duplicates,return=minimal',
+          ),
+          body: JSON.stringify({
+            ...subPayloadBase,
+            is_unlimited: isUnlimited,
+          }),
+        },
+      );
+
+      // Graceful fallback if migration 006 (is_unlimited column) has not been executed in Supabase SQL Editor yet
+      if (!subUpsertRes.ok && subUpsertRes.status === 400) {
+        await fetch(`${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`, {
+          method: 'POST',
+          headers: buildRestHeaders(
+            supabaseCfg.serviceRoleKey,
+            'resolution=merge-duplicates,return=minimal',
+          ),
+          body: JSON.stringify(subPayloadBase),
+        }).catch(() => {});
+      }
+
+      // Immutable audit log in public.admin_audit_logs
+      await fetch(`${supabaseCfg.url}/rest/v1/admin_audit_logs`, {
         method: 'POST',
-        headers: buildRestHeaders(
-          supabaseCfg.serviceRoleKey,
-          'resolution=merge-duplicates,return=minimal',
-        ),
+        headers: buildRestHeaders(supabaseCfg.serviceRoleKey, 'return=minimal'),
         body: JSON.stringify({
-          id: `sub_${params.targetUserId}`,
-          user_id: params.targetUserId,
-          plan_code: planCode,
-          status: 'active',
-          source: 'admin_grant',
-          amount_kz: 0,
-          payment_proof_id: null,
-          granted_by: params.adminUser.id,
-          grant_note: cleanNote,
-          started_at: startedAtIso,
-          expires_at: finalExpiresAtIso,
-          updated_at: startedAtIso,
+          id: auditId,
+          admin_user_id: params.adminUser.id,
+          target_user_id: params.targetUserId,
+          action: auditAction,
+          plan_code: canonicalPlanCode,
+          duration_label: durationLabel,
+          reason: cleanReason,
+          created_at: nowIso,
         }),
       }).catch(() => {});
     } else if (!foundationStore.userRepo.findById(params.targetUserId)) {
@@ -1072,26 +1265,31 @@ export async function grantAdminUserSubscription(params: {
         status: 404,
         code: 'USER_NOT_FOUND',
         title: 'Utilizador não encontrado',
-        detail: 'Não foi possível localizar o utilizador para estender a subscrição.',
+        detail: 'Não foi possível localizar o utilizador para atualizar a subscrição.',
       });
     }
   }
 
   syncMemorySubscription({
     userId: params.targetUserId,
-    planCode,
-    planStatus: 'active',
-    planStartedAt: startedAtIso,
+    planCode: canonicalPlanCode,
+    planStatus: nextStatus,
+    planStartedAt: nextStartedAtIso,
     planExpiresAt: finalExpiresAtIso,
+    isUnlimited,
   });
 
-  structuredLogger.info('admin.user.subscription_granted', {
+  structuredLogger.info('admin.user.subscription_audit', {
     userId: params.adminUser.id,
     meta: {
+      auditId,
+      action: auditAction,
       targetUserId: params.targetUserId,
-      days: params.days,
-      planCode,
+      planCode: canonicalPlanCode,
+      durationLabel,
+      isUnlimited,
       expiresAt: finalExpiresAtIso,
+      reason: cleanReason,
     },
   });
 

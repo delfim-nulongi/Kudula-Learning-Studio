@@ -282,6 +282,17 @@ export async function initializeDatabaseSchema(): Promise<{
       await activePool.query(adminSubscriptionsSql);
     }
 
+    // 7. Execute Unlimited Plans & Immutable Admin Audit Logs migration (006_admin_unlimited_and_audit_logs.sql)
+    const adminAuditMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '006_admin_unlimited_and_audit_logs.sql',
+    );
+    if (fs.existsSync(adminAuditMigrationPath)) {
+      const adminAuditSql = fs.readFileSync(adminAuditMigrationPath, 'utf8');
+      await activePool.query(adminAuditSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

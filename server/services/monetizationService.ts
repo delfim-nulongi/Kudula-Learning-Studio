@@ -153,6 +153,7 @@ interface StoredUserSubscriptionState {
   planStatus: UserBillingStatus;
   planStartedAt: string | null;
   planExpiresAt: string | null;
+  isUnlimited: boolean;
   isAdmin: boolean;
 }
 
@@ -237,25 +238,35 @@ export function syncMemorySubscription(params: {
   planStatus: UserBillingStatus;
   planStartedAt: string | null;
   planExpiresAt: string | null;
+  isUnlimited?: boolean;
 }): void {
   const prev = memorySubscriptions.get(params.userId);
+  const derivedUnlimited =
+    typeof params.isUnlimited === 'boolean'
+      ? params.isUnlimited
+      : params.planStatus === 'active' &&
+        params.planCode !== 'free' &&
+        params.planExpiresAt === null;
   memorySubscriptions.set(params.userId, {
     userId: params.userId,
     planCode: params.planCode,
     planStatus: params.planStatus,
     planStartedAt: params.planStartedAt,
-    planExpiresAt: params.planExpiresAt,
+    planExpiresAt: derivedUnlimited ? null : params.planExpiresAt,
+    isUnlimited: derivedUnlimited,
     isAdmin: prev?.isAdmin ?? false,
   });
 }
 
+export function getMemorySubscription(userId: string): StoredUserSubscriptionState | undefined {
+  return memorySubscriptions.get(userId);
+}
+
 function normalizePlanCode(value: string | null | undefined): MonetizationPlanId {
-  if (
-    value === 'exam_pass_7d' ||
-    value === 'essential' ||
-    value === 'pro' ||
-    value === 'premium'
-  ) {
+  if (value === 'pass_7d' || value === 'exam_pass_7d') {
+    return 'exam_pass_7d';
+  }
+  if (value === 'essential' || value === 'pro' || value === 'premium') {
     return value;
   }
   return 'free';
@@ -403,28 +414,50 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
         plan_status: string | null;
         plan_started_at: Date | string | null;
         plan_expires_at: Date | string | null;
+        is_unlimited: boolean | null;
         is_admin: boolean | null;
       }>(
-        `SELECT plan_code, plan_status, plan_started_at, plan_expires_at, is_admin
-         FROM public.users WHERE id = $1 LIMIT 1`,
+        `SELECT
+           COALESCE(s.plan_code, u.plan_code, 'free') AS plan_code,
+           COALESCE(s.status, u.plan_status, 'free') AS plan_status,
+           COALESCE(s.started_at, u.plan_started_at) AS plan_started_at,
+           CASE
+             WHEN s.user_id IS NOT NULL THEN s.expires_at
+             ELSE u.plan_expires_at
+           END AS plan_expires_at,
+           COALESCE(s.is_unlimited, FALSE) AS is_unlimited,
+           u.is_admin
+         FROM public.users u
+         LEFT JOIN public.user_subscriptions s ON s.user_id = u.id
+         WHERE u.id = $1
+         LIMIT 1`,
         [userId],
       );
       const row = res.rows[0];
       if (row) {
+        const planCode = normalizePlanCode(row.plan_code);
+        const planStatus = normalizePlanStatus(row.plan_status);
+        const planExpiresAt = row.plan_expires_at
+          ? row.plan_expires_at instanceof Date
+            ? row.plan_expires_at.toISOString()
+            : String(row.plan_expires_at)
+          : null;
+        const isUnlimited =
+          planStatus === 'active' &&
+          planCode !== 'free' &&
+          (Boolean(row.is_unlimited) || planExpiresAt === null);
+
         return {
           userId,
-          planCode: normalizePlanCode(row.plan_code),
-          planStatus: normalizePlanStatus(row.plan_status),
+          planCode,
+          planStatus,
           planStartedAt: row.plan_started_at
             ? row.plan_started_at instanceof Date
               ? row.plan_started_at.toISOString()
               : String(row.plan_started_at)
             : null,
-          planExpiresAt: row.plan_expires_at
-            ? row.plan_expires_at instanceof Date
-              ? row.plan_expires_at.toISOString()
-              : String(row.plan_expires_at)
-            : null,
+          planExpiresAt: isUnlimited ? null : planExpiresAt,
+          isUnlimited,
           isAdmin: Boolean(row.is_admin),
         };
       }
@@ -433,6 +466,88 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
         userId,
         message: err instanceof Error ? err.message : String(err),
       });
+    }
+  } else {
+    const supabaseCfg = getSupabaseServiceConfig();
+    if (supabaseCfg) {
+      try {
+        const isJwt = supabaseCfg.serviceRoleKey.split('.').length === 3;
+        const headers: Record<string, string> = {
+          apikey: supabaseCfg.serviceRoleKey,
+          Accept: 'application/json',
+        };
+        if (isJwt) {
+          headers.Authorization = `Bearer ${supabaseCfg.serviceRoleKey}`;
+        }
+
+        const [userRes, subResRaw] = await Promise.all([
+          fetch(
+            `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=plan_code,plan_status,plan_started_at,plan_expires_at,is_admin,role&limit=1`,
+            { method: 'GET', headers },
+          ),
+          fetch(
+            `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=plan_code,status,started_at,expires_at,is_unlimited&limit=1`,
+            { method: 'GET', headers },
+          ),
+        ]);
+
+        type RawRestSubRow = {
+          plan_code?: string | null;
+          status?: string | null;
+          started_at?: string | null;
+          expires_at?: string | null;
+          is_unlimited?: boolean | null;
+        };
+        let subRow: RawRestSubRow | null = null;
+
+        if (subResRaw.ok) {
+          const rows = (await subResRaw.json().catch(() => [])) as RawRestSubRow[];
+          subRow = rows[0] ?? null;
+        } else if (subResRaw.status === 400) {
+          // Graceful fallback if migration 006 (is_unlimited column) has not been executed yet
+          const fallbackSubRes = await fetch(
+            `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=plan_code,status,started_at,expires_at&limit=1`,
+            { method: 'GET', headers },
+          );
+          if (fallbackSubRes.ok) {
+            const rows = (await fallbackSubRes.json().catch(() => [])) as RawRestSubRow[];
+            subRow = rows[0] ?? null;
+          }
+        }
+
+        if (userRes.ok) {
+          const uRows = (await userRes.json().catch(() => [])) as Array<{
+            plan_code?: string | null;
+            plan_status?: string | null;
+            plan_started_at?: string | null;
+            plan_expires_at?: string | null;
+            is_admin?: boolean | null;
+            role?: string | null;
+          }>;
+          const uRow = uRows[0];
+          if (uRow) {
+            const planCode = normalizePlanCode(subRow?.plan_code ?? uRow.plan_code);
+            const planStatus = normalizePlanStatus(subRow?.status ?? uRow.plan_status);
+            const planExpiresAt = subRow ? (subRow.expires_at ?? null) : (uRow.plan_expires_at ?? null);
+            const isUnlimited =
+              planStatus === 'active' &&
+              planCode !== 'free' &&
+              (Boolean(subRow?.is_unlimited) || planExpiresAt === null);
+
+            return {
+              userId,
+              planCode,
+              planStatus,
+              planStartedAt: subRow?.started_at ?? uRow.plan_started_at ?? null,
+              planExpiresAt: isUnlimited ? null : planExpiresAt,
+              isUnlimited,
+              isAdmin: Boolean(uRow.is_admin || uRow.role === 'admin'),
+            };
+          }
+        }
+      } catch {
+        // Fallback to memory cache below
+      }
     }
   }
 
@@ -443,6 +558,7 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
       planStatus: 'free',
       planStartedAt: null,
       planExpiresAt: null,
+      isUnlimited: false,
       isAdmin: false,
     }
   );
@@ -466,11 +582,15 @@ async function persistUserSubscriptionState(state: StoredUserSubscriptionState):
 
 /**
  * Evaluates effective subscription state, automatically expiring passes/plans whose `planExpiresAt` has elapsed.
+ * Unlimited / lifetime subscriptions (`isUnlimited === true` or active paid plan with `planExpiresAt === null`) NEVER expire.
  */
 async function resolveEffectiveSubscription(
   userId: string,
 ): Promise<StoredUserSubscriptionState> {
   const state = await loadRawUserSubscriptionState(userId);
+  if (state.isUnlimited && state.planStatus === 'active' && state.planCode !== 'free') {
+    return state;
+  }
   if (
     state.planCode !== 'free' &&
     (state.planStatus === 'active' || state.planStatus === 'pending_verification') &&
@@ -484,6 +604,7 @@ async function resolveEffectiveSubscription(
         planStatus: 'free',
         planStartedAt: null,
         planExpiresAt: null,
+        isUnlimited: false,
       };
       await persistUserSubscriptionState(expiredState).catch(() => {});
       return expiredState;
@@ -677,7 +798,7 @@ export async function getUserBillingStatus(user: UserProfile): Promise<BillingSt
 
   let remainingHours: number | null = null;
   let remainingDays: number | null = null;
-  if (sub.planExpiresAt && sub.planCode !== 'free') {
+  if (!sub.isUnlimited && sub.planExpiresAt && sub.planCode !== 'free') {
     const diffMs = Math.max(0, Date.parse(sub.planExpiresAt) - Date.now());
     remainingHours = Math.ceil(diffMs / (60 * 60 * 1000));
     remainingDays = Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
@@ -724,9 +845,10 @@ export async function getUserBillingStatus(user: UserProfile): Promise<BillingSt
     planName: rule.name,
     status: sub.planStatus,
     startedAt: sub.planStartedAt,
-    expiresAt: sub.planExpiresAt,
+    expiresAt: sub.isUnlimited ? null : sub.planExpiresAt,
     remainingHours,
     remainingDays,
+    isUnlimited: sub.isUnlimited,
     isAdmin: admin,
     limits: rule.limits,
     usage,
@@ -742,10 +864,12 @@ function isE2eQuotaBypassActive(): boolean {
 
 /**
  * Authoritative quota assertions (protect API margins & enforce Free / Exam Pass / Monthly rules).
+ * Users with an active `isUnlimited` grant bypass usage caps without interruption.
  */
 export async function assertDocumentUploadQuota(userId: string): Promise<void> {
   if (isE2eQuotaBypassActive()) return;
   const sub = await resolveEffectiveSubscription(userId);
+  if (sub.isUnlimited && sub.planStatus === 'active' && sub.planCode !== 'free') return;
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
   const activeCount = foundationStore.documentRepo
     .listByOwner(userId)
@@ -774,6 +898,7 @@ export async function assertDocumentPageQuota(
   if (isE2eQuotaBypassActive()) return;
   if (!pageCount || pageCount <= 0) return;
   const sub = await resolveEffectiveSubscription(userId);
+  if (sub.isUnlimited && sub.planStatus === 'active' && sub.planCode !== 'free') return;
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
   if (pageCount > rule.limits.maxPagesPerDocument) {
     throw new ApiProblemError({
@@ -799,7 +924,10 @@ export async function evaluateExamModeAccess(
 }> {
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
-  if (isE2eQuotaBypassActive()) {
+  if (
+    isE2eQuotaBypassActive() ||
+    (sub.isUnlimited && sub.planStatus === 'active' && sub.planCode !== 'free')
+  ) {
     return {
       planCode: sub.planCode,
       isFreePreview: false,
@@ -850,6 +978,7 @@ export async function evaluateExamModeAccess(
 export async function assertTutorMessageQuota(userId: string): Promise<void> {
   if (isE2eQuotaBypassActive()) return;
   const sub = await resolveEffectiveSubscription(userId);
+  if (sub.isUnlimited && sub.planStatus === 'active' && sub.planCode !== 'free') return;
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
   const usage = await computeUsageSummary(userId, sub);
 
@@ -874,12 +1003,15 @@ export async function getVoiceRemainingSeconds(userId: string): Promise<{
 }> {
   const sub = await resolveEffectiveSubscription(userId);
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
-  if (isE2eQuotaBypassActive()) {
+  if (
+    isE2eQuotaBypassActive() ||
+    (sub.isUnlimited && sub.planStatus === 'active' && sub.planCode !== 'free')
+  ) {
     return {
       planCode: sub.planCode,
-      allowedSeconds: 3600,
+      allowedSeconds: 36000,
       usedSeconds: 0,
-      remainingSeconds: 3600,
+      remainingSeconds: 36000,
     };
   }
   const usage = await computeUsageSummary(userId, sub);
@@ -1057,6 +1189,7 @@ export async function submitMulticaixaPaymentProof(params: {
     planStatus: 'pending_verification',
     planStartedAt: createdAt,
     planExpiresAt: trustExpiresAt,
+    isUnlimited: false,
     isAdmin: memorySubscriptions.get(params.user.id)?.isAdmin ?? false,
   });
 
@@ -1363,6 +1496,7 @@ export async function approvePaymentProof(
       planStatus: 'active',
       planStartedAt: mapped.createdAt,
       planExpiresAt: mapped.expiresAt,
+      isUnlimited: false,
       isAdmin: memorySubscriptions.get(mapped.userId)?.isAdmin ?? false,
     });
 
@@ -1410,6 +1544,7 @@ export async function approvePaymentProof(
     planStatus: 'active',
     planStartedAt: updated.createdAt,
     planExpiresAt: fullExpiresAt,
+    isUnlimited: false,
     isAdmin: memorySubscriptions.get(updated.userId)?.isAdmin ?? false,
   });
   const owner = foundationStore.userRepo.findById(updated.userId);
@@ -1521,6 +1656,7 @@ export async function rejectPaymentProof(
       planStatus: 'free',
       planStartedAt: null,
       planExpiresAt: null,
+      isUnlimited: false,
       isAdmin: memorySubscriptions.get(mapped.userId)?.isAdmin ?? false,
     });
 
@@ -1561,6 +1697,7 @@ export async function rejectPaymentProof(
     planStatus: 'free',
     planStartedAt: null,
     planExpiresAt: null,
+    isUnlimited: false,
     isAdmin: memorySubscriptions.get(updated.userId)?.isAdmin ?? false,
   });
   const owner = foundationStore.userRepo.findById(updated.userId);

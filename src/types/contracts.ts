@@ -2490,6 +2490,7 @@ export interface BillingStatusSnapshot {
   expiresAt: string | null;
   remainingHours: number | null;
   remainingDays: number | null;
+  isUnlimited?: boolean;
   isAdmin: boolean;
   limits: BillingPlanLimits;
   usage: BillingUsageSummary;
@@ -2536,6 +2537,26 @@ export interface AdminOverviewMetrics {
   generatedAt: string;
 }
 
+export type AdminSubscriptionPlanInput =
+  | 'free'
+  | 'pass_7d'
+  | 'exam_pass_7d'
+  | 'essential'
+  | 'pro'
+  | 'premium';
+
+export type AdminSubscriptionDuration = '7d' | '30d' | '90d' | '365d' | 'unlimited' | 'revoke';
+
+export interface AdminManageSubscriptionInput {
+  planCode?: AdminSubscriptionPlanInput;
+  plan_code?: AdminSubscriptionPlanInput;
+  duration?: AdminSubscriptionDuration;
+  days?: 7 | 30 | 90 | 365;
+  reason?: string;
+  note?: string;
+  confirmed?: boolean;
+}
+
 export interface AdminUserRecord {
   id: string;
   memberNumber: number | null;
@@ -2550,6 +2571,7 @@ export interface AdminUserRecord {
   planStatus: UserBillingStatus;
   planStartedAt: string | null;
   planExpiresAt: string | null;
+  isUnlimited: boolean;
   subscriptionSource: string | null;
   documentsCount: number;
   isTestAccount: boolean;

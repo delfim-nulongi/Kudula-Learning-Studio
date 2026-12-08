@@ -3,6 +3,7 @@ import {
   type AccountDeletionResponse,
   type AccountProfileType,
   AgeBand,
+  AdminManageSubscriptionInput,
   AdminOverviewMetrics,
   AdminPaymentProofRecord,
   AdminTelemetryOverview,
@@ -1991,10 +1992,7 @@ export const kudulaApi = {
       body: { role },
     }),
 
-  grantAdminUserSubscription: (
-    userId: string,
-    input: { days: 7 | 30; planCode?: PaidMonetizationPlanId; note?: string },
-  ) =>
+  grantAdminUserSubscription: (userId: string, input: AdminManageSubscriptionInput) =>
     request<AdminUserRecord>(`/admin/users/${encodeURIComponent(userId)}/subscription`, {
       method: 'POST',
       body: input,

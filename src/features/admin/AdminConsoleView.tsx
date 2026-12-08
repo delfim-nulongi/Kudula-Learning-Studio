@@ -1,16 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   BarChart3,
   CheckCircle2,
   CreditCard,
+  Crown,
   Download,
   ExternalLink,
   Eye,
   FileText,
   Gift,
+  Infinity as InfinityIcon,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Users,
@@ -22,8 +26,11 @@ import { useApp } from '@/src/stores/appContext';
 import type {
   AdminOverviewMetrics,
   AdminPaymentProofRecord,
+  AdminSubscriptionDuration,
+  AdminSubscriptionPlanInput,
   AdminTelemetryOverview,
   AdminUserRecord,
+  MonetizationPlanId,
   PaymentProofStatus,
   UserRole,
 } from '@/src/types/contracts';
@@ -80,6 +87,78 @@ function formatShortDate(iso: string | null | undefined): string {
     year: 'numeric',
   }).format(parsed);
 }
+
+function formatNumericDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const yyyy = parsed.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function formatPlanShortLabel(planCode: MonetizationPlanId): string {
+  switch (planCode) {
+    case 'exam_pass_7d':
+      return 'Passe 7d';
+    case 'essential':
+      return 'Essential';
+    case 'pro':
+      return 'Pro';
+    case 'premium':
+      return 'Premium';
+    default:
+      return 'Gratuito';
+  }
+}
+
+const MANAGE_PLAN_OPTIONS: Array<{
+  code: Exclude<AdminSubscriptionPlanInput, 'free' | 'exam_pass_7d'>;
+  label: string;
+  subtitle: string;
+  elevated?: boolean;
+}> = [
+  {
+    code: 'pass_7d',
+    label: 'Passe Intensivo 7 Dias',
+    subtitle: '1.500 Kz · Estudo focado para exames',
+  },
+  {
+    code: 'essential',
+    label: 'Plano Essential',
+    subtitle: '5.000 Kz/mês · Base académica',
+  },
+  {
+    code: 'pro',
+    label: 'Plano Pro',
+    subtitle: '10.000 Kz/mês · Embaixadores e docentes',
+  },
+  {
+    code: 'premium',
+    label: 'Plano Premium',
+    subtitle: '14.900 Kz/mês · Nível máximo da plataforma',
+    elevated: true,
+  },
+];
+
+const MANAGE_DURATION_OPTIONS: Array<{
+  value: Exclude<AdminSubscriptionDuration, 'revoke'>;
+  label: string;
+  hint: string;
+  elevated?: boolean;
+}> = [
+  { value: '7d', label: '+7 Dias', hint: 'Acesso rápido' },
+  { value: '30d', label: '+30 Dias', hint: 'Mensal' },
+  { value: '90d', label: '+90 Dias (Trimestral)', hint: 'Trimestre académico' },
+  { value: '365d', label: '+365 Dias (Anual)', hint: 'Ano lectivo completo' },
+  {
+    value: 'unlimited',
+    label: 'Ilimitado / Vitalício',
+    hint: 'Sem expiração · exclusivo para admins e parceiros',
+    elevated: true,
+  },
+];
 
 function formatDayLabel(yyyyMmDd: string): string {
   const parts = yyyyMmDd.split('-');
@@ -181,6 +260,17 @@ export function AdminConsoleView() {
   const [debouncedUserSearch, setDebouncedUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState<string>('all');
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [planModalUser, setPlanModalUser] = useState<AdminUserRecord | null>(null);
+  const [modalPlanCode, setModalPlanCode] = useState<
+    Exclude<AdminSubscriptionPlanInput, 'free' | 'exam_pass_7d'>
+  >('pro');
+  const [modalDuration, setModalDuration] = useState<
+    Exclude<AdminSubscriptionDuration, 'revoke'>
+  >('30d');
+  const [modalReason, setModalReason] = useState('');
+  const [modalConfirmed, setModalConfirmed] = useState(false);
+  const [modalSubmitting, setModalSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   // Tab 4 — Academic Telemetry
   const [telemetry, setTelemetry] = useState<AdminTelemetryOverview | null>(null);
@@ -380,20 +470,22 @@ export function AdminConsoleView() {
     async (target: AdminUserRecord, days: 7 | 30) => {
       setBusyUserId(target.id);
       try {
-        const planCode = days === 7 ? 'exam_pass_7d' : 'pro';
+        const planCode = days === 7 ? 'pass_7d' : 'pro';
+        const duration = days === 7 ? '7d' : '30d';
         const res = await kudulaApi.grantAdminUserSubscription(target.id, {
-          days,
           planCode,
-          note:
+          duration,
+          days,
+          reason:
             days === 7
-              ? 'Oferta Embaixador/Teste (+7 dias — Passe de Exame)'
-              : 'Oferta Professor/Embaixador (+30 dias — Plano Pro)',
+              ? 'Oferta rápida (+7 dias — Passe Intensivo 7 Dias)'
+              : 'Oferta rápida (+30 dias — Plano Pro)',
         });
         setUsers((prev) => prev.map((u) => (u.id === target.id ? res.data : u)));
         pushToast({
           tone: 'success',
           title: `Subscrição estendida (+${days} dias)`,
-          description: `${target.name} · ${res.data.planName} até ${formatShortDate(res.data.planExpiresAt)}`,
+          description: `${target.name} · ${formatPlanShortLabel(res.data.planCode)} até ${formatNumericDate(res.data.planExpiresAt)}`,
         });
         loadOverview();
       } catch (err) {
@@ -408,6 +500,108 @@ export function AdminConsoleView() {
     },
     [pushToast, loadOverview],
   );
+
+  const openPlanModal = useCallback((target: AdminUserRecord) => {
+    const initialPlan: Exclude<AdminSubscriptionPlanInput, 'free' | 'exam_pass_7d'> =
+      target.planCode === 'premium'
+        ? 'premium'
+        : target.planCode === 'pro'
+          ? 'pro'
+          : target.planCode === 'essential'
+            ? 'essential'
+            : target.planCode === 'exam_pass_7d'
+              ? 'pass_7d'
+              : target.role === 'admin'
+                ? 'premium'
+                : 'pro';
+    setPlanModalUser(target);
+    setModalPlanCode(initialPlan);
+    setModalDuration(target.isUnlimited ? 'unlimited' : '30d');
+    setModalReason('');
+    setModalConfirmed(false);
+    setModalError(null);
+  }, []);
+
+  const closePlanModal = useCallback(() => {
+    if (modalSubmitting) return;
+    setPlanModalUser(null);
+    setModalError(null);
+  }, [modalSubmitting]);
+
+  const handleSubmitManagedPlan = useCallback(async () => {
+    if (!planModalUser) return;
+    const trimmedReason = modalReason.trim();
+    const isElevated = modalPlanCode === 'premium' || modalDuration === 'unlimited';
+
+    if (trimmedReason.length < 5) {
+      setModalError('Indique um motivo claro com pelo menos 5 caracteres para o registo de auditoria.');
+      return;
+    }
+    if (isElevated && !modalConfirmed) {
+      setModalError(
+        'Confirme a caixa de autorização administrativa para atribuir o plano Premium ou acesso Ilimitado.',
+      );
+      return;
+    }
+
+    setModalSubmitting(true);
+    setModalError(null);
+    try {
+      const res = await kudulaApi.grantAdminUserSubscription(planModalUser.id, {
+        planCode: modalPlanCode,
+        duration: modalDuration,
+        reason: trimmedReason,
+        confirmed: modalConfirmed,
+      });
+      setUsers((prev) => prev.map((u) => (u.id === planModalUser.id ? res.data : u)));
+      const shortPlan = formatPlanShortLabel(res.data.planCode);
+      pushToast({
+        tone: 'success',
+        title: res.data.isUnlimited
+          ? `${shortPlan} · Acesso Ilimitado atribuído`
+          : `Plano ${shortPlan} atribuído com sucesso`,
+        description: res.data.isUnlimited
+          ? `${planModalUser.name} tem agora acesso vitalício auditado.`
+          : `${planModalUser.name} · Ativo até ${formatNumericDate(res.data.planExpiresAt)}`,
+      });
+      setPlanModalUser(null);
+      loadOverview();
+    } catch (err) {
+      setModalError(extractErrorMessage(err, 'Não foi possível guardar a alteração do plano.'));
+    } finally {
+      setModalSubmitting(false);
+    }
+  }, [planModalUser, modalPlanCode, modalDuration, modalReason, modalConfirmed, pushToast, loadOverview]);
+
+  const handleRevokeManagedPlan = useCallback(async () => {
+    if (!planModalUser) return;
+    const trimmedReason =
+      modalReason.trim().length >= 5
+        ? modalReason.trim()
+        : 'Revogação administrativa — regresso ao plano Gratuito (free).';
+
+    setModalSubmitting(true);
+    setModalError(null);
+    try {
+      const res = await kudulaApi.grantAdminUserSubscription(planModalUser.id, {
+        planCode: 'free',
+        duration: 'revoke',
+        reason: trimmedReason,
+      });
+      setUsers((prev) => prev.map((u) => (u.id === planModalUser.id ? res.data : u)));
+      pushToast({
+        tone: 'warning',
+        title: 'Plano revogado — regresso ao Gratuito',
+        description: `${planModalUser.name} foi reposto para o plano Gratuito (free) com registo em auditoria.`,
+      });
+      setPlanModalUser(null);
+      loadOverview();
+    } catch (err) {
+      setModalError(extractErrorMessage(err, 'Não foi possível revogar a subscrição.'));
+    } finally {
+      setModalSubmitting(false);
+    }
+  }, [planModalUser, modalReason, pushToast, loadOverview]);
 
   const handleExportCsv = useCallback(async () => {
     setExportingCsv(true);
@@ -1084,28 +1278,57 @@ export function AdminConsoleView() {
                             </select>
                           </td>
                           <td className="px-3 py-3">
-                            <div className="text-xs font-medium text-[var(--color-text-primary)]">
-                              {row.planName}
-                            </div>
-                            <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
-                              <span className={`font-semibold ${subMeta.toneClass}`}>
-                                {subMeta.label}
-                              </span>
-                              {row.planExpiresAt && ` · até ${formatShortDate(row.planExpiresAt)}`}
-                              {row.subscriptionSource === 'admin_grant' && ' · Oferta Admin'}
-                            </div>
+                            {(() => {
+                              const shortLabel = formatPlanShortLabel(row.planCode);
+                              const isLifetime =
+                                row.isUnlimited ||
+                                (row.planStatus === 'active' &&
+                                  row.planCode !== 'free' &&
+                                  !row.planExpiresAt);
+
+                              if (isLifetime) {
+                                return (
+                                  <div>
+                                    <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                      <Crown className="h-3 w-3 shrink-0" />
+                                      <span>{shortLabel} · Ilimitado</span>
+                                    </span>
+                                    <div className="mt-1 text-[11px] text-[var(--color-text-muted)]">
+                                      Acesso vitalício
+                                      {row.subscriptionSource === 'admin_grant' && ' · Oferta Admin'}
+                                    </div>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <div>
+                                  <div className="text-xs font-semibold text-[var(--color-text-primary)]">
+                                    {shortLabel}
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                                    <span className={`font-semibold ${subMeta.toneClass}`}>
+                                      {subMeta.label}
+                                    </span>
+                                    {row.planExpiresAt &&
+                                      ` · até ${formatNumericDate(row.planExpiresAt)}`}
+                                    {row.subscriptionSource === 'admin_grant' && ' · Oferta Admin'}
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-[var(--color-text-primary)]">
                             {formatNumber(row.documentsCount)}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleGrantSubscription(row, 7)}
-                                title="Atribuir ou estender +7 dias (Passe de Exame gratuito)"
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
+                                title="Atribuir ou estender +7 dias (Passe Intensivo 7 Dias)"
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2 py-1 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
                               >
                                 <Gift className="h-3 w-3" />
                                 +7d
@@ -1114,11 +1337,21 @@ export function AdminConsoleView() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => handleGrantSubscription(row, 30)}
-                                title="Atribuir ou estender +30 dias (Plano Pro gratuito para professores e embaixadores)"
-                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 py-1 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
+                                title="Atribuir ou estender +30 dias (Plano Pro)"
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2 py-1 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-action-primary)] disabled:opacity-50 cursor-pointer"
                               >
                                 <Gift className="h-3 w-3" />
                                 +30d
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => openPlanModal(row)}
+                                title="Gerir plano completo (Essential, Pro, Premium, Vitalício ou Revogar)"
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--color-action-primary)]/40 bg-[var(--color-action-primary)]/8 px-2.5 py-1 text-xs font-medium text-[var(--color-action-primary)] hover:bg-[var(--color-action-primary)] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                              >
+                                <Crown className="h-3 w-3" />
+                                Gerir Plano
                               </button>
                             </div>
                           </td>
@@ -1436,6 +1669,282 @@ export function AdminConsoleView() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Managed Subscription Assignment & Revocation Modal ("Gerir Plano") */}
+      {planModalUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Gerir plano de ${planModalUser.name}`}
+        >
+          <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] shadow-xl">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-default)] px-5 py-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+                  <Crown className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                  <span>Atribuição Administrativa Auditada</span>
+                </div>
+                <h3 className="mt-1 truncate text-base font-semibold text-[var(--color-text-primary)]">
+                  Gerir Plano · {planModalUser.name}
+                </h3>
+                <p className="mt-0.5 truncate text-xs text-[var(--color-text-secondary)]">
+                  {planModalUser.email} · Perfil:{' '}
+                  <span className="font-mono font-medium">{planModalUser.role}</span> · Atual:{' '}
+                  <span className="font-medium text-[var(--color-text-primary)]">
+                    {formatPlanShortLabel(planModalUser.planCode)}
+                    {planModalUser.isUnlimited
+                      ? ' (Ilimitado)'
+                      : planModalUser.planExpiresAt
+                        ? ` (até ${formatNumericDate(planModalUser.planExpiresAt)})`
+                        : ''}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={modalSubmitting}
+                onClick={closePlanModal}
+                className="rounded-lg p-1.5 text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                aria-label="Fechar modal Gerir Plano"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+              {/* 1. Plan selector */}
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                  1. Seletor de Plano (<span className="font-mono font-normal">plan_code</span>)
+                </label>
+                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {MANAGE_PLAN_OPTIONS.map((plan) => {
+                    const selected = modalPlanCode === plan.code;
+                    return (
+                      <button
+                        key={plan.code}
+                        type="button"
+                        disabled={modalSubmitting}
+                        onClick={() => {
+                          setModalPlanCode(plan.code);
+                          setModalError(null);
+                        }}
+                        className={`flex flex-col items-start rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                          selected
+                            ? plan.elevated
+                              ? 'border-amber-500 bg-amber-500/10 text-[var(--color-text-primary)]'
+                              : 'border-[var(--color-action-primary)] bg-[var(--color-action-primary)]/10 text-[var(--color-text-primary)]'
+                            : 'border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[var(--color-text-primary)]">
+                            {plan.label}
+                          </span>
+                          <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                            {plan.code}
+                          </span>
+                        </div>
+                        <span className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                          {plan.subtitle}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Duration / Modality */}
+              <div>
+                <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                  2. Duração / Modalidade de Acesso
+                </label>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {MANAGE_DURATION_OPTIONS.map((opt) => {
+                    const selected = modalDuration === opt.value;
+                    const isUnlimitedOpt = opt.value === 'unlimited';
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        disabled={modalSubmitting}
+                        onClick={() => {
+                          setModalDuration(opt.value);
+                          setModalError(null);
+                        }}
+                        className={`flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
+                          isUnlimitedOpt ? 'col-span-2 sm:col-span-3' : ''
+                        } ${
+                          selected
+                            ? isUnlimitedOpt
+                              ? 'border-amber-500 bg-amber-500/12 text-[var(--color-text-primary)]'
+                              : 'border-[var(--color-action-primary)] bg-[var(--color-action-primary)]/10 text-[var(--color-text-primary)]'
+                            : 'border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] hover:border-[var(--color-text-muted)]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-primary)]">
+                          {isUnlimitedOpt && <InfinityIcon className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />}
+                          {opt.label}
+                        </span>
+                        <span className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                          {opt.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Mandatory Reason */}
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="admin-plan-reason"
+                    className="text-xs font-semibold text-[var(--color-text-primary)]"
+                  >
+                    3. Motivo / Justificação da Concessão{' '}
+                    <span className="text-rose-600 dark:text-rose-400">*</span>
+                  </label>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      modalReason.trim().length >= 5
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-[var(--color-text-muted)]'
+                    }`}
+                  >
+                    {modalReason.trim().length}/5 mín.
+                  </span>
+                </div>
+                <textarea
+                  id="admin-plan-reason"
+                  rows={2}
+                  maxLength={300}
+                  disabled={modalSubmitting}
+                  value={modalReason}
+                  onChange={(e) => {
+                    setModalReason(e.target.value);
+                    setModalError(null);
+                  }}
+                  placeholder="Ex.: Conta Oficial Admin, Embaixador ISPTEC, Parceiro Docente, Compensação de Suporte..."
+                  className="mt-1.5 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 py-2 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {[
+                    'Conta Oficial Admin',
+                    'Embaixador ISPTEC',
+                    'Parceiro Docente',
+                    'Compensação de Suporte',
+                  ].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      disabled={modalSubmitting}
+                      onClick={() => {
+                        setModalReason(preset);
+                        setModalError(null);
+                      }}
+                      className="rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/60 px-2 py-0.5 text-[11px] text-[var(--color-text-secondary)] hover:border-[var(--color-action-primary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Elevated privilege warning + mandatory confirmation checkbox */}
+              {(modalPlanCode === 'premium' || modalDuration === 'unlimited') && (
+                <div className="rounded-lg border border-amber-500/45 bg-amber-500/10 p-3.5">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <div className="min-w-0 text-xs">
+                      <p className="font-semibold text-amber-900 dark:text-amber-200">
+                        Aviso de Privilégio Elevado — Registo em Auditoria
+                      </p>
+                      <p className="mt-1 text-amber-900/85 dark:text-amber-200/85">
+                        {modalDuration === 'unlimited'
+                          ? 'O acesso Ilimitado / Vitalício não possui data de expiração e remove limites operacionais. Destina-se exclusivamente a administradores e embaixadores/parceiros autorizados.'
+                          : 'O Plano Premium é o nível máximo da Kudula Learning Studio. Esta atribuição manual ficará registada de forma imutável em admin_audit_logs.'}
+                      </p>
+                      {modalDuration === 'unlimited' && planModalUser.role !== 'admin' && (
+                        <p className="mt-1 font-medium text-amber-900 dark:text-amber-200">
+                          Nota: esta conta tem o perfil{' '}
+                          <span className="font-mono">{planModalUser.role}</span> (não-admin).
+                          Confirme que se trata de um embaixador ou parceiro autorizado.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <label className="mt-3 flex cursor-pointer items-start gap-2.5 border-t border-amber-500/25 pt-2.5 text-xs text-[var(--color-text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={modalConfirmed}
+                      disabled={modalSubmitting}
+                      onChange={(e) => {
+                        setModalConfirmed(e.target.checked);
+                        setModalError(null);
+                      }}
+                      className="mt-0.5 h-4 w-4 rounded border-amber-600 accent-amber-600"
+                    />
+                    <span className="font-medium leading-snug">
+                      Confirmo que esta atribuição manual de plano está autorizada pela
+                      administração da Kudula.
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {modalError && (
+                <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  {modalError}
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex flex-col-reverse gap-2 border-t border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/35 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                disabled={modalSubmitting || planModalUser.planCode === 'free'}
+                onClick={handleRevokeManagedPlan}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/8 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-500/15 disabled:opacity-45 dark:text-rose-300 cursor-pointer"
+                title="Remove o plano actual ou acesso vitalício e devolve o utilizador ao plano Gratuito"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Revogar / Voltar ao Gratuito (free)
+              </button>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={modalSubmitting}
+                  onClick={closePlanModal}
+                  className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    modalSubmitting ||
+                    modalReason.trim().length < 5 ||
+                    ((modalPlanCode === 'premium' || modalDuration === 'unlimited') &&
+                      !modalConfirmed)
+                  }
+                  onClick={handleSubmitManagedPlan}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-4 py-2 text-xs font-medium text-white hover:bg-[var(--color-action-primary-hover)] disabled:opacity-50 cursor-pointer"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {modalSubmitting ? 'A gravar...' : 'Confirmar & Aplicar Plano'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
