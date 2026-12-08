@@ -2538,6 +2538,7 @@ export interface AdminOverviewMetrics {
 
 export interface AdminUserRecord {
   id: string;
+  memberNumber: number | null;
   name: string;
   email: string;
   phone: string | null;

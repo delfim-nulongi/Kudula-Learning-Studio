@@ -836,6 +836,9 @@ export function AdminConsoleView() {
                             <td className="px-3 py-3">
                               <div className="text-xs font-medium text-[var(--color-text-primary)]">
                                 {proof.planName}
+                                <span className="ml-1.5 font-mono text-[11px] font-normal text-[var(--color-text-muted)]">
+                                  · {proof.planId}
+                                </span>
                               </div>
                               <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)] tabular-nums">
                                 {formatDateTime(proof.createdAt)}
@@ -1008,7 +1011,7 @@ export function AdminConsoleView() {
               <table className="min-w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/50 text-xs font-medium text-[var(--color-text-muted)]">
-                    <th className="px-4 py-3">Utilizador</th>
+                    <th className="px-4 py-3">Membro / Utilizador</th>
                     <th className="px-3 py-3">Contacto</th>
                     <th className="px-3 py-3">Perfil (Role)</th>
                     <th className="px-3 py-3">Subscrição</th>
@@ -1034,20 +1037,27 @@ export function AdminConsoleView() {
                       const isSelf = row.id === user.id;
                       const isBusy = busyUserId === row.id;
                       const subMeta = planStatusMeta(row.planStatus);
+                      const memberTag =
+                        row.memberNumber !== null
+                          ? `#${String(row.memberNumber).padStart(4, '0')}`
+                          : '—';
 
                       return (
                         <tr key={row.id} className="align-middle hover:bg-[var(--color-bg-subtle)]/35">
                           <td className="px-4 py-3">
-                            <div className="font-medium text-[var(--color-text-primary)]">
-                              {row.name}
+                            <div className="flex items-center gap-2 font-medium text-[var(--color-text-primary)]">
+                              <span className="font-mono text-xs font-semibold tabular-nums text-[var(--color-action-primary)]">
+                                {memberTag}
+                              </span>
+                              <span>{row.name}</span>
                               {isSelf && (
-                                <span className="ml-1.5 text-[11px] font-normal text-[var(--color-text-muted)]">
+                                <span className="text-[11px] font-normal text-[var(--color-text-muted)]">
                                   (tu)
                                 </span>
                               )}
                             </div>
                             <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
-                              {row.id.slice(0, 14)} · {formatShortDate(row.createdAt)}
+                              {row.id} · {formatShortDate(row.createdAt)}
                             </div>
                           </td>
                           <td className="px-3 py-3 text-xs text-[var(--color-text-secondary)]">

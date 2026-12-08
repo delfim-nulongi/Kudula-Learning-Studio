@@ -120,6 +120,7 @@ import {
   listAdminUsers,
   updateAdminUserRole,
 } from '../services/adminService.ts';
+import { getSupabaseServiceConfig } from '../services/supabaseAccountPersistence.ts';
 import {
   generateAnalysisSynthesis,
   generateComparisonMatrix,
@@ -711,28 +712,53 @@ export function createV1Router(): Router {
           detail: 'Inicie sessão novamente para continuar.',
         });
       }
+      let dbRole: string | null = null;
       if (isDatabaseReady()) {
         try {
           const roleRes = await dbQuery<{ role: string | null }>(
             `SELECT role FROM public.users WHERE id = $1 LIMIT 1`,
             [active.user.id],
           );
-          const dbRole = roleRes.rows[0]?.role;
-          if (
-            dbRole &&
-            (dbRole === 'student' ||
-              dbRole === 'teacher' ||
-              dbRole === 'educator' ||
-              dbRole === 'researcher' ||
-              dbRole === 'admin') &&
-            dbRole !== active.user.role
-          ) {
-            foundationStore.userRepo.updateRole(active.user.id, dbRole);
-            active.user = { ...active.user, role: dbRole };
-          }
+          dbRole = roleRes.rows[0]?.role ?? null;
         } catch {
           // Keep cached user role if transient DB lookup fails
         }
+      } else {
+        const supabaseCfg = getSupabaseServiceConfig();
+        if (supabaseCfg) {
+          try {
+            const isJwt = supabaseCfg.serviceRoleKey.split('.').length === 3;
+            const headers: Record<string, string> = {
+              apikey: supabaseCfg.serviceRoleKey,
+              Accept: 'application/json',
+            };
+            if (isJwt) {
+              headers.Authorization = `Bearer ${supabaseCfg.serviceRoleKey}`;
+            }
+            const roleRes = await fetch(
+              `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(active.user.id)}&select=role&limit=1`,
+              { method: 'GET', headers },
+            );
+            if (roleRes.ok) {
+              const rows = (await roleRes.json().catch(() => [])) as Array<{ role?: string | null }>;
+              dbRole = rows[0]?.role ?? null;
+            }
+          } catch {
+            // Keep cached user role if transient REST lookup fails
+          }
+        }
+      }
+      if (
+        dbRole &&
+        (dbRole === 'student' ||
+          dbRole === 'teacher' ||
+          dbRole === 'educator' ||
+          dbRole === 'researcher' ||
+          dbRole === 'admin') &&
+        dbRole !== active.user.role
+      ) {
+        foundationStore.userRepo.updateRole(active.user.id, dbRole);
+        active.user = { ...active.user, role: dbRole };
       }
       sendEnvelope(res, 200, active);
     } catch (err) {

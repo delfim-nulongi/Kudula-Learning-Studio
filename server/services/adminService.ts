@@ -1,18 +1,21 @@
 /**
  * Kudula Learning Studio — Admin Console Service
  *
- * Strictly parameterized PostgreSQL queries against real tables:
- * - public.users
+ * Strictly parameterized PostgreSQL queries (and Supabase Service Role REST fallback
+ * when `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` are configured without a direct PG pool)
+ * against the real tables:
+ * - public.users (including member_number, role, plan_*)
  * - public.user_subscriptions
  * - public.payment_proofs
  * - public.documents
  * - public.studio_sessions
- * - public.billing_usage_events
- * - public.learning_telemetry_events (and optional public.learning_telemetry if present)
- * - public.lesson_progress
- * - public.courses / public.course_lessons
+ * - public.billing_usage_events (column: event_type)
+ * - public.learning_telemetry_events (columns: user_id, course_id, lesson_id, event_type, result, duration_ms, timestamp)
+ * - public.lesson_progress (columns: owner_id, status, best_quiz_score_percent)
+ * - public.courses (column: owner_id, topic, title) / public.course_lessons
  */
 import type {
+  AdminDailySignupPoint,
   AdminDisciplineStat,
   AdminOverviewMetrics,
   AdminPlanBreakdownItem,
@@ -28,9 +31,10 @@ import type {
 } from '../../src/types/contracts.ts';
 import { dbQuery, isDatabaseReady, withDbTransaction } from '../db/postgres.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
-import { structuredLogger } from './logger.ts';
 import { foundationStore } from '../repositories/store.ts';
+import { structuredLogger } from './logger.ts';
 import { PLAN_RULES, syncMemorySubscription } from './monetizationService.ts';
+import { getSupabaseServiceConfig, type SupabaseRestConfig } from './supabaseAccountPersistence.ts';
 
 const TEST_EMAIL_DOMAIN = '@kudula.ao';
 
@@ -100,10 +104,58 @@ function toInt(value: number | string | null | undefined): number {
   return 0;
 }
 
+function toNullableInt(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
+}
+
 function toNullableFloat(value: number | string | null | undefined): number | null {
   if (value === null || value === undefined) return null;
   const parsed = typeof value === 'number' ? value : Number.parseFloat(value);
   return Number.isFinite(parsed) ? Math.round(parsed * 10) / 10 : null;
+}
+
+function parseScoreFromTelemetryResult(result: string | null | undefined): number | null {
+  if (!result) return null;
+  const match = String(result).match(/(\d+(?:\.\d+)?)\s*%?/);
+  if (!match) return null;
+  const num = Number.parseFloat(match[1]);
+  if (!Number.isFinite(num) || num < 0 || num > 100) return null;
+  return Math.round(num * 10) / 10;
+}
+
+function buildRestHeaders(serviceRoleKey: string, prefer?: string): Record<string, string> {
+  const isJwt = serviceRoleKey.split('.').length === 3;
+  const headers: Record<string, string> = {
+    apikey: serviceRoleKey,
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
+  if (isJwt) {
+    headers.Authorization = `Bearer ${serviceRoleKey}`;
+  }
+  if (prefer) {
+    headers.Prefer = prefer;
+  }
+  return headers;
+}
+
+async function supabaseRestSelect<T>(
+  cfg: SupabaseRestConfig,
+  pathWithQuery: string,
+): Promise<T[]> {
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/${pathWithQuery}`, {
+      method: 'GET',
+      headers: buildRestHeaders(cfg.serviceRoleKey),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => []);
+    return Array.isArray(data) ? (data as T[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -121,8 +173,18 @@ export function escapeCsvCell(value: string | number | boolean | null | undefine
   return str;
 }
 
+function buildLast7DaysSkeleton(): Map<string, number> {
+  const map = new Map<string, number>();
+  const now = new Date();
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    map.set(d.toISOString().slice(0, 10), 0);
+  }
+  return map;
+}
+
 /**
- * Tab 1 — Real-time pitch metrics from PostgreSQL.
+ * Tab 1 — Real-time pitch metrics from PostgreSQL or Supabase REST.
  */
 export async function getAdminOverviewMetrics(
   includeTestAccounts: boolean,
@@ -170,7 +232,7 @@ export async function getAdminOverviewMetrics(
         `SELECT COUNT(*) AS exam_generations
          FROM public.billing_usage_events e
          JOIN public.users u ON u.id = e.user_id
-         WHERE e.event_kind IN ('exam_solve', 'exam_material')
+         WHERE e.event_type IN ('exam_solve', 'exam_material')
            AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')`,
         [includeTestAccounts],
       ),
@@ -292,7 +354,141 @@ export async function getAdminOverviewMetrics(
     };
   }
 
-  // Fallback for local/test environments without PostgreSQL
+  // Supabase Service Role REST API path (works live even without DATABASE_URL pool)
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    const [usersRows, docsRows, billingEventsRows, sessionsRows, telemetryRows, proofsRows, subsRows] =
+      await Promise.all([
+        supabaseRestSelect<{
+          id: string;
+          email: string;
+          created_at: string;
+          plan_code?: string | null;
+          plan_status?: string | null;
+          plan_expires_at?: string | null;
+        }>(supabaseCfg, 'users?select=id,email,created_at,plan_code,plan_status,plan_expires_at&limit=5000'),
+        supabaseRestSelect<{ id: string; owner_id: string }>(
+          supabaseCfg,
+          'documents?select=id,owner_id&limit=10000',
+        ),
+        supabaseRestSelect<{ id: string; user_id: string; event_type: string }>(
+          supabaseCfg,
+          'billing_usage_events?select=id,user_id,event_type&event_type=in.(exam_solve,exam_material)&limit=10000',
+        ),
+        supabaseRestSelect<{ id: string; owner_id: string }>(
+          supabaseCfg,
+          'studio_sessions?select=id,owner_id&limit=10000',
+        ),
+        supabaseRestSelect<{ id: string; user_id: string }>(
+          supabaseCfg,
+          'learning_telemetry_events?select=id,user_id&limit=10000',
+        ),
+        supabaseRestSelect<{
+          id: string;
+          user_id: string;
+          plan_id: string;
+          amount_kz: number;
+          status: string;
+        }>(supabaseCfg, 'payment_proofs?select=id,user_id,plan_id,amount_kz,status&limit=5000'),
+        supabaseRestSelect<{
+          user_id: string;
+          plan_code: string;
+          status: string;
+          expires_at: string | null;
+        }>(supabaseCfg, 'user_subscriptions?select=user_id,plan_code,status,expires_at&limit=5000'),
+      ]);
+
+    const realUsers = usersRows.filter((u) => !isTestEmail(u.email));
+    const testUsers = usersRows.filter((u) => isTestEmail(u.email));
+    const scopedUsers = includeTestAccounts ? usersRows : realUsers;
+    const scopedUserIds = new Set(scopedUsers.map((u) => u.id));
+    const nowMs = Date.now();
+    const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
+
+    const dailyMap = buildLast7DaysSkeleton();
+    let newUsersLast7Days = 0;
+    for (const u of scopedUsers) {
+      const ts = Date.parse(u.created_at);
+      if (Number.isFinite(ts) && ts >= sevenDaysAgo) {
+        newUsersLast7Days += 1;
+      }
+      const dayKey = (u.created_at || '').slice(0, 10);
+      if (dailyMap.has(dayKey)) {
+        dailyMap.set(dayKey, (dailyMap.get(dayKey) ?? 0) + 1);
+      }
+    }
+
+    const activeByPlan = new Map<MonetizationPlanId, number>();
+    const revByPlan = new Map<MonetizationPlanId, number>();
+    let activeSubscriptionsCount = 0;
+
+    if (subsRows.length > 0) {
+      for (const s of subsRows) {
+        if (!scopedUserIds.has(s.user_id)) continue;
+        const code = normalizePlanCode(s.plan_code);
+        const notExpired = !s.expires_at || Date.parse(s.expires_at) > nowMs;
+        if (s.status === 'active' && code !== 'free' && notExpired) {
+          activeSubscriptionsCount += 1;
+          activeByPlan.set(code, (activeByPlan.get(code) ?? 0) + 1);
+        }
+      }
+    } else {
+      for (const u of scopedUsers) {
+        const code = normalizePlanCode(u.plan_code);
+        const notExpired = !u.plan_expires_at || Date.parse(u.plan_expires_at) > nowMs;
+        if (u.plan_status === 'active' && code !== 'free' && notExpired) {
+          activeSubscriptionsCount += 1;
+          activeByPlan.set(code, (activeByPlan.get(code) ?? 0) + 1);
+        }
+      }
+    }
+
+    let confirmedRevenueKz = 0;
+    let pendingProofsCount = 0;
+    for (const p of proofsRows) {
+      if (!scopedUserIds.has(p.user_id)) continue;
+      if (p.status === 'approved') {
+        const amt = toInt(p.amount_kz);
+        confirmedRevenueKz += amt;
+        const code = normalizePlanCode(p.plan_id);
+        revByPlan.set(code, (revByPlan.get(code) ?? 0) + amt);
+      } else if (p.status === 'pending_verification') {
+        pendingProofsCount += 1;
+      }
+    }
+
+    const planCodes: MonetizationPlanId[] = ['exam_pass_7d', 'essential', 'pro', 'premium'];
+    const planBreakdown: AdminPlanBreakdownItem[] = planCodes.map((code) => ({
+      planCode: code,
+      planName: PLAN_LABELS[code],
+      activeCount: activeByPlan.get(code) ?? 0,
+      revenueKz: revByPlan.get(code) ?? 0,
+    }));
+
+    const dailySignups7d: AdminDailySignupPoint[] = Array.from(dailyMap.entries()).map(
+      ([date, count]) => ({ date, count }),
+    );
+
+    return {
+      includeTestAccounts,
+      totalUsers: scopedUsers.length,
+      realUsersCount: realUsers.length,
+      testUsersCount: testUsers.length,
+      newUsersLast7Days,
+      totalDocuments: docsRows.filter((d) => scopedUserIds.has(d.owner_id)).length,
+      examModeGenerations: billingEventsRows.filter((e) => scopedUserIds.has(e.user_id)).length,
+      studioSessionsCount: sessionsRows.filter((s) => scopedUserIds.has(s.owner_id)).length,
+      telemetryEventsCount: telemetryRows.filter((t) => scopedUserIds.has(t.user_id)).length,
+      confirmedRevenueKz,
+      activeSubscriptionsCount,
+      pendingProofsCount,
+      planBreakdown,
+      dailySignups7d,
+      generatedAt: nowIso,
+    };
+  }
+
+  // Fallback for local/test environments without PostgreSQL or Supabase
   const allUsers = foundationStore.userRepo.listAll();
   const realUsers = allUsers.filter((u) => !isTestEmail(u.email));
   const testUsers = allUsers.filter((u) => isTestEmail(u.email));
@@ -332,7 +528,7 @@ export async function getAdminOverviewMetrics(
 }
 
 /**
- * Tab 3 — Searchable user directory with roles and active subscriptions.
+ * Tab 3 — Searchable user directory with id, member_number, roles, and active subscriptions.
  */
 export async function listAdminUsers(params: {
   search?: string;
@@ -343,7 +539,9 @@ export async function listAdminUsers(params: {
 }): Promise<AdminUsersListResponse> {
   const search = params.search?.trim() || '';
   const roleFilter =
-    params.role && params.role !== 'all' && ['student', 'teacher', 'educator', 'researcher', 'admin'].includes(params.role)
+    params.role &&
+    params.role !== 'all' &&
+    ['student', 'teacher', 'educator', 'researcher', 'admin'].includes(params.role)
       ? params.role
       : null;
   const limit = Math.min(Math.max(params.limit ?? 100, 1), 250);
@@ -363,11 +561,13 @@ export async function listAdminUsers(params: {
              OR u.name ILIKE $3
              OR u.email ILIKE $3
              OR COALESCE(u.phone, '') ILIKE $3
+             OR CAST(COALESCE(u.member_number, 0) AS TEXT) ILIKE $3
            )`,
         [params.includeTestAccounts, roleFilter, searchLike],
       ),
       dbQuery<{
         id: string;
+        member_number: number | string | null;
         name: string;
         email: string;
         phone: string | null;
@@ -383,6 +583,7 @@ export async function listAdminUsers(params: {
       }>(
         `SELECT
            u.id,
+           u.member_number,
            u.name,
            u.email,
            u.phone,
@@ -404,6 +605,7 @@ export async function listAdminUsers(params: {
              OR u.name ILIKE $3
              OR u.email ILIKE $3
              OR COALESCE(u.phone, '') ILIKE $3
+             OR CAST(COALESCE(u.member_number, 0) AS TEXT) ILIKE $3
            )
          ORDER BY u.created_at DESC
          LIMIT $4 OFFSET $5`,
@@ -426,6 +628,7 @@ export async function listAdminUsers(params: {
 
       return {
         id: row.id,
+        memberNumber: toNullableInt(row.member_number),
         name: row.name,
         email: row.email,
         phone: row.phone,
@@ -450,7 +653,101 @@ export async function listAdminUsers(params: {
     };
   }
 
-  // Memory fallback
+  // Supabase Service Role REST API path
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    const [usersRows, subsRows, docsRows] = await Promise.all([
+      supabaseRestSelect<{
+        id: string;
+        member_number?: number | null;
+        name: string;
+        email: string;
+        phone?: string | null;
+        role: string;
+        institution?: string | null;
+        created_at: string;
+        plan_code?: string | null;
+        plan_status?: string | null;
+        plan_started_at?: string | null;
+        plan_expires_at?: string | null;
+      }>(
+        supabaseCfg,
+        'users?select=id,member_number,name,email,phone,role,institution,created_at,plan_code,plan_status,plan_started_at,plan_expires_at&order=created_at.desc&limit=5000',
+      ),
+      supabaseRestSelect<{
+        user_id: string;
+        plan_code: string;
+        status: string;
+        source?: string | null;
+        started_at?: string | null;
+        expires_at?: string | null;
+      }>(
+        supabaseCfg,
+        'user_subscriptions?select=user_id,plan_code,status,source,started_at,expires_at&limit=5000',
+      ),
+      supabaseRestSelect<{ owner_id: string }>(supabaseCfg, 'documents?select=owner_id&limit=10000'),
+    ]);
+
+    const subMap = new Map(subsRows.map((s) => [s.user_id, s]));
+    const docCounts = new Map<string, number>();
+    for (const d of docsRows) {
+      docCounts.set(d.owner_id, (docCounts.get(d.owner_id) ?? 0) + 1);
+    }
+
+    const searchLower = search.toLowerCase();
+    const nowMs = Date.now();
+    const filtered = usersRows
+      .filter((u) => params.includeTestAccounts || !isTestEmail(u.email))
+      .filter((u) => !roleFilter || u.role === roleFilter)
+      .filter((u) => {
+        if (!searchLower) return true;
+        return (
+          (u.name || '').toLowerCase().includes(searchLower) ||
+          (u.email || '').toLowerCase().includes(searchLower) ||
+          (u.phone || '').toLowerCase().includes(searchLower) ||
+          String(u.member_number ?? '').includes(searchLower)
+        );
+      });
+
+    const sliced = filtered.slice(offset, offset + limit);
+    return {
+      items: sliced.map((row) => {
+        const sub = subMap.get(row.id);
+        const planCode = normalizePlanCode(sub?.plan_code ?? row.plan_code);
+        let planStatus = normalizePlanStatus(sub?.status ?? row.plan_status);
+        const expiresAt = toIso(sub?.expires_at ?? row.plan_expires_at);
+        if (
+          (planStatus === 'active' || planStatus === 'pending_verification') &&
+          expiresAt &&
+          Date.parse(expiresAt) <= nowMs
+        ) {
+          planStatus = 'expired';
+        }
+        return {
+          id: row.id,
+          memberNumber: toNullableInt(row.member_number),
+          name: row.name,
+          email: row.email,
+          phone: row.phone ?? null,
+          role: normalizeRole(row.role),
+          institution: row.institution ?? '',
+          createdAt: toIso(row.created_at) ?? new Date().toISOString(),
+          planCode,
+          planName: PLAN_LABELS[planCode],
+          planStatus,
+          planStartedAt: toIso(sub?.started_at ?? row.plan_started_at),
+          planExpiresAt: expiresAt,
+          subscriptionSource: sub?.source ?? null,
+          documentsCount: docCounts.get(row.id) ?? 0,
+          isTestAccount: isTestEmail(row.email),
+        };
+      }),
+      total: filtered.length,
+      includeTestAccounts: params.includeTestAccounts,
+    };
+  }
+
+  // Memory fallback (CI / NODE_ENV=test)
   const searchLower = search.toLowerCase();
   const filtered = foundationStore.userRepo
     .listAll()
@@ -461,7 +758,8 @@ export async function listAdminUsers(params: {
       return (
         u.name.toLowerCase().includes(searchLower) ||
         u.email.toLowerCase().includes(searchLower) ||
-        (u.phone ?? '').toLowerCase().includes(searchLower)
+        (u.phone ?? '').toLowerCase().includes(searchLower) ||
+        String(u.memberNumber ?? '').includes(searchLower)
       );
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -470,6 +768,7 @@ export async function listAdminUsers(params: {
   return {
     items: sliced.map((u) => ({
       id: u.id,
+      memberNumber: u.memberNumber ?? null,
       name: u.name,
       email: u.email,
       phone: u.phone ?? null,
@@ -517,23 +816,16 @@ export async function updateAdminUserRole(params: {
   }
 
   const isNextAdmin = params.nextRole === 'admin';
+  const nowIso = new Date().toISOString();
 
   if (isDatabaseReady()) {
-    const res = await dbQuery<{
-      id: string;
-      name: string;
-      email: string;
-      phone: string | null;
-      role: string;
-      institution: string;
-      created_at: Date | string;
-    }>(
+    const res = await dbQuery<{ id: string }>(
       `UPDATE public.users
        SET role = $2,
            is_admin = $3,
            updated_at = NOW()
        WHERE id = $1
-       RETURNING id, name, email, phone, role, institution, created_at`,
+       RETURNING id`,
       [params.targetUserId, params.nextRole, isNextAdmin],
     );
 
@@ -545,6 +837,39 @@ export async function updateAdminUserRole(params: {
         detail: 'Não foi possível localizar o utilizador solicitado.',
       });
     }
+  } else {
+    const supabaseCfg = getSupabaseServiceConfig();
+    if (supabaseCfg) {
+      const res = await fetch(
+        `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(params.targetUserId)}`,
+        {
+          method: 'PATCH',
+          headers: buildRestHeaders(supabaseCfg.serviceRoleKey, 'return=representation'),
+          body: JSON.stringify({
+            role: params.nextRole,
+            is_admin: isNextAdmin,
+            updated_at: nowIso,
+          }),
+        },
+      );
+      if (!res.ok) {
+        throw new ApiProblemError({
+          status: 500,
+          code: 'ADMIN_ROLE_UPDATE_FAILED',
+          title: 'Erro ao atualizar perfil no Supabase',
+          detail: 'Não foi possível persistir o novo perfil na tabela public.users.',
+        });
+      }
+      const rows = (await res.json().catch(() => [])) as Array<{ id: string }>;
+      if (!rows.length) {
+        throw new ApiProblemError({
+          status: 404,
+          code: 'USER_NOT_FOUND',
+          title: 'Utilizador não encontrado',
+          detail: 'Não foi possível localizar o utilizador solicitado.',
+        });
+      }
+    }
   }
 
   // Keep in-memory session user cache synchronized
@@ -555,40 +880,16 @@ export async function updateAdminUserRole(params: {
     meta: { targetUserId: params.targetUserId, nextRole: params.nextRole },
   });
 
-  const refreshed = await listAdminUsers({
-    includeTestAccounts: true,
-    limit: 1,
-    search: foundationStore.userRepo.findById(params.targetUserId)?.email ?? '',
-  });
+  const refreshed = await listAdminUsers({ includeTestAccounts: true, limit: 250 });
   const exact = refreshed.items.find((u) => u.id === params.targetUserId);
   if (exact) return exact;
 
-  const fallback = foundationStore.userRepo.findById(params.targetUserId);
-  if (!fallback) {
-    throw new ApiProblemError({
-      status: 404,
-      code: 'USER_NOT_FOUND',
-      title: 'Utilizador não encontrado',
-      detail: 'Não foi possível localizar o utilizador actualizado.',
-    });
-  }
-  return {
-    id: fallback.id,
-    name: fallback.name,
-    email: fallback.email,
-    phone: fallback.phone ?? null,
-    role: fallback.role,
-    institution: fallback.institution,
-    createdAt: fallback.createdAt,
-    planCode: 'free',
-    planName: PLAN_LABELS.free,
-    planStatus: 'free',
-    planStartedAt: null,
-    planExpiresAt: null,
-    subscriptionSource: null,
-    documentsCount: foundationStore.documentRepo.listByOwner(fallback.id).length,
-    isTestAccount: isTestEmail(fallback.email),
-  };
+  throw new ApiProblemError({
+    status: 404,
+    code: 'USER_NOT_FOUND',
+    title: 'Utilizador não encontrado',
+    detail: 'Não foi possível localizar o utilizador actualizado.',
+  });
 }
 
 /**
@@ -649,7 +950,9 @@ export async function grantAdminUserSubscription(params: {
         ? Date.parse(toIso(userRow.plan_expires_at) || '')
         : NaN;
       const baseMs =
-        userRow.plan_status === 'active' && Number.isFinite(existingExpiresMs) && existingExpiresMs > now.getTime()
+        userRow.plan_status === 'active' &&
+        Number.isFinite(existingExpiresMs) &&
+        existingExpiresMs > now.getTime()
           ? existingExpiresMs
           : now.getTime();
       finalExpiresAtIso = new Date(baseMs + grantMs).toISOString();
@@ -691,8 +994,80 @@ export async function grantAdminUserSubscription(params: {
       );
     });
   } else {
-    const existingUser = foundationStore.userRepo.findById(params.targetUserId);
-    if (!existingUser) {
+    const supabaseCfg = getSupabaseServiceConfig();
+    if (supabaseCfg) {
+      const existingRows = await supabaseRestSelect<{
+        id: string;
+        plan_status?: string | null;
+        plan_expires_at?: string | null;
+      }>(
+        supabaseCfg,
+        `users?id=eq.${encodeURIComponent(params.targetUserId)}&select=id,plan_status,plan_expires_at&limit=1`,
+      );
+      const userRow = existingRows[0];
+      if (!userRow) {
+        throw new ApiProblemError({
+          status: 404,
+          code: 'USER_NOT_FOUND',
+          title: 'Utilizador não encontrado',
+          detail: 'Não foi possível localizar o utilizador para estender a subscrição.',
+        });
+      }
+
+      const existingExpiresMs = userRow.plan_expires_at ? Date.parse(userRow.plan_expires_at) : NaN;
+      const baseMs =
+        userRow.plan_status === 'active' &&
+        Number.isFinite(existingExpiresMs) &&
+        existingExpiresMs > now.getTime()
+          ? existingExpiresMs
+          : now.getTime();
+      finalExpiresAtIso = new Date(baseMs + grantMs).toISOString();
+
+      const updateRes = await fetch(
+        `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(params.targetUserId)}`,
+        {
+          method: 'PATCH',
+          headers: buildRestHeaders(supabaseCfg.serviceRoleKey, 'return=minimal'),
+          body: JSON.stringify({
+            plan_code: planCode,
+            plan_status: 'active',
+            plan_started_at: startedAtIso,
+            plan_expires_at: finalExpiresAtIso,
+            updated_at: startedAtIso,
+          }),
+        },
+      );
+      if (!updateRes.ok) {
+        throw new ApiProblemError({
+          status: 500,
+          code: 'SUBSCRIPTION_GRANT_FAILED',
+          title: 'Falha ao atualizar subscrição',
+          detail: 'Não foi possível gravar a extensão de subscrição em public.users.',
+        });
+      }
+
+      await fetch(`${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`, {
+        method: 'POST',
+        headers: buildRestHeaders(
+          supabaseCfg.serviceRoleKey,
+          'resolution=merge-duplicates,return=minimal',
+        ),
+        body: JSON.stringify({
+          id: `sub_${params.targetUserId}`,
+          user_id: params.targetUserId,
+          plan_code: planCode,
+          status: 'active',
+          source: 'admin_grant',
+          amount_kz: 0,
+          payment_proof_id: null,
+          granted_by: params.adminUser.id,
+          grant_note: cleanNote,
+          started_at: startedAtIso,
+          expires_at: finalExpiresAtIso,
+          updated_at: startedAtIso,
+        }),
+      }).catch(() => {});
+    } else if (!foundationStore.userRepo.findById(params.targetUserId)) {
       throw new ApiProblemError({
         status: 404,
         code: 'USER_NOT_FOUND',
@@ -720,36 +1095,24 @@ export async function grantAdminUserSubscription(params: {
     },
   });
 
-  const refreshed = await listAdminUsers({
-    includeTestAccounts: true,
-    limit: 5,
-    search: foundationStore.userRepo.findById(params.targetUserId)?.email ?? '',
-  });
+  const refreshed = await listAdminUsers({ includeTestAccounts: true, limit: 250 });
   const exact = refreshed.items.find((u) => u.id === params.targetUserId);
   if (exact) return exact;
 
-  const fallback = foundationStore.userRepo.findById(params.targetUserId)!;
-  return {
-    id: fallback.id,
-    name: fallback.name,
-    email: fallback.email,
-    phone: fallback.phone ?? null,
-    role: fallback.role,
-    institution: fallback.institution,
-    createdAt: fallback.createdAt,
-    planCode,
-    planName: PLAN_LABELS[planCode],
-    planStatus: 'active',
-    planStartedAt: startedAtIso,
-    planExpiresAt: finalExpiresAtIso,
-    subscriptionSource: 'admin_grant',
-    documentsCount: foundationStore.documentRepo.listByOwner(fallback.id).length,
-    isTestAccount: isTestEmail(fallback.email),
-  };
+  throw new ApiProblemError({
+    status: 404,
+    code: 'USER_NOT_FOUND',
+    title: 'Utilizador não encontrado',
+    detail: 'Não foi possível localizar o utilizador actualizado.',
+  });
 }
 
 /**
  * Tab 4 — Academic Telemetry (learning_telemetry_events, lesson_progress, top disciplines & topics).
+ * Uses exact schema column names:
+ * - lesson_progress: owner_id, status = 'completed', best_quiz_score_percent
+ * - learning_telemetry_events: user_id, course_id, lesson_id, event_type, result, duration_ms, timestamp
+ * - courses: owner_id, topic, title
  */
 export async function getAdminAcademicTelemetry(
   includeTestAccounts: boolean,
@@ -779,10 +1142,10 @@ export async function getAdminAcademicTelemetry(
       }>(
         `SELECT
            COUNT(*) AS total_lessons,
-           COUNT(*) FILTER (WHERE lp.completed = TRUE) AS completed_lessons,
-           AVG(lp.best_quiz_score) FILTER (WHERE lp.best_quiz_score IS NOT NULL) AS avg_quiz_score
+           COUNT(*) FILTER (WHERE lp.status = 'completed') AS completed_lessons,
+           AVG(lp.best_quiz_score_percent) FILTER (WHERE lp.best_quiz_score_percent IS NOT NULL) AS avg_quiz_score
          FROM public.lesson_progress lp
-         JOIN public.users u ON u.id = lp.user_id
+         JOIN public.users u ON u.id = lp.owner_id
          WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'`,
         [includeTestAccounts],
       ),
@@ -803,7 +1166,7 @@ export async function getAdminAcademicTelemetry(
            COALESCE(NULLIF(TRIM(c.topic), ''), c.title) AS topic,
            COUNT(*) AS course_count
          FROM public.courses c
-         JOIN public.users u ON u.id = c.user_id
+         JOIN public.users u ON u.id = c.owner_id
          WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'
          GROUP BY 1
          ORDER BY course_count DESC, topic ASC
@@ -830,9 +1193,9 @@ export async function getAdminAcademicTelemetry(
         event_type: string;
         course_title: string | null;
         lesson_title: string | null;
-        score_percent: number | null;
-        duration_seconds: number | null;
-        created_at: Date | string;
+        result: string | null;
+        duration_ms: number | null;
+        event_ts: Date | string;
       }>(
         `SELECT
            t.id,
@@ -842,15 +1205,15 @@ export async function getAdminAcademicTelemetry(
            t.event_type,
            c.title AS course_title,
            cl.title AS lesson_title,
-           t.score_percent,
-           t.duration_seconds,
-           t.created_at
+           t.result,
+           t.duration_ms,
+           t.timestamp AS event_ts
          FROM public.learning_telemetry_events t
          JOIN public.users u ON u.id = t.user_id
          LEFT JOIN public.courses c ON c.id = t.course_id
          LEFT JOIN public.course_lessons cl ON cl.id = t.lesson_id
          WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'
-         ORDER BY t.created_at DESC
+         ORDER BY t.timestamp DESC
          LIMIT 50`,
         [includeTestAccounts],
       ),
@@ -875,9 +1238,12 @@ export async function getAdminAcademicTelemetry(
       eventType: r.event_type,
       courseTitle: r.course_title,
       lessonTitle: r.lesson_title,
-      scorePercent: r.score_percent,
-      durationSeconds: r.duration_seconds,
-      createdAt: toIso(r.created_at) ?? nowIso,
+      scorePercent: parseScoreFromTelemetryResult(r.result),
+      durationSeconds:
+        r.duration_ms !== null && r.duration_ms !== undefined
+          ? Math.max(0, Math.round(r.duration_ms / 1000))
+          : null,
+      createdAt: toIso(r.event_ts) ?? nowIso,
     }));
 
     return {
@@ -897,7 +1263,129 @@ export async function getAdminAcademicTelemetry(
     };
   }
 
-  // Fallback when DB is not connected
+  // Supabase Service Role REST API path
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    const [usersRows, docsRows, coursesRows, lessonsRows, progressRows, telemetryRows] =
+      await Promise.all([
+        supabaseRestSelect<{ id: string; name: string; email: string }>(
+          supabaseCfg,
+          'users?select=id,name,email&limit=5000',
+        ),
+        supabaseRestSelect<{ owner_id: string; discipline?: string | null }>(
+          supabaseCfg,
+          'documents?select=owner_id,discipline&limit=10000',
+        ),
+        supabaseRestSelect<{ id: string; owner_id: string; title: string; topic?: string | null }>(
+          supabaseCfg,
+          'courses?select=id,owner_id,title,topic&limit=5000',
+        ),
+        supabaseRestSelect<{ id: string; title: string }>(
+          supabaseCfg,
+          'course_lessons?select=id,title&limit=10000',
+        ),
+        supabaseRestSelect<{
+          owner_id: string;
+          status: string;
+          best_quiz_score_percent: number | null;
+        }>(
+          supabaseCfg,
+          'lesson_progress?select=owner_id,status,best_quiz_score_percent&limit=10000',
+        ),
+        supabaseRestSelect<{
+          id: string;
+          user_id: string;
+          course_id: string | null;
+          lesson_id: string | null;
+          event_type: string;
+          result: string | null;
+          duration_ms: number | null;
+          timestamp: string;
+        }>(
+          supabaseCfg,
+          'learning_telemetry_events?select=id,user_id,course_id,lesson_id,event_type,result,duration_ms,timestamp&order=timestamp.desc&limit=1000',
+        ),
+      ]);
+
+    const userMap = new Map(usersRows.map((u) => [u.id, u]));
+    const scopedUserIds = new Set(
+      usersRows
+        .filter((u) => includeTestAccounts || !isTestEmail(u.email))
+        .map((u) => u.id),
+    );
+    const courseMap = new Map(coursesRows.map((c) => [c.id, c.title]));
+    const lessonMap = new Map(lessonsRows.map((l) => [l.id, l.title]));
+
+    const disciplineCounts = new Map<string, number>();
+    for (const d of docsRows) {
+      if (!scopedUserIds.has(d.owner_id)) continue;
+      const label = (d.discipline || '').trim() || 'Sem disciplina';
+      disciplineCounts.set(label, (disciplineCounts.get(label) ?? 0) + 1);
+    }
+
+    const topicCounts = new Map<string, number>();
+    for (const c of coursesRows) {
+      if (!scopedUserIds.has(c.owner_id)) continue;
+      const label = (c.topic || '').trim() || c.title;
+      topicCounts.set(label, (topicCounts.get(label) ?? 0) + 1);
+    }
+
+    const scopedProgress = progressRows.filter((lp) => scopedUserIds.has(lp.owner_id));
+    const completedLessonsCount = scopedProgress.filter((lp) => lp.status === 'completed').length;
+    const quizScores = scopedProgress
+      .map((lp) => lp.best_quiz_score_percent)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const averageQuizScore =
+      quizScores.length > 0
+        ? Math.round((quizScores.reduce((a, b) => a + b, 0) / quizScores.length) * 10) / 10
+        : null;
+
+    const scopedEvents = telemetryRows.filter((ev) => scopedUserIds.has(ev.user_id));
+    const eventCounts = new Map<string, number>();
+    for (const ev of scopedEvents) {
+      eventCounts.set(ev.event_type, (eventCounts.get(ev.event_type) ?? 0) + 1);
+    }
+
+    return {
+      includeTestAccounts,
+      totalEvents: scopedEvents.length,
+      totalLessonsTracked: scopedProgress.length,
+      completedLessonsCount,
+      averageQuizScore,
+      topDisciplines: Array.from(disciplineCounts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 8)
+        .map(([label, count]) => ({ label, category: 'discipline', count })),
+      topTopics: Array.from(topicCounts.entries())
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, 8)
+        .map(([label, count]) => ({ label, category: 'topic', count })),
+      eventTypeBreakdown: Array.from(eventCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([eventType, count]) => ({ eventType, count })),
+      recentEvents: scopedEvents.slice(0, 50).map((ev) => {
+        const u = userMap.get(ev.user_id);
+        return {
+          id: ev.id,
+          userId: ev.user_id,
+          userName: u?.name || 'Estudante Kudula',
+          userEmail: u?.email || '',
+          eventType: ev.event_type,
+          courseTitle: ev.course_id ? (courseMap.get(ev.course_id) ?? null) : null,
+          lessonTitle: ev.lesson_id ? (lessonMap.get(ev.lesson_id) ?? null) : null,
+          scorePercent: parseScoreFromTelemetryResult(ev.result),
+          durationSeconds:
+            ev.duration_ms !== null && ev.duration_ms !== undefined
+              ? Math.max(0, Math.round(ev.duration_ms / 1000))
+              : null,
+          createdAt: toIso(ev.timestamp) ?? nowIso,
+        };
+      }),
+      generatedAt: nowIso,
+    };
+  }
+
   return {
     includeTestAccounts,
     totalEvents: 0,
@@ -928,7 +1416,12 @@ export async function buildAdminTelemetryCsv(includeTestAccounts: boolean): Prom
 
   pushRow(['Kudula Learning Studio — Relatório Executivo & Telemetria Académica']);
   pushRow(['Gerado em (UTC)', overview.generatedAt]);
-  pushRow(['Âmbito de Contas', includeTestAccounts ? 'Todos os utilizadores (inclui @kudula.ao)' : 'Apenas utilizadores reais (exclui @kudula.ao)']);
+  pushRow([
+    'Âmbito de Contas',
+    includeTestAccounts
+      ? 'Todos os utilizadores (inclui @kudula.ao)'
+      : 'Apenas utilizadores reais (exclui @kudula.ao)',
+  ]);
   pushRow([]);
 
   pushRow(['RESUMO EXECUTIVO (PITCH)', 'VALOR']);

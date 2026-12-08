@@ -29,6 +29,7 @@ import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { foundationStore } from '../repositories/store.ts';
 import { structuredLogger } from './logger.ts';
 import { getStorageObject, putStorageObject } from './storageService.ts';
+import { getSupabaseServiceConfig } from './supabaseAccountPersistence.ts';
 
 export const MAX_PROOF_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const TRUST_LIBERATION_HOURS = 24;
@@ -199,6 +200,29 @@ export async function isAdminUser(user: Pick<UserProfile, 'id' | 'email' | 'role
       );
       const row = res.rows[0];
       return row?.role === 'admin';
+    } catch {
+      return false;
+    }
+  }
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    try {
+      const isJwt = supabaseCfg.serviceRoleKey.split('.').length === 3;
+      const headers: Record<string, string> = {
+        apikey: supabaseCfg.serviceRoleKey,
+        Accept: 'application/json',
+      };
+      if (isJwt) {
+        headers.Authorization = `Bearer ${supabaseCfg.serviceRoleKey}`;
+      }
+      const res = await fetch(
+        `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(user.id)}&select=role&limit=1`,
+        { method: 'GET', headers },
+      );
+      if (res.ok) {
+        const rows = (await res.json().catch(() => [])) as Array<{ role?: string | null }>;
+        return rows[0]?.role === 'admin';
+      }
     } catch {
       return false;
     }
