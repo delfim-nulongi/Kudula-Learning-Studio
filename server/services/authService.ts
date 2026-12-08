@@ -32,8 +32,15 @@ import { purgeAllUserDocumentFiles } from './documentService.ts';
 import { sendPasswordRecoveryEmail, sendWelcomeMemberPassEmail } from './emailService.ts';
 import { structuredLogger } from './logger.ts';
 import {
+  deleteSessionFromSupabaseOrPostgres,
+  deleteUserFromSupabaseRest,
+  emergencyUpdateUserPasswordInSupabaseOrPostgres,
+  fetchFreshUserByIdFromSupabaseOrPostgres,
+  fetchSessionAndFreshUserFromSupabaseOrPostgres,
+  fetchUserAndCredentialFromSupabaseOrPostgres,
   getSupabaseServiceConfig,
   persistNewAccountToSupabaseOrPostgres,
+  persistSessionToSupabaseOrPostgres,
 } from './supabaseAccountPersistence.ts';
 
 const REFERRAL_CODE_REGEX = /^[A-Z0-9-]{4,24}$/;
@@ -544,14 +551,31 @@ export async function resendWelcomeCardEmailForUser(
   };
 }
 
-// --- F1 SCR-02: Email or Phone + Password Login ---
-export function loginWithPassword(input: {
+// --- F1 SCR-02: Email or Phone + Password Login (Live Supabase/PostgreSQL + Cache Hydration) ---
+export async function loginWithPassword(input: {
   identifier: string;
   password: string;
   rememberDevice?: boolean;
-}): AuthSession {
-  const user = foundationStore.userRepo.findByIdentifier(input.identifier);
-  const credential = user ? foundationStore.credentialRepo.findByUserId(user.id) : undefined;
+}): Promise<AuthSession> {
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+  let user: UserProfile | undefined;
+  let credential: StoredCredential | undefined;
+  let hydratedWorkspaces: import('../../src/types/contracts.ts').WorkspaceContext[] | undefined;
+
+  if (hasRemoteDb) {
+    // Always query Supabase/PostgreSQL directly so Render restarts never lose accounts
+    // and live role updates (e.g. promotion to 'admin') or password resets are reflected immediately.
+    const live = await fetchUserAndCredentialFromSupabaseOrPostgres(input.identifier);
+    if (live) {
+      user = live.user;
+      credential = live.credential ?? undefined;
+      hydratedWorkspaces = live.workspaces;
+    }
+  } else {
+    // Offline / CI test mode fallback when neither Supabase nor PostgreSQL is configured
+    user = foundationStore.userRepo.findByIdentifier(input.identifier);
+    credential = user ? foundationStore.credentialRepo.findByUserId(user.id) : undefined;
+  }
 
   if (!user || !credential || !verifySecret(input.password, credential.passwordHash)) {
     throw new ApiProblemError({
@@ -563,10 +587,38 @@ export function loginWithPassword(input: {
     });
   }
 
+  const rememberDevice = input.rememberDevice ?? true;
+  const now = new Date().toISOString();
+  const ttlMs = rememberDevice ? 1000 * 60 * 60 * 24 * 7 : 1000 * 60 * 60 * 24;
+  const sessionRecord: StoredSession = {
+    sessionId: `ses_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`,
+    token: generateSignedSessionToken(),
+    userId: user.id,
+    rememberDevice,
+    createdAt: now,
+    expiresAt: new Date(Date.now() + ttlMs).toISOString(),
+  };
+
+  if (hasRemoteDb) {
+    await persistSessionToSupabaseOrPostgres(sessionRecord);
+    const cachedUser = foundationStore.cacheHydratedAuthState({
+      user,
+      credential,
+      session: sessionRecord,
+      workspaces: hydratedWorkspaces,
+    });
+    return {
+      sessionId: sessionRecord.sessionId,
+      token: sessionRecord.token,
+      expiresAt: sessionRecord.expiresAt,
+      user: cachedUser ?? user,
+    };
+  }
+
   const session = foundationStore.sessionRepo.create(
     user.id,
-    input.rememberDevice ?? true,
-    generateSignedSessionToken(),
+    rememberDevice,
+    sessionRecord.token,
   );
   return {
     sessionId: session.sessionId,
@@ -991,8 +1043,164 @@ export function getActiveSessionByToken(token: string): AuthSession | null {
   };
 }
 
+/**
+ * Resolves the active session and ALWAYS refreshes the user row (including live `role`
+ * such as `'admin'`) from Supabase/PostgreSQL so database promotions take effect immediately.
+ */
+export async function getActiveSessionWithFreshUser(token: string): Promise<AuthSession | null> {
+  let session = foundationStore.sessionRepo.findByToken(token);
+  let user = session ? foundationStore.userRepo.findById(session.userId) : undefined;
+
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+
+  if (!session || !user) {
+    if (!hasRemoteDb) return null;
+    const hydrated = await fetchSessionAndFreshUserFromSupabaseOrPostgres(token);
+    if (!hydrated) return null;
+    const cachedUser = foundationStore.cacheHydratedAuthState({
+      user: hydrated.user,
+      session: hydrated.session,
+      workspaces: hydrated.workspaces,
+    });
+    return {
+      sessionId: hydrated.session.sessionId,
+      token: hydrated.session.token,
+      expiresAt: hydrated.session.expiresAt,
+      user: cachedUser ?? hydrated.user,
+    };
+  }
+
+  if (hasRemoteDb) {
+    const freshUser = await fetchFreshUserByIdFromSupabaseOrPostgres(session.userId);
+    if (freshUser) {
+      user = foundationStore.cacheHydratedAuthState({ user: freshUser }) ?? freshUser;
+    }
+  }
+
+  return {
+    sessionId: session.sessionId,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user,
+  };
+}
+
 export function revokeSession(token: string): void {
   foundationStore.sessionRepo.deleteByToken(token);
+  void deleteSessionFromSupabaseOrPostgres(token).catch(() => {});
+}
+
+function verifyServiceRoleKey(providedKey: string): boolean {
+  const expectedKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!expectedKey || expectedKey === 'MY_SUPABASE_SERVICE_ROLE_KEY') return false;
+  const trimmed = providedKey.trim();
+  if (!trimmed) return false;
+  const expectedDigest = crypto.createHash('sha256').update(expectedKey).digest();
+  const providedDigest = crypto.createHash('sha256').update(trimmed).digest();
+  return crypto.timingSafeEqual(expectedDigest, providedDigest);
+}
+
+/**
+ * Emergency Admin Password Reset protected strictly by `process.env.SUPABASE_SERVICE_ROLE_KEY`
+ * (constant-time SHA-256 comparison). Persists the new scrypt hash directly in
+ * `public.user_credentials`, optionally revokes active sessions, and syncs RAM cache.
+ */
+export async function emergencyResetPasswordWithServiceKey(input: {
+  serviceKey: string;
+  email: string;
+  newPassword: string;
+  revokeSessions?: boolean;
+}): Promise<{
+  reset: true;
+  userId: string;
+  email: string;
+  role: UserRole;
+  sessionsRevoked: boolean;
+  updatedAt: string;
+}> {
+  const configuredKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!configuredKey || configuredKey === 'MY_SUPABASE_SERVICE_ROLE_KEY') {
+    throw new ApiProblemError({
+      status: 503,
+      code: 'SERVICE_KEY_NOT_CONFIGURED',
+      title: 'Serviço administrativo não configurado',
+      detail: 'SUPABASE_SERVICE_ROLE_KEY não está configurada neste ambiente.',
+    });
+  }
+
+  if (!verifyServiceRoleKey(input.serviceKey)) {
+    structuredLogger.warn('auth.emergency_reset.forbidden', {
+      meta: { emailMasked: maskEmail(input.email) },
+    });
+    throw new ApiProblemError({
+      status: 403,
+      code: 'ADMIN_SERVICE_KEY_INVALID',
+      title: 'Chave de serviço inválida',
+      detail: 'A chave administrativa fornecida não é válida.',
+    });
+  }
+
+  const passwordHash = hashSecret(input.newPassword);
+  const updatedAt = new Date().toISOString();
+  const revokeSessions = input.revokeSessions !== false;
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+
+  let updatedUser: UserProfile;
+  let updatedCredential: StoredCredential;
+
+  if (hasRemoteDb) {
+    const res = await emergencyUpdateUserPasswordInSupabaseOrPostgres({
+      email: input.email,
+      passwordHash,
+      updatedAt,
+      revokeSessions,
+    });
+    updatedUser = res.user;
+    updatedCredential = res.credential;
+  } else {
+    const existing = foundationStore.userRepo.findByEmail(input.email);
+    if (!existing) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'USER_NOT_FOUND',
+        title: 'Utilizador não encontrado',
+        detail: 'Nenhuma conta encontrada para o e-mail especificado.',
+      });
+    }
+    const prevCred = foundationStore.credentialRepo.findByUserId(existing.id);
+    updatedUser = existing;
+    updatedCredential = {
+      userId: existing.id,
+      passwordHash,
+      passwordHistory: [passwordHash, ...(prevCred?.passwordHistory ?? [])].slice(0, 3),
+      updatedAt,
+    };
+  }
+
+  if (revokeSessions) {
+    foundationStore.evictUserSessionsFromCache(updatedUser.id);
+  }
+  foundationStore.cacheHydratedAuthState({
+    user: updatedUser,
+    credential: updatedCredential,
+  });
+
+  structuredLogger.info('auth.emergency_reset.succeeded', {
+    userId: updatedUser.id,
+    meta: {
+      emailMasked: maskEmail(updatedUser.email),
+      sessionsRevoked: revokeSessions,
+    },
+  });
+
+  return {
+    reset: true,
+    userId: updatedUser.id,
+    email: updatedUser.email,
+    role: updatedUser.role,
+    sessionsRevoked: revokeSessions,
+    updatedAt,
+  };
 }
 
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
@@ -1028,35 +1236,59 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
     return;
   }
 
-  const session = foundationStore.sessionRepo.findByToken(token);
-  if (!session) {
+  const cachedSession = foundationStore.sessionRepo.findByToken(token);
+  const cachedUser = cachedSession ? foundationStore.userRepo.findById(cachedSession.userId) : undefined;
+  if (cachedSession && cachedUser) {
+    req.authUser = cachedUser;
+    req.authToken = token;
+    next();
+    return;
+  }
+
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+  if (!hasRemoteDb) {
     next(
       new ApiProblemError({
         status: 401,
-        code: 'SESSION_INVALID',
-        title: 'Sessão inválida ou expirada',
-        detail: 'A sessão actual expirou ou foi terminada. Inicie sessão novamente.',
+        code: cachedSession ? 'USER_NOT_FOUND' : 'SESSION_INVALID',
+        title: cachedSession ? 'Utilizador não encontrado' : 'Sessão inválida ou expirada',
+        detail: cachedSession
+          ? 'Não foi possível associar a sessão a um perfil de utilizador activo.'
+          : 'A sessão actual expirou ou foi terminada. Inicie sessão novamente.',
       }),
     );
     return;
   }
 
-  const user = foundationStore.userRepo.findById(session.userId);
-  if (!user) {
-    next(
-      new ApiProblemError({
-        status: 401,
-        code: 'USER_NOT_FOUND',
-        title: 'Utilizador não encontrado',
-        detail: 'Não foi possível associar a sessão a um perfil de utilizador activo.',
-      }),
-    );
-    return;
-  }
+  const activeToken = token;
+  void fetchSessionAndFreshUserFromSupabaseOrPostgres(activeToken)
+    .then((hydrated) => {
+      if (!hydrated) {
+        next(
+          new ApiProblemError({
+            status: 401,
+            code: 'SESSION_INVALID',
+            title: 'Sessão inválida ou expirada',
+            detail: 'A sessão actual expirou ou foi terminada. Inicie sessão novamente.',
+          }),
+        );
+        return;
+      }
 
-  req.authUser = user;
-  req.authToken = token;
-  next();
+      const freshCachedUser =
+        foundationStore.cacheHydratedAuthState({
+          user: hydrated.user,
+          session: hydrated.session,
+          workspaces: hydrated.workspaces,
+        }) ?? hydrated.user;
+
+      req.authUser = freshCachedUser;
+      req.authToken = activeToken;
+      next();
+    })
+    .catch((err) => {
+      next(err);
+    });
 }
 
 /**
@@ -1110,7 +1342,10 @@ export async function deleteUserAccount(
     }
   }
 
-  // 2. Atomically purge PostgreSQL & server read cache
+  // 2. Atomically purge PostgreSQL / Supabase & server read cache
+  if (!isDatabaseReady()) {
+    await deleteUserFromSupabaseRest(userId);
+  }
   const { deletedDocuments } = await foundationStore.purgeUserAccount(userId);
   const deletedAt = new Date().toISOString();
 

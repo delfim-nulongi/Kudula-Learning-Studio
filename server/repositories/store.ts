@@ -620,6 +620,49 @@ class PostgresFoundationStore {
   }
 
   /**
+   * Hydrates user, credential, session, and workspaces loaded live from Supabase/PostgreSQL
+   * into the in-memory read cache without queuing duplicate background DB writes.
+   */
+  public cacheHydratedAuthState(params: {
+    user: UserProfile;
+    credential?: StoredCredential | null;
+    session?: StoredSession | null;
+    workspaces?: WorkspaceContext[];
+  }): UserProfile {
+    const normalized = normalizeUser(params.user);
+    if (normalized.memberNumber && normalized.memberNumber >= this.nextMemberNumber) {
+      this.nextMemberNumber = normalized.memberNumber + 1;
+    }
+    this.users.set(normalized.id, normalized);
+    if (params.credential) {
+      this.credentials.set(params.credential.userId, params.credential);
+    }
+    if (params.session) {
+      this.sessions.set(params.session.token, params.session);
+    }
+    if (params.workspaces && params.workspaces.length > 0) {
+      for (const ws of params.workspaces) {
+        this.workspaces.set(ws.id, ws);
+      }
+    }
+    return normalized;
+  }
+
+  /**
+   * Evicts all cached in-memory sessions for a user (used after emergency password reset).
+   */
+  public evictUserSessionsFromCache(userId: string): number {
+    let removed = 0;
+    for (const [tok, sess] of this.sessions.entries()) {
+      if (sess.userId === userId) {
+        this.sessions.delete(tok);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  /**
    * Connects to PostgreSQL (via process.env.DATABASE_URL), activates pgvector,
    * runs 000_unified_schema.sql, hydrates all repositories from PostgreSQL,
    * and ensures the default workspace/user exists in PostgreSQL.

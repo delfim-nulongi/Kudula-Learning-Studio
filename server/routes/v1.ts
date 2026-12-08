@@ -19,7 +19,7 @@ import {
   welcomeCardResendRateLimit,
 } from '../middleware/rateLimit.ts';
 import { sendEnvelope } from '../middleware/requestContext.ts';
-import { dbQuery, isDatabaseReady } from '../db/postgres.ts';
+import { isDatabaseReady } from '../db/postgres.ts';
 import { foundationStore } from '../repositories/store.ts';
 import { structuredLogger } from '../services/logger.ts';
 import { parseLastEventId, sseStreamRegistry } from '../services/sseStreamBuffer.ts';
@@ -33,7 +33,8 @@ import {
   clearSessionCookie,
   createFoundationSession,
   deleteUserAccount,
-  getActiveSessionByToken,
+  emergencyResetPasswordWithServiceKey,
+  getActiveSessionWithFreshUser,
   loginWithPassword,
   markWelcomeCardSeenForUser,
   registerAccount,
@@ -120,7 +121,6 @@ import {
   listAdminUsers,
   updateAdminUserRole,
 } from '../services/adminService.ts';
-import { getSupabaseServiceConfig } from '../services/supabaseAccountPersistence.ts';
 import {
   generateAnalysisSynthesis,
   generateComparisonMatrix,
@@ -287,6 +287,15 @@ const resetPasswordSchema = z.object({
       'Inclua pelo menos um número e um símbolo especial.',
     ),
   revokeOtherSessions: z.boolean().default(true),
+});
+
+const emergencyPasswordResetSchema = z.object({
+  email: z.string().trim().email('Introduza um endereço de e-mail válido.').max(160),
+  newPassword: z
+    .string()
+    .min(8, 'A nova palavra-passe deve ter pelo menos 8 caracteres.')
+    .max(128, 'A palavra-passe é demasiado longa.'),
+  revokeSessions: z.boolean().optional().default(true),
 });
 
 const updateRoleSchema = z.object({
@@ -625,16 +634,50 @@ export function createV1Router(): Router {
     }
   });
 
-  router.post('/auth/login', authLoginRateLimit, (req, res, next) => {
+  router.post('/auth/login', authLoginRateLimit, async (req, res, next) => {
     try {
       const parsed = loginSchema.parse(req.body);
-      const session = loginWithPassword({
+      const session = await loginWithPassword({
         identifier: parsed.identifier,
         password: parsed.password,
         rememberDevice: parsed.rememberDevice,
       });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 200, session);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Emergency Administrative Password Reset (strictly protected by SUPABASE_SERVICE_ROLE_KEY)
+  router.post('/auth/admin-emergency-reset', authLoginRateLimit, async (req, res, next) => {
+    try {
+      const headerKey = req.header('X-Admin-Service-Key')?.trim();
+      const authHeader = req.header('Authorization')?.trim();
+      const bearerKey =
+        authHeader && authHeader.startsWith('Bearer ')
+          ? authHeader.slice('Bearer '.length).trim()
+          : '';
+      const serviceKey = headerKey || bearerKey;
+
+      if (!serviceKey) {
+        throw new ApiProblemError({
+          status: 403,
+          code: 'ADMIN_SERVICE_KEY_REQUIRED',
+          title: 'Autorização administrativa necessária',
+          detail:
+            'Forneça a chave SUPABASE_SERVICE_ROLE_KEY no cabeçalho X-Admin-Service-Key ou Authorization: Bearer.',
+        });
+      }
+
+      const parsed = emergencyPasswordResetSchema.parse(req.body);
+      const result = await emergencyResetPasswordWithServiceKey({
+        serviceKey,
+        email: parsed.email,
+        newPassword: parsed.newPassword,
+        revokeSessions: parsed.revokeSessions,
+      });
+      sendEnvelope(res, 200, result);
     } catch (err) {
       next(err);
     }
@@ -700,10 +743,10 @@ export function createV1Router(): Router {
     }
   });
 
-  // Restore active session from HttpOnly cookie or Bearer token (survives browser reloads)
+  // Restore active session from HttpOnly cookie or Bearer token (survives browser reloads & server restarts)
   router.get('/auth/session', requireAuth, async (req, res, next) => {
     try {
-      const active = req.authToken ? getActiveSessionByToken(req.authToken) : null;
+      const active = req.authToken ? await getActiveSessionWithFreshUser(req.authToken) : null;
       if (!active) {
         throw new ApiProblemError({
           status: 401,
@@ -711,54 +754,6 @@ export function createV1Router(): Router {
           title: 'Sessão inválida ou expirada',
           detail: 'Inicie sessão novamente para continuar.',
         });
-      }
-      let dbRole: string | null = null;
-      if (isDatabaseReady()) {
-        try {
-          const roleRes = await dbQuery<{ role: string | null }>(
-            `SELECT role FROM public.users WHERE id = $1 LIMIT 1`,
-            [active.user.id],
-          );
-          dbRole = roleRes.rows[0]?.role ?? null;
-        } catch {
-          // Keep cached user role if transient DB lookup fails
-        }
-      } else {
-        const supabaseCfg = getSupabaseServiceConfig();
-        if (supabaseCfg) {
-          try {
-            const isJwt = supabaseCfg.serviceRoleKey.split('.').length === 3;
-            const headers: Record<string, string> = {
-              apikey: supabaseCfg.serviceRoleKey,
-              Accept: 'application/json',
-            };
-            if (isJwt) {
-              headers.Authorization = `Bearer ${supabaseCfg.serviceRoleKey}`;
-            }
-            const roleRes = await fetch(
-              `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(active.user.id)}&select=role&limit=1`,
-              { method: 'GET', headers },
-            );
-            if (roleRes.ok) {
-              const rows = (await roleRes.json().catch(() => [])) as Array<{ role?: string | null }>;
-              dbRole = rows[0]?.role ?? null;
-            }
-          } catch {
-            // Keep cached user role if transient REST lookup fails
-          }
-        }
-      }
-      if (
-        dbRole &&
-        (dbRole === 'student' ||
-          dbRole === 'teacher' ||
-          dbRole === 'educator' ||
-          dbRole === 'researcher' ||
-          dbRole === 'admin') &&
-        dbRole !== active.user.role
-      ) {
-        foundationStore.userRepo.updateRole(active.user.id, dbRole);
-        active.user = { ...active.user, role: dbRole };
       }
       sendEnvelope(res, 200, active);
     } catch (err) {
