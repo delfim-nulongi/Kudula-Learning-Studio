@@ -297,6 +297,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // --- Smart Library Documents State ---
   const [documents, setDocuments] = useState<LibraryDocument[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
+  const activeUserIdRef = useRef<string | null>(null);
+  const documentsReqSeqRef = useRef(0);
+  const documentsHydratedForUserRef = useRef<string | null>(null);
   const [activeReaderDocId, setActiveReaderDocId] = useState<string | null>(null);
   const [studioTargetDocId, setStudioTargetDocId] = useState<string | null>(null);
   const [studioOpenTutorSignal, setStudioOpenTutorSignal] = useState(0);
@@ -557,13 +560,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshDocuments = useCallback(async (): Promise<LibraryDocument[]> => {
+    const expectedUserId = activeUserIdRef.current;
+    if (!expectedUserId) {
+      return [];
+    }
+    const reqSeq = ++documentsReqSeqRef.current;
     setDocumentsLoading(true);
     try {
       const res = await kudulaApi.listDocuments();
-      setDocuments(res.data);
+      if (
+        reqSeq === documentsReqSeqRef.current &&
+        activeUserIdRef.current === expectedUserId
+      ) {
+        setDocuments(res.data);
+        documentsHydratedForUserRef.current = expectedUserId;
+      }
       return res.data;
     } finally {
-      setDocumentsLoading(false);
+      if (reqSeq === documentsReqSeqRef.current) {
+        setDocumentsLoading(false);
+      }
     }
   }, []);
 
@@ -686,6 +702,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const adoptAuthSession = useCallback(
     async (session: AuthSession, options?: { fromRegistration?: boolean }) => {
+      activeUserIdRef.current = session.user.id;
+      documentsHydratedForUserRef.current = null;
       setApiAuthToken(session.token);
       setSessionId(session.sessionId);
       setUser(session.user);
@@ -720,7 +738,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      await Promise.all([loadWorkspaces(), refreshDocuments(), refreshKuiProfile()]);
+      await Promise.allSettled([loadWorkspaces(), refreshDocuments(), refreshKuiProfile()]);
 
       const onboardingStatus = session.user.onboarding?.status;
       const shouldStartOnboarding =
@@ -801,8 +819,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!user?.id || !sessionId || isBooting) return;
+    if (documentsHydratedForUserRef.current !== user.id) {
+      void refreshDocuments().catch(() => {
+        // Non-blocking post-session hydration retry
+      });
+    }
+  }, [user?.id, sessionId, isBooting, activeRoute, refreshDocuments]);
+
   const signOut = useCallback(async () => {
     sseAbortRef.current?.abort();
+    activeUserIdRef.current = null;
+    documentsHydratedForUserRef.current = null;
+    documentsReqSeqRef.current += 1;
     try {
       await kudulaApi.logout();
     } catch {
@@ -832,6 +862,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (password: string): Promise<AccountDeletionResponse> => {
       sseAbortRef.current?.abort();
       const res = await kudulaApi.deleteAccount(password);
+      activeUserIdRef.current = null;
+      documentsHydratedForUserRef.current = null;
+      documentsReqSeqRef.current += 1;
       setApiAuthToken(null);
       setSessionId(null);
       setUser(null);

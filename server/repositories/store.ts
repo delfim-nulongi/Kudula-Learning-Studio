@@ -663,6 +663,48 @@ class PostgresFoundationStore {
   }
 
   /**
+   * Updates the in-memory read cache for a single document AFTER it has been
+   * synchronously committed to Supabase/PostgreSQL (never triggers enqueueDbWrite).
+   */
+  public cacheDocument(doc: StoredDocument): StoredDocument {
+    this.documents.set(doc.id, doc);
+    return doc;
+  }
+
+  /**
+   * Updates the in-memory read cache for a document's chunks AFTER they have been
+   * synchronously persisted or fetched from Supabase/PostgreSQL.
+   */
+  public cacheDocumentChunks(documentId: string, chunks: DocumentChunk[]): void {
+    this.documentChunks.set(documentId, [...chunks]);
+  }
+
+  /**
+   * Reconciles the in-memory read cache for all documents belonging to `ownerId`
+   * with the authoritative list fetched live from Supabase/PostgreSQL.
+   */
+  public syncOwnerDocumentsCache(ownerId: string, liveDocs: StoredDocument[]): void {
+    const liveIds = new Set(liveDocs.map((d) => d.id));
+    for (const [docId, existing] of this.documents.entries()) {
+      if (existing.ownerId === ownerId && !liveIds.has(docId)) {
+        this.documents.delete(docId);
+        this.documentChunks.delete(docId);
+      }
+    }
+    for (const doc of liveDocs) {
+      this.documents.set(doc.id, doc);
+    }
+  }
+
+  /**
+   * Removes a document and its cached chunks from RAM after a synchronous DB delete or rollback.
+   */
+  public evictDocumentFromCache(documentId: string): void {
+    this.documents.delete(documentId);
+    this.documentChunks.delete(documentId);
+  }
+
+  /**
    * Connects to PostgreSQL (via process.env.DATABASE_URL), activates pgvector,
    * runs 000_unified_schema.sql, hydrates all repositories from PostgreSQL,
    * and ensures the default workspace/user exists in PostgreSQL.

@@ -34,6 +34,12 @@ import {
   getStorageObject,
   putStorageObject,
 } from './storageService.ts';
+import {
+  deleteDocumentFromSupabaseOrPostgres,
+  fetchDocumentByIdForOwnerFromSupabaseOrPostgres,
+  fetchDocumentsByOwnerFromSupabaseOrPostgres,
+  upsertDocumentToSupabaseOrPostgres,
+} from './supabaseDocumentPersistence.ts';
 
 export const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_INLINE_OCR_BYTES = 18 * 1024 * 1024; // Fallback cap if a malformed PDF cannot be split
@@ -769,12 +775,13 @@ function scheduleBackgroundPdfOcr(
           }),
           updatedAt: new Date().toISOString(),
         };
-        foundationStore.documentRepo.save(updated);
+        await upsertDocumentToSupabaseOrPostgres(updated);
+        foundationStore.cacheDocument(updated);
 
         if (isFinal) {
           try {
             const idxStats = await indexDocumentChunksAndEmbeddings(updated, pageTexts);
-            foundationStore.documentRepo.save({
+            const finalUpdated: StoredDocument = {
               ...updated,
               pipeline: buildPipelineStages({
                 state: 'ready',
@@ -788,9 +795,11 @@ function scheduleBackgroundPdfOcr(
                 embeddedCount: idxStats.embeddedCount,
               }),
               updatedAt: new Date().toISOString(),
-            });
+            };
+            await upsertDocumentToSupabaseOrPostgres(finalUpdated);
+            foundationStore.cacheDocument(finalUpdated);
           } catch {
-            // Non-fatal; chunks will be lazily built on demand if indexing fails
+            // Non-fatal in background OCR continuation; primary document is already persisted
           }
         }
       };
@@ -1834,7 +1843,20 @@ export async function uploadDocumentFile(input: {
     updatedAt: now,
   };
 
-  foundationStore.documentRepo.save(stored);
+  // 2. Synchronous INSERT of document metadata into public.documents (rollback Storage object on failure)
+  try {
+    await upsertDocumentToSupabaseOrPostgres(stored);
+  } catch (persistErr) {
+    await deleteStorageObject({
+      bucket: 'documents',
+      objectKey: storageKeys.objectKey,
+      legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+    }).catch(() => {});
+    foundationStore.evictDocumentFromCache(docId);
+    throw persistErr;
+  }
+
+  // 3. Synchronous INSERT of extracted chunks into public.document_chunks (rollback public.documents + Storage on failure)
   if (status === 'ready') {
     try {
       const indexStats = await indexDocumentChunksAndEmbeddings(stored, pageTexts);
@@ -1854,14 +1876,39 @@ export async function uploadDocumentFile(input: {
         }),
         updatedAt: new Date().toISOString(),
       };
-      foundationStore.documentRepo.save(stored);
+      await upsertDocumentToSupabaseOrPostgres(stored);
     } catch (indexErr) {
-      console.warn(
-        `[Kudula Document Index] Falha ao persistir embeddings de ${docId}:`,
-        indexErr instanceof Error ? indexErr.message : indexErr,
-      );
+      structuredLogger.error('document.persistence.chunks_rollback', {
+        userId: input.ownerId,
+        errorCode: 'DOCUMENT_PERSISTENCE_FAILED',
+        meta: {
+          documentId: docId,
+          reason: indexErr instanceof Error ? indexErr.message : String(indexErr),
+        },
+      });
+      await deleteDocumentFromSupabaseOrPostgres(docId, input.ownerId).catch(() => {});
+      await deleteStorageObject({
+        bucket: 'documents',
+        objectKey: storageKeys.objectKey,
+        legacyFallbackKeys: storageKeys.legacyFallbackKeys,
+      }).catch(() => {});
+      foundationStore.evictDocumentFromCache(docId);
+      if (indexErr instanceof ApiProblemError) {
+        throw indexErr;
+      }
+      throw new ApiProblemError({
+        status: 500,
+        code: 'DOCUMENT_PERSISTENCE_FAILED',
+        title: 'Falha ao gravar segmentos do documento no Supabase',
+        detail:
+          'Não foi possível persistir os segmentos do documento em public.document_chunks. O carregamento foi revertido; tente novamente.',
+      });
     }
   }
+
+  // Hydrate in-memory read cache ONLY after Storage + public.documents + public.document_chunks succeeded
+  foundationStore.cacheDocument(stored);
+
   if (status === 'ready' && pendingBackgroundOcr) {
     scheduleBackgroundPdfOcr(docId, input.ownerId, storageFilename, pendingBackgroundOcr);
   }
@@ -1895,8 +1942,8 @@ export async function createPastedTextDocument(input: {
   });
 }
 
-export function listDocumentsForUser(
-  ownerId: string,
+function applyDocumentListFilters(
+  sourceDocs: LibraryDocument[],
   filters?: {
     q?: string;
     discipline?: string;
@@ -1905,7 +1952,7 @@ export function listDocumentsForUser(
     sort?: string;
   },
 ): LibraryDocument[] {
-  let docs = foundationStore.documentRepo.listByOwner(ownerId).map(toPublicDocument);
+  let docs = [...sourceDocs];
 
   if (filters?.q && filters.q.trim()) {
     const q = filters.q.trim().toLowerCase();
@@ -1956,6 +2003,43 @@ export function listDocumentsForUser(
   return docs;
 }
 
+export function listDocumentsForUser(
+  ownerId: string,
+  filters?: {
+    q?: string;
+    discipline?: string;
+    format?: string;
+    status?: string;
+    sort?: string;
+  },
+): LibraryDocument[] {
+  const docs = foundationStore.documentRepo.listByOwner(ownerId).map(toPublicDocument);
+  return applyDocumentListFilters(docs, filters);
+}
+
+/**
+ * Authoritative live list reader for GET /api/v1/documents.
+ * Queries `public.documents` directly from Supabase/PostgreSQL for `ownerId`,
+ * reconciles the in-memory read cache, and returns the filtered/sorted documents.
+ */
+export async function listDocumentsForUserAsync(
+  ownerId: string,
+  filters?: {
+    q?: string;
+    discipline?: string;
+    format?: string;
+    status?: string;
+    sort?: string;
+  },
+): Promise<LibraryDocument[]> {
+  const liveDocs = await fetchDocumentsByOwnerFromSupabaseOrPostgres(ownerId);
+  if (liveDocs !== null) {
+    foundationStore.syncOwnerDocumentsCache(ownerId, liveDocs);
+    return applyDocumentListFilters(liveDocs.map(toPublicDocument), filters);
+  }
+  return listDocumentsForUser(ownerId, filters);
+}
+
 function getOwnedStoredDocument(docId: string, ownerId: string): StoredDocument {
   const doc = foundationStore.documentRepo.findById(docId);
   if (!doc || doc.ownerId !== ownerId) {
@@ -1969,11 +2053,45 @@ function getOwnedStoredDocument(docId: string, ownerId: string): StoredDocument 
   return doc;
 }
 
+/**
+ * Authoritative owned-document loader: checks cache first, then queries `public.documents`
+ * directly in Supabase/PostgreSQL when absent (e.g. after server cold start or restart).
+ */
+export async function getOwnedStoredDocumentAsync(
+  docId: string,
+  ownerId: string,
+): Promise<StoredDocument> {
+  const cached = foundationStore.documentRepo.findById(docId);
+  if (cached && cached.ownerId === ownerId) {
+    return cached;
+  }
+
+  const live = await fetchDocumentByIdForOwnerFromSupabaseOrPostgres(docId, ownerId);
+  if (live && live.ownerId === ownerId) {
+    foundationStore.cacheDocument(live);
+    return live;
+  }
+
+  throw new ApiProblemError({
+    status: 404,
+    code: 'DOCUMENT_NOT_FOUND',
+    title: 'Documento não encontrado',
+    detail: 'O documento pedido não existe ou não pertence à sua biblioteca privada.',
+  });
+}
+
 export function getDocumentForUser(docId: string, ownerId: string): LibraryDocument {
   return toPublicDocument(getOwnedStoredDocument(docId, ownerId));
 }
 
-export function updateDocumentForUser(
+export async function getDocumentForUserAsync(
+  docId: string,
+  ownerId: string,
+): Promise<LibraryDocument> {
+  return toPublicDocument(await getOwnedStoredDocumentAsync(docId, ownerId));
+}
+
+export async function updateDocumentForUser(
   docId: string,
   ownerId: string,
   patch: {
@@ -1983,8 +2101,8 @@ export function updateDocumentForUser(
     markOpened?: boolean;
     extractedText?: string;
   },
-): LibraryDocument {
-  const existing = getOwnedStoredDocument(docId, ownerId);
+): Promise<LibraryDocument> {
+  const existing = await getOwnedStoredDocumentAsync(docId, ownerId);
   const now = new Date().toISOString();
 
   let nextText = existing.extractedText;
@@ -2017,14 +2135,12 @@ export function updateDocumentForUser(
     lastOpenedAt: patch.markOpened ? now : existing.lastOpenedAt,
     updatedAt: now,
   };
-  foundationStore.documentRepo.save(updated);
+
+  await upsertDocumentToSupabaseOrPostgres(updated);
+  foundationStore.cacheDocument(updated);
+
   if (textChanged && updated.status === 'ready') {
-    void indexDocumentChunksAndEmbeddings(updated).catch((err) => {
-      console.warn(
-        `[Kudula Document Index] Falha ao reindexar texto actualizado de ${docId}:`,
-        err instanceof Error ? err.message : err,
-      );
-    });
+    await indexDocumentChunksAndEmbeddings(updated);
   }
   return toPublicDocument(updated);
 }
@@ -2033,7 +2149,7 @@ export async function reprocessDocumentForUser(
   docId: string,
   ownerId: string,
 ): Promise<LibraryDocument> {
-  const existing = getOwnedStoredDocument(docId, ownerId);
+  const existing = await getOwnedStoredDocumentAsync(docId, ownerId);
   const storageKeys = buildDocumentStorageKeys(ownerId, existing.storageFilename);
   const buffer = await getStorageObject({
     bucket: 'documents',
@@ -2058,7 +2174,8 @@ export async function reprocessDocumentForUser(
       }),
       updatedAt: new Date().toISOString(),
     };
-    foundationStore.documentRepo.save(failedDoc);
+    await upsertDocumentToSupabaseOrPostgres(failedDoc);
+    foundationStore.cacheDocument(failedDoc);
     structuredLogger.error('document.reprocess.failed', {
       userId: ownerId,
       errorCode: 'DOCUMENT_SOURCE_MISSING',
@@ -2103,36 +2220,27 @@ export async function reprocessDocumentForUser(
       }),
       updatedAt: now,
     };
-    foundationStore.documentRepo.save(updated);
-    try {
-      const indexStats = await indexDocumentChunksAndEmbeddings(updated, extracted.pageTexts);
-      updated = {
-        ...updated,
-        pipeline: buildPipelineStages({
-          state: 'ready',
-          sha256Prefix: existing.sha256Prefix,
-          format: existing.format,
-          pageCount: extracted.pageCount,
-          wordCount: stats.wordCount,
-          usedMultimodalOcr: Boolean(extracted.usedMultimodalOcr),
-          ocrExtractedPages: extracted.ocrExtractedPages,
-          chunkCount: indexStats.chunkCount,
-          embeddedCount: indexStats.embeddedCount,
-        }),
-        updatedAt: new Date().toISOString(),
-      };
-      foundationStore.documentRepo.save(updated);
-    } catch (indexErr) {
-      structuredLogger.warn('document.indexing.failed', {
-        userId: ownerId,
-        errorCode: 'DOCUMENT_REINDEX_FAILED',
-        meta: {
-          documentId: docId,
-          format: existing.format,
-          reason: indexErr instanceof Error ? indexErr.message : 'unknown',
-        },
-      });
-    }
+
+    await upsertDocumentToSupabaseOrPostgres(updated);
+    const indexStats = await indexDocumentChunksAndEmbeddings(updated, extracted.pageTexts);
+    updated = {
+      ...updated,
+      pipeline: buildPipelineStages({
+        state: 'ready',
+        sha256Prefix: existing.sha256Prefix,
+        format: existing.format,
+        pageCount: extracted.pageCount,
+        wordCount: stats.wordCount,
+        usedMultimodalOcr: Boolean(extracted.usedMultimodalOcr),
+        ocrExtractedPages: extracted.ocrExtractedPages,
+        chunkCount: indexStats.chunkCount,
+        embeddedCount: indexStats.embeddedCount,
+      }),
+      updatedAt: new Date().toISOString(),
+    };
+    await upsertDocumentToSupabaseOrPostgres(updated);
+    foundationStore.cacheDocument(updated);
+
     if (extracted.pendingBackgroundOcr) {
       scheduleBackgroundPdfOcr(
         docId,
@@ -2143,6 +2251,9 @@ export async function reprocessDocumentForUser(
     }
     return toPublicDocument(updated);
   } catch (err) {
+    if (err instanceof ApiProblemError && err.code === 'DOCUMENT_PERSISTENCE_FAILED') {
+      throw err;
+    }
     const msg =
       err instanceof Error ? err.message : 'Falha persistente durante o reprocessamento do documento.';
     structuredLogger.error('document.reprocess.failed', {
@@ -2171,7 +2282,8 @@ export async function reprocessDocumentForUser(
       }),
       updatedAt: now,
     };
-    foundationStore.documentRepo.save(failedDoc);
+    await upsertDocumentToSupabaseOrPostgres(failedDoc).catch(() => {});
+    foundationStore.cacheDocument(failedDoc);
     return toPublicDocument(failedDoc);
   }
 }
@@ -2180,8 +2292,13 @@ export async function deleteDocumentForUser(
   docId: string,
   ownerId: string,
 ): Promise<{ deletedId: string }> {
-  const existing = getOwnedStoredDocument(docId, ownerId);
+  const existing = await getOwnedStoredDocumentAsync(docId, ownerId);
   cancelBackgroundOcrJob(docId);
+
+  // 1. Synchronously delete metadata + chunks from Supabase/PostgreSQL first
+  await deleteDocumentFromSupabaseOrPostgres(docId, ownerId);
+
+  // 2. Delete original physical file from Supabase Storage (and local fallback if any)
   const storageKeys = buildDocumentStorageKeys(ownerId, existing.storageFilename);
   try {
     await deleteStorageObject({
@@ -2190,9 +2307,11 @@ export async function deleteDocumentForUser(
       legacyFallbackKeys: storageKeys.legacyFallbackKeys,
     });
   } catch {
-    // Continue removing metadata record even if storage object was already absent
+    // Metadata is already deleted; ignore absent Storage object errors
   }
-  foundationStore.documentRepo.delete(docId, ownerId);
+
+  // 3. Evict from in-memory read cache
+  foundationStore.evictDocumentFromCache(docId);
   return { deletedId: docId };
 }
 
@@ -2203,7 +2322,8 @@ export async function deleteDocumentForUser(
 export async function purgeAllUserDocumentFiles(
   ownerId: string,
 ): Promise<{ deletedStorageFiles: number }> {
-  const docs = foundationStore.documentRepo.listByOwner(ownerId);
+  const liveDocs = await fetchDocumentsByOwnerFromSupabaseOrPostgres(ownerId).catch(() => null);
+  const docs = liveDocs ?? foundationStore.documentRepo.listByOwner(ownerId);
   let deletedStorageFiles = 0;
   for (const doc of docs) {
     cancelBackgroundOcrJob(doc.id);
@@ -2231,7 +2351,7 @@ export async function getDocumentDownloadInfo(
   utf8DownloadName: string;
   mimeType: string;
 }> {
-  const existing = getOwnedStoredDocument(docId, ownerId);
+  const existing = await getOwnedStoredDocumentAsync(docId, ownerId);
   const storageKeys = buildDocumentStorageKeys(ownerId, existing.storageFilename);
   const buffer = await getStorageObject({
     bucket: 'documents',

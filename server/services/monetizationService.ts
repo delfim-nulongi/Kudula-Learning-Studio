@@ -30,6 +30,7 @@ import { foundationStore } from '../repositories/store.ts';
 import { structuredLogger } from './logger.ts';
 import { getStorageObject, putStorageObject } from './storageService.ts';
 import { getSupabaseServiceConfig } from './supabaseAccountPersistence.ts';
+import { countActiveDocumentsForOwnerFromSupabaseOrPostgres } from './supabaseDocumentPersistence.ts';
 
 export const MAX_PROOF_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const TRUST_LIBERATION_HOURS = 24;
@@ -664,9 +665,13 @@ async function computeUsageSummary(
   sub: StoredUserSubscriptionState,
 ): Promise<BillingUsageSummary> {
   // Active documents in Smart Library (live authoritative count)
-  const activeDocs = foundationStore.documentRepo
-    .listByOwner(userId)
-    .filter((d) => d.status !== 'failed');
+  const liveDocsCount = await countActiveDocumentsForOwnerFromSupabaseOrPostgres(userId);
+  const activeDocsCount =
+    liveDocsCount !== null
+      ? liveDocsCount
+      : foundationStore.documentRepo
+          .listByOwner(userId)
+          .filter((d) => d.status !== 'failed').length;
 
   // Determine rolling metering window based on active plan
   const now = Date.now();
@@ -711,7 +716,7 @@ async function computeUsageSummary(
       tutorMessagesToday = Number.parseInt(todayRes.rows[0]?.total ?? '0', 10) || 0;
 
       return {
-        documentsCount: activeDocs.length,
+        documentsCount: activeDocsCount,
         examSolvesUsed,
         examMaterialsUsed,
         voiceSecondsUsed,
@@ -738,7 +743,7 @@ async function computeUsageSummary(
   }
 
   return {
-    documentsCount: activeDocs.length,
+    documentsCount: activeDocsCount,
     examSolvesUsed,
     examMaterialsUsed,
     voiceSecondsUsed,
@@ -871,9 +876,13 @@ export async function assertDocumentUploadQuota(userId: string): Promise<void> {
   const sub = await resolveEffectiveSubscription(userId);
   if (sub.isUnlimited && sub.planStatus === 'active' && sub.planCode !== 'free') return;
   const rule = PLAN_RULES[sub.planCode] ?? PLAN_RULES.free;
-  const activeCount = foundationStore.documentRepo
-    .listByOwner(userId)
-    .filter((d) => d.status !== 'failed').length;
+  const liveDocsCount = await countActiveDocumentsForOwnerFromSupabaseOrPostgres(userId);
+  const activeCount =
+    liveDocsCount !== null
+      ? liveDocsCount
+      : foundationStore.documentRepo
+          .listByOwner(userId)
+          .filter((d) => d.status !== 'failed').length;
 
   if (activeCount >= rule.limits.maxDocuments) {
     throw new ApiProblemError({

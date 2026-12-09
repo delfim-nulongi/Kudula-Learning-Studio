@@ -46,7 +46,11 @@ import {
   buildDocumentChunks,
   indexDocumentChunksAndEmbeddings,
 } from './documentChunkingService.ts';
-import { getDocumentForUser } from './documentService.ts';
+import {
+  getDocumentForUser,
+  getOwnedStoredDocumentAsync,
+} from './documentService.ts';
+import { fetchDocumentChunksFromSupabaseOrPostgres } from './supabaseDocumentPersistence.ts';
 import { buildSilentKuiTutorDirective, recordBehavioralEventForUser } from './kui/kuiService.ts';
 import {
   buildOptionalWorkspaceLearningContext,
@@ -107,9 +111,27 @@ export function chunkDocument(doc: LibraryDocument): DocumentChunk[] {
   return buildDocumentChunks(stored ?? doc);
 }
 
-export function getDocumentChunksForUser(docId: string, ownerId: string): DocumentChunk[] {
-  const doc = getDocumentForUser(docId, ownerId);
-  return chunkDocument(doc);
+export async function getDocumentChunksForUser(
+  docId: string,
+  ownerId: string,
+): Promise<DocumentChunk[]> {
+  const doc = await getOwnedStoredDocumentAsync(docId, ownerId);
+  const cached = foundationStore.documentChunkRepo.listByDocument(doc.id);
+  if (cached.length > 0) {
+    return cached;
+  }
+
+  const liveChunks = await fetchDocumentChunksFromSupabaseOrPostgres(doc.id, ownerId);
+  if (liveChunks && liveChunks.length > 0) {
+    foundationStore.cacheDocumentChunks(doc.id, liveChunks);
+    return liveChunks;
+  }
+
+  const built = buildDocumentChunks(doc);
+  if (built.length > 0) {
+    foundationStore.cacheDocumentChunks(doc.id, built);
+  }
+  return built;
 }
 
 interface ScoredChunk {

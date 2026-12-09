@@ -18,6 +18,10 @@ import {
 } from '../repositories/store.ts';
 import { aiOrchestrator } from './ai/modelRegistry.ts';
 
+import {
+  replaceDocumentChunksInSupabaseOrPostgres,
+} from './supabaseDocumentPersistence.ts';
+
 export type DocumentPageText = StoredDocumentPageText;
 
 const TARGET_MAX_CHARS = 780;
@@ -342,7 +346,8 @@ export async function indexDocumentChunksAndEmbeddings(
 ): Promise<{ chunkCount: number; embeddedCount: number; chunks: DocumentChunk[] }> {
   const chunks = buildDocumentChunks(doc, explicitPages ?? doc.pageTexts);
   if (chunks.length === 0) {
-    await foundationStore.documentChunkRepo.replaceChunksForDocument(doc.id, doc.ownerId, []);
+    await replaceDocumentChunksInSupabaseOrPostgres(doc.id, doc.ownerId, []);
+    foundationStore.cacheDocumentChunks(doc.id, []);
     return { chunkCount: 0, embeddedCount: 0, chunks: [] };
   }
 
@@ -379,11 +384,8 @@ export async function indexDocumentChunksAndEmbeddings(
     embeddingModel: embeddingsByIndex[idx] ? EMBEDDING_MODEL_ID : null,
   }));
 
-  await foundationStore.documentChunkRepo.replaceChunksForDocument(
-    doc.id,
-    doc.ownerId,
-    persistable,
-  );
+  await replaceDocumentChunksInSupabaseOrPostgres(doc.id, doc.ownerId, persistable);
+  foundationStore.cacheDocumentChunks(doc.id, chunks);
 
   return {
     chunkCount: chunks.length,

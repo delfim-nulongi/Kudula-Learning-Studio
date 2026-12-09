@@ -494,9 +494,7 @@ export function LearningStudioView() {
         }
       })
       .catch(() => {
-        if (!cancelled) {
-          setChunksByDocId((prev) => ({ ...prev, [activeDocId]: [] }));
-        }
+        // Leave uncached on transient failure so subsequent opens re-fetch live chunks
       })
       .finally(() => {
         if (!cancelled) setChunksLoading(false);

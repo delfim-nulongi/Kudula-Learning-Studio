@@ -95,8 +95,8 @@ import {
   createPastedTextDocument,
   deleteDocumentForUser,
   getDocumentDownloadInfo,
-  getDocumentForUser,
-  listDocumentsForUser,
+  getDocumentForUserAsync,
+  listDocumentsForUserAsync,
   MAX_DOCUMENT_BYTES,
   reprocessDocumentForUser,
   updateDocumentForUser,
@@ -1064,25 +1064,26 @@ export function createV1Router(): Router {
     }
   });
 
-  router.get('/users/me/export', requireAuth, (req, res) => {
-    const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
-    const documents = listDocumentsForUser(req.authUser!.id).map((d) => ({
-      id: d.id,
-      title: d.title,
-      originalFilename: d.originalFilename,
-      format: d.format,
-      discipline: d.discipline,
-      status: d.status,
-      pageCount: d.pageCount,
-      wordCount: d.wordCount,
-      readingProgress: d.readingProgress,
-      sha256Prefix: d.sha256Prefix,
-      createdAt: d.createdAt,
-      updatedAt: d.updatedAt,
-    }));
-    const careerProfile = getOrCreateCareerProfile(req.authUser!);
-    const userIntelligence = getKuiProfileForUser(req.authUser!);
-    sendEnvelope(res, 200, {
+  router.get('/users/me/export', requireAuth, async (req, res, next) => {
+    try {
+      const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
+      const documents = (await listDocumentsForUserAsync(req.authUser!.id)).map((d) => ({
+        id: d.id,
+        title: d.title,
+        originalFilename: d.originalFilename,
+        format: d.format,
+        discipline: d.discipline,
+        status: d.status,
+        pageCount: d.pageCount,
+        wordCount: d.wordCount,
+        readingProgress: d.readingProgress,
+        sha256Prefix: d.sha256Prefix,
+        createdAt: d.createdAt,
+        updatedAt: d.updatedAt,
+      }));
+      const careerProfile = getOrCreateCareerProfile(req.authUser!);
+      const userIntelligence = getKuiProfileForUser(req.authUser!);
+      sendEnvelope(res, 200, {
       exportedAt: new Date().toISOString(),
       schemaVersion: 'kudula-f2-export-v1',
       compliance: 'Lei n.º 22/11 (APD Angola) · RGPD · LGPD',
@@ -1093,9 +1094,12 @@ export function createV1Router(): Router {
       user: req.authUser!,
       careerProfile,
       userIntelligence,
-      workspaces,
-      documents,
-    });
+        workspaces,
+        documents,
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
   // --- Right to Erasure (Lei n.º 22/11 APD Angola / RGPD Art. 17 / LGPD Art. 18) ---
@@ -1111,22 +1115,138 @@ export function createV1Router(): Router {
   });
 
   // --- Smart Library Documents (SCR-10 & SCR-11: PDF & TXT) ---
-  router.get('/documents', requireAuth, (req, res) => {
-    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-    const discipline = typeof req.query.discipline === 'string' ? req.query.discipline : undefined;
-    const format = typeof req.query.format === 'string' ? req.query.format : undefined;
-    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
-    const sort = typeof req.query.sort === 'string' ? req.query.sort : undefined;
+  router.get('/documents', requireAuth, async (req, res, next) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+      const discipline = typeof req.query.discipline === 'string' ? req.query.discipline : undefined;
+      const format = typeof req.query.format === 'string' ? req.query.format : undefined;
+      const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+      const sort = typeof req.query.sort === 'string' ? req.query.sort : undefined;
 
-    const docs = listDocumentsForUser(req.authUser!.id, {
-      q,
-      discipline,
-      format,
-      status,
-      sort,
-    });
-    sendEnvelope(res, 200, docs);
+      const docs = await listDocumentsForUserAsync(req.authUser!.id, {
+        q,
+        discipline,
+        format,
+        status,
+        sort,
+      });
+      sendEnvelope(res, 200, docs);
+    } catch (err) {
+      next(err);
+    }
   });
+
+  // Canonical POST /api/v1/documents (supports both multipart file upload and JSON text creation)
+  router.post(
+    '/documents',
+    requireAuth,
+    uploadRateLimit,
+    (req, res, next) => {
+      const contentType = req.headers['content-type'] ?? '';
+      if (!contentType.toLowerCase().includes('multipart/form-data')) {
+        next();
+        return;
+      }
+      uploadMiddleware.single('file')(req, res, (err) => {
+        if (!err) {
+          next();
+          return;
+        }
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          const maxMb = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
+          next(
+            new ApiProblemError({
+              status: 413,
+              code: 'FILE_TOO_LARGE',
+              title: `Ficheiro excede ${maxMb} MB`,
+              detail: `O ficheiro enviado ultrapassa o limite máximo de ${maxMb} MB por documento.`,
+            }),
+          );
+          return;
+        }
+        next(
+          new ApiProblemError({
+            status: 400,
+            code: 'UPLOAD_FAILED',
+            title: 'Falha ao receber o ficheiro',
+            detail: err instanceof Error ? err.message : 'Pedido multipart inválido.',
+          }),
+        );
+      });
+    },
+    async (req, res, next) => {
+      try {
+        const resolveWorkspace = (rawWs?: string): string => {
+          const requestedWs = (rawWs ?? '').trim();
+          if (requestedWs) {
+            const foundWs = foundationStore.workspaceRepo.findById(requestedWs);
+            if (!foundWs) {
+              throw new ApiProblemError({
+                status: 404,
+                code: 'WORKSPACE_NOT_FOUND',
+                title: 'Workspace não encontrado',
+                detail: 'O workspace indicado não existe na sua conta.',
+              });
+            }
+            if (foundWs.ownerId !== req.authUser!.id) {
+              throw new ApiProblemError({
+                status: 403,
+                code: 'WORKSPACE_FORBIDDEN',
+                title: 'Acesso negado ao workspace',
+                detail: 'Não tem permissão para carregar documentos num workspace de outro utilizador.',
+              });
+            }
+            return foundWs.id;
+          }
+          const workspaces = foundationStore.workspaceRepo.listByOwner(req.authUser!.id);
+          return workspaces[0]?.id ?? 'ws_default';
+        };
+
+        if (req.file) {
+          const workspaceId = resolveWorkspace(
+            typeof req.body?.workspaceId === 'string' ? req.body.workspaceId : undefined,
+          );
+          const discipline =
+            typeof req.body?.discipline === 'string' && req.body.discipline.trim()
+              ? req.body.discipline.trim().slice(0, 64)
+              : 'Geral';
+          const title =
+            typeof req.body?.title === 'string' && req.body.title.trim()
+              ? req.body.title.trim().slice(0, 120)
+              : undefined;
+          const simulateError =
+            process.env.NODE_ENV !== 'production' &&
+            (req.body?.simulateError === 'true' || req.body?.simulateError === true);
+
+          const created = await uploadDocumentFile({
+            ownerId: req.authUser!.id,
+            workspaceId,
+            buffer: req.file.buffer,
+            originalFilename: req.file.originalname,
+            mimeType: req.file.mimetype,
+            discipline,
+            title,
+            simulateError,
+          });
+          sendEnvelope(res, 201, created);
+          return;
+        }
+
+        const parsed = createTextDocumentSchema.parse(req.body);
+        const workspaceId = resolveWorkspace(parsed.workspaceId);
+        const created = await createPastedTextDocument({
+          ownerId: req.authUser!.id,
+          workspaceId,
+          title: parsed.title,
+          content: parsed.content,
+          discipline: parsed.discipline,
+        });
+        sendEnvelope(res, 201, created);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.post(
     '/documents/upload',
@@ -1353,19 +1473,19 @@ export function createV1Router(): Router {
     }
   });
 
-  router.get('/documents/:id', requireAuth, (req, res, next) => {
+  router.get('/documents/:id', requireAuth, async (req, res, next) => {
     try {
-      const doc = getDocumentForUser(req.params.id, req.authUser!.id);
+      const doc = await getDocumentForUserAsync(req.params.id, req.authUser!.id);
       sendEnvelope(res, 200, doc);
     } catch (err) {
       next(err);
     }
   });
 
-  router.patch('/documents/:id', requireAuth, (req, res, next) => {
+  router.patch('/documents/:id', requireAuth, async (req, res, next) => {
     try {
       const patch = updateDocumentSchema.parse(req.body);
-      const updated = updateDocumentForUser(req.params.id, req.authUser!.id, patch);
+      const updated = await updateDocumentForUser(req.params.id, req.authUser!.id, patch);
       if (patch.markOpened) {
         recordBehavioralEventForUser(req.authUser!, {
           eventType: 'document_opened',
@@ -1407,9 +1527,9 @@ export function createV1Router(): Router {
     }
   });
 
-  router.get('/documents/:id/chunks', requireAuth, (req, res, next) => {
+  router.get('/documents/:id/chunks', requireAuth, async (req, res, next) => {
     try {
-      const chunks = getDocumentChunksForUser(req.params.id, req.authUser!.id);
+      const chunks = await getDocumentChunksForUser(req.params.id, req.authUser!.id);
       sendEnvelope(res, 200, chunks);
     } catch (err) {
       next(err);
