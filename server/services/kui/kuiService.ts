@@ -94,13 +94,25 @@ export function ensureKuiDeclaredPreferences(user: UserProfile): KuiDeclaredPref
   }
 
   const now = new Date().toISOString();
+  const persistedKui = user.onboardingData?.kuiPreferences ?? user.onboarding?.kuiPreferences;
+  const hasPersistedKui = Boolean(
+    persistedKui &&
+      Array.isArray(persistedKui.preferredFormats) &&
+      persistedKui.preferredFormats.length > 0,
+  );
   const defaultPrefs: KuiDeclaredPreferences = {
-    preferredFormats: getDefaultFormatsForProfile(user.profileType),
-    preferredDepth: user.profileType === 'professional' ? 'concise' : 'balanced',
-    preferredPace: user.profileType === 'general_education' ? 'guided' : 'steady',
+    preferredFormats: hasPersistedKui
+      ? persistedKui!.preferredFormats!
+      : getDefaultFormatsForProfile(user.profileType),
+    preferredDepth:
+      (hasPersistedKui ? persistedKui?.preferredDepth : undefined) ??
+      (user.profileType === 'professional' ? 'concise' : 'balanced'),
+    preferredPace:
+      (hasPersistedKui ? persistedKui?.preferredPace : undefined) ??
+      (user.profileType === 'general_education' ? 'guided' : 'steady'),
     motivationFocus: user.onboarding?.goal30Days || '',
     epistemicState: 'declared',
-    origin: 'default',
+    origin: hasPersistedKui ? 'onboarding' : 'default',
     updatedAt: now,
   };
 
@@ -110,7 +122,9 @@ export function ensureKuiDeclaredPreferences(user: UserProfile): KuiDeclaredPref
     action: 'profile_initialized',
     actor: 'system',
     affectedLayer: 'declared',
-    summary: 'Perfil Dinâmico de Inteligência (KUI) inicializado com calibração base do teu perfil.',
+    summary: hasPersistedKui
+      ? 'Perfil Dinâmico de Inteligência (KUI) restaurado a partir da calibração guardada na conta.'
+      : 'Perfil Dinâmico de Inteligência (KUI) inicializado com calibração base do teu perfil.',
   });
   return defaultPrefs;
 }

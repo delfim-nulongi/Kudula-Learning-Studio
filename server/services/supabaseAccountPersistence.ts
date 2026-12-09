@@ -18,7 +18,7 @@ import { structuredLogger } from './logger.ts';
 import { assertSafeExternalUrl } from './urlSafety.ts';
 import {
   buildSafetyProfile,
-  createDefaultOnboardingState,
+  computeOnboardingDerivedFields,
   DEFAULT_USER_PREFERENCES,
   type StoredCredential,
   type StoredSession,
@@ -101,6 +101,19 @@ async function parsePostgrestError(response: Response): Promise<PostgrestErrorBo
   } catch {
     return { message: raw || `HTTP ${response.status}` };
   }
+}
+
+function isMissingOnboardingColumnError(errBody: PostgrestErrorBody): boolean {
+  const code = (errBody.code ?? '').toUpperCase();
+  const combined = `${errBody.message ?? ''} ${errBody.details ?? ''} ${errBody.hint ?? ''}`.toLowerCase();
+  if (code === 'PGRST204' || code === '42703') {
+    return (
+      combined.includes('onboarding_completed') ||
+      combined.includes('onboarding_step') ||
+      combined.includes('onboarding_data')
+    );
+  }
+  return false;
 }
 
 function buildSupabaseHeaders(serviceRoleKey: string, prefer?: string): Record<string, string> {
@@ -210,6 +223,13 @@ async function persistViaSupabaseRest(
   }
 
   // 2. INSERT into public.users (let DB sequence assign member_number unless already allocated by DB)
+  const derivedOnboarding = computeOnboardingDerivedFields(
+    user.profileType ?? 'university',
+    user.onboarding,
+    user.onboardingCompleted,
+    user.onboardingStep,
+    user.onboardingData,
+  );
   const userRowPayload: Record<string, unknown> = {
     id: user.id,
     email: user.email,
@@ -223,7 +243,10 @@ async function persistViaSupabaseRest(
     email_avatar_url: user.emailAvatarUrl ?? null,
     preferences: user.preferences,
     safety_profile: user.safetyProfile,
-    onboarding: user.onboarding,
+    onboarding: derivedOnboarding.onboarding,
+    onboarding_completed: derivedOnboarding.onboardingCompleted,
+    onboarding_step: derivedOnboarding.onboardingStep,
+    onboarding_data: derivedOnboarding.onboardingData,
     terms_accepted_at: user.termsAcceptedAt ?? null,
     terms_version: user.termsVersion ?? null,
     referral_code: user.referralCode,
@@ -237,11 +260,45 @@ async function persistViaSupabaseRest(
     userRowPayload.member_number = user.memberNumber;
   }
 
-  const userInsertRes = await fetch(`${baseRest}/users`, {
+  let userInsertRes = await fetch(`${baseRest}/users`, {
     method: 'POST',
     headers: buildSupabaseHeaders(cfg.serviceRoleKey, 'return=representation'),
     body: JSON.stringify(userRowPayload),
   });
+
+  if (!userInsertRes.ok) {
+    const initialErr = await parsePostgrestError(userInsertRes);
+    if (isMissingOnboardingColumnError(initialErr)) {
+      structuredLogger.warn('auth.register.supabase_onboarding_columns_pending_migration', {
+        meta: { userId: user.id, code: initialErr.code, message: initialErr.message },
+      });
+      const fallbackPayload = { ...userRowPayload };
+      delete fallbackPayload.onboarding_completed;
+      delete fallbackPayload.onboarding_step;
+      delete fallbackPayload.onboarding_data;
+      userInsertRes = await fetch(`${baseRest}/users`, {
+        method: 'POST',
+        headers: buildSupabaseHeaders(cfg.serviceRoleKey, 'return=representation'),
+        body: JSON.stringify(fallbackPayload),
+      });
+    } else {
+      structuredLogger.error('auth.register.supabase_users_insert_failed', {
+        meta: {
+          userId: user.id,
+          status: userInsertRes.status,
+          code: initialErr.code,
+          message: initialErr.message,
+          details: initialErr.details,
+        },
+      });
+      throw mapDatabaseErrorToProblem(
+        initialErr.code,
+        `${initialErr.message ?? ''} ${initialErr.details ?? ''}`.trim(),
+        'insert em public.users',
+        userInsertRes.status,
+      );
+    }
+  }
 
   if (!userInsertRes.ok) {
     const errBody = await parsePostgrestError(userInsertRes);
@@ -396,19 +453,29 @@ async function persistViaPostgresTransaction(
         });
       }
 
+      const derivedOnboarding = computeOnboardingDerivedFields(
+        user.profileType ?? 'university',
+        user.onboarding,
+        user.onboardingCompleted,
+        user.onboardingStep,
+        user.onboardingData,
+      );
+
       const userInsert = await client.query<{ member_number: number }>(
         `INSERT INTO public.users (
            id, email, phone, name, role, profile_type, institution, course_or_focus,
-           avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
+           avatar_url, email_avatar_url, preferences, safety_profile,
+           onboarding, onboarding_completed, onboarding_step, onboarding_data,
            terms_accepted_at, terms_version,
            member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
            created_at, updated_at
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
-           $9, $10, $11::jsonb, $12::jsonb, $13::jsonb,
-           $14::timestamptz, $15,
-           $16, $17, $18, $19, $20,
-           $21::timestamptz, NOW()
+           $9, $10, $11::jsonb, $12::jsonb,
+           $13::jsonb, $14, $15, $16::jsonb,
+           $17::timestamptz, $18,
+           $19, $20, $21, $22, $23,
+           $24::timestamptz, NOW()
          )
          RETURNING member_number`,
         [
@@ -424,7 +491,10 @@ async function persistViaPostgresTransaction(
           user.emailAvatarUrl ?? null,
           JSON.stringify(user.preferences),
           JSON.stringify(user.safetyProfile),
-          JSON.stringify(user.onboarding),
+          JSON.stringify(derivedOnboarding.onboarding),
+          derivedOnboarding.onboardingCompleted,
+          derivedOnboarding.onboardingStep,
+          JSON.stringify(derivedOnboarding.onboardingData),
           user.termsAcceptedAt ?? null,
           user.termsVersion ?? null,
           user.memberNumber,
@@ -585,6 +655,9 @@ interface RawDbUserRow {
   preferences?: Partial<UserProfile['preferences']> | null;
   safety_profile?: Partial<UserProfile['safetyProfile']> | null;
   onboarding?: Partial<UserProfile['onboarding']> | null;
+  onboarding_completed?: boolean | null;
+  onboarding_step?: number | string | null;
+  onboarding_data?: Partial<UserProfile['onboarding']> | null;
   terms_accepted_at?: Date | string | null;
   terms_version?: string | null;
   member_number?: number | string | null;
@@ -650,6 +723,19 @@ function mapRawUserRowToProfile(row: RawDbUserRow): UserProfile {
       ? Number(row.member_number)
       : NaN;
 
+  const parsedStep =
+    row.onboarding_step !== null && row.onboarding_step !== undefined
+      ? Number(row.onboarding_step)
+      : NaN;
+
+  const derivedOnboarding = computeOnboardingDerivedFields(
+    profileType,
+    row.onboarding,
+    typeof row.onboarding_completed === 'boolean' ? row.onboarding_completed : undefined,
+    Number.isFinite(parsedStep) ? parsedStep : undefined,
+    row.onboarding_data,
+  );
+
   return {
     id: row.id,
     email: row.email,
@@ -666,7 +752,10 @@ function mapRawUserRowToProfile(row: RawDbUserRow): UserProfile {
       ...(row.preferences ?? {}),
     },
     safetyProfile: buildSafetyProfile(row.safety_profile ?? undefined),
-    onboarding: createDefaultOnboardingState(profileType, row.onboarding ?? undefined),
+    onboarding: derivedOnboarding.onboarding,
+    onboardingCompleted: derivedOnboarding.onboardingCompleted,
+    onboardingStep: derivedOnboarding.onboardingStep,
+    onboardingData: derivedOnboarding.onboardingData,
     termsAcceptedAt: row.terms_accepted_at ? toIsoStringSafe(row.terms_accepted_at) : null,
     termsVersion: row.terms_version ?? null,
     memberNumber: Number.isFinite(parsedMember) && parsedMember > 0 ? Math.trunc(parsedMember) : undefined,
@@ -1227,6 +1316,293 @@ export async function emergencyUpdateUserPasswordInSupabaseOrPostgres(params: {
     title: 'Base de dados indisponível',
     detail: 'Não foi possível redefinir a palavra-passe porque o Supabase/PostgreSQL não está ativo.',
   });
+}
+
+/**
+ * Synchronously persists onboarding completion, step, and structured onboarding_data
+ * (plus synced preferences, safety_profile, course_or_focus, profile_type) to `public.users`
+ * in Supabase REST API or PostgreSQL BEFORE returning HTTP 200.
+ */
+export async function persistUserOnboardingToSupabaseOrPostgres(
+  user: UserProfile,
+): Promise<UserProfile> {
+  const derived = computeOnboardingDerivedFields(
+    user.profileType ?? 'university',
+    user.onboarding,
+    user.onboardingCompleted,
+    user.onboardingStep,
+    user.onboardingData,
+  );
+  const now = new Date().toISOString();
+  const normalizedUser: UserProfile = {
+    ...user,
+    onboarding: derived.onboarding,
+    onboardingCompleted: derived.onboardingCompleted,
+    onboardingStep: derived.onboardingStep,
+    onboardingData: derived.onboardingData,
+  };
+
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    const baseRest = `${supabaseCfg.url}/rest/v1`;
+    const patchPayload: Record<string, unknown> = {
+      profile_type: normalizedUser.profileType,
+      course_or_focus: normalizedUser.courseOrFocus ?? null,
+      preferences: normalizedUser.preferences,
+      safety_profile: normalizedUser.safetyProfile,
+      onboarding: derived.onboarding,
+      onboarding_completed: derived.onboardingCompleted,
+      onboarding_step: derived.onboardingStep,
+      onboarding_data: derived.onboardingData,
+      updated_at: now,
+    };
+
+    try {
+      let res = await fetch(`${baseRest}/users?id=eq.${encodeURIComponent(user.id)}`, {
+        method: 'PATCH',
+        headers: buildSupabaseHeaders(supabaseCfg.serviceRoleKey, 'return=representation'),
+        body: JSON.stringify(patchPayload),
+      });
+
+      if (!res.ok) {
+        const errBody = await parsePostgrestError(res);
+        if (isMissingOnboardingColumnError(errBody)) {
+          structuredLogger.warn('onboarding.supabase_columns_pending_migration', {
+            userId: user.id,
+            meta: { code: errBody.code, message: errBody.message },
+          });
+          const fallbackPayload = { ...patchPayload };
+          delete fallbackPayload.onboarding_completed;
+          delete fallbackPayload.onboarding_step;
+          delete fallbackPayload.onboarding_data;
+          res = await fetch(`${baseRest}/users?id=eq.${encodeURIComponent(user.id)}`, {
+            method: 'PATCH',
+            headers: buildSupabaseHeaders(supabaseCfg.serviceRoleKey, 'return=representation'),
+            body: JSON.stringify(fallbackPayload),
+          });
+        } else {
+          structuredLogger.error('onboarding.supabase_patch_failed', {
+            userId: user.id,
+            meta: { status: res.status, code: errBody.code, message: errBody.message },
+          });
+          throw new ApiProblemError({
+            status: 500,
+            code: 'ONBOARDING_DB_WRITE_FAILED',
+            title: 'Erro ao gravar calibração na base de dados',
+            detail:
+              'Não foi possível persistir o estado de onboarding em public.users no Supabase. Tente novamente.',
+          });
+        }
+      }
+
+      if (!res.ok) {
+        const errBody = await parsePostgrestError(res);
+        structuredLogger.error('onboarding.supabase_patch_retry_failed', {
+          userId: user.id,
+          meta: { status: res.status, code: errBody.code, message: errBody.message },
+        });
+        throw new ApiProblemError({
+          status: 500,
+          code: 'ONBOARDING_DB_WRITE_FAILED',
+          title: 'Erro ao gravar calibração na base de dados',
+          detail:
+            'Não foi possível persistir o estado de onboarding em public.users no Supabase. Tente novamente.',
+        });
+      }
+
+      const rows = (await res.json().catch(() => [])) as RawDbUserRow[];
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new ApiProblemError({
+          status: 404,
+          code: 'USER_NOT_FOUND',
+          title: 'Utilizador não encontrado',
+          detail: 'A conta não foi encontrada em public.users para guardar a calibração.',
+        });
+      }
+      return mapRawUserRowToProfile(rows[0]);
+    } catch (err) {
+      if (err instanceof ApiProblemError) throw err;
+      structuredLogger.error('onboarding.supabase_network_error', {
+        userId: user.id,
+        meta: { message: err instanceof Error ? err.message : String(err) },
+      });
+      throw new ApiProblemError({
+        status: 500,
+        code: 'ONBOARDING_DB_WRITE_FAILED',
+        title: 'Falha de ligação ao Supabase',
+        detail:
+          'Não foi possível contactar o Supabase para guardar a sua calibração. Tente novamente.',
+      });
+    }
+  }
+
+  if (isDatabaseReady()) {
+    try {
+      const result = await dbQuery<RawDbUserRow>(
+        `UPDATE public.users
+            SET profile_type = $2,
+                course_or_focus = $3,
+                preferences = $4::jsonb,
+                safety_profile = $5::jsonb,
+                onboarding = $6::jsonb,
+                onboarding_completed = $7,
+                onboarding_step = $8,
+                onboarding_data = $9::jsonb,
+                updated_at = NOW()
+          WHERE id = $1
+          RETURNING *`,
+        [
+          user.id,
+          normalizedUser.profileType,
+          normalizedUser.courseOrFocus ?? null,
+          JSON.stringify(normalizedUser.preferences),
+          JSON.stringify(normalizedUser.safetyProfile),
+          JSON.stringify(derived.onboarding),
+          derived.onboardingCompleted,
+          derived.onboardingStep,
+          JSON.stringify(derived.onboardingData),
+        ],
+      );
+      if (!result.rows[0]) {
+        throw new ApiProblemError({
+          status: 404,
+          code: 'USER_NOT_FOUND',
+          title: 'Utilizador não encontrado',
+          detail: 'A conta não foi encontrada na base de dados para guardar a calibração.',
+        });
+      }
+      return mapRawUserRowToProfile(result.rows[0]);
+    } catch (err) {
+      if (err instanceof ApiProblemError) throw err;
+      structuredLogger.error('onboarding.postgres_update_failed', {
+        userId: user.id,
+        meta: { message: err instanceof Error ? err.message : String(err) },
+      });
+      throw new ApiProblemError({
+        status: 500,
+        code: 'ONBOARDING_DB_WRITE_FAILED',
+        title: 'Erro ao gravar calibração na base de dados',
+        detail: 'Não foi possível persistir o estado de onboarding em public.users. Tente novamente.',
+      });
+    }
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new ApiProblemError({
+      status: 500,
+      code: 'DATABASE_NOT_CONFIGURED',
+      title: 'Base de dados indisponível',
+      detail: 'Não foi possível guardar a calibração porque a base de dados não está configurada.',
+    });
+  }
+
+  return normalizedUser;
+}
+
+/**
+ * Synchronously persists user profile / preferences / welcome-card updates to `public.users`
+ * in Supabase REST API or PostgreSQL.
+ */
+export async function persistUserAccountFieldsToSupabaseOrPostgres(
+  user: UserProfile,
+): Promise<UserProfile> {
+  const now = new Date().toISOString();
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    const baseRest = `${supabaseCfg.url}/rest/v1`;
+    const res = await fetch(`${baseRest}/users?id=eq.${encodeURIComponent(user.id)}`, {
+      method: 'PATCH',
+      headers: buildSupabaseHeaders(supabaseCfg.serviceRoleKey, 'return=representation'),
+      body: JSON.stringify({
+        name: user.name,
+        phone: user.phone ?? null,
+        profile_type: user.profileType,
+        institution: user.institution,
+        course_or_focus: user.courseOrFocus ?? null,
+        avatar_url: user.avatarUrl ?? null,
+        email_avatar_url: user.emailAvatarUrl ?? null,
+        preferences: user.preferences,
+        safety_profile: user.safetyProfile,
+        welcome_card_seen: Boolean(user.welcomeCardSeen),
+        updated_at: now,
+      }),
+    });
+    if (!res.ok) {
+      const errBody = await parsePostgrestError(res);
+      structuredLogger.error('user.profile.supabase_patch_failed', {
+        userId: user.id,
+        meta: { status: res.status, code: errBody.code, message: errBody.message },
+      });
+      throw new ApiProblemError({
+        status: 500,
+        code: 'USER_PROFILE_DB_WRITE_FAILED',
+        title: 'Erro ao actualizar perfil na base de dados',
+        detail: 'Não foi possível guardar as alterações do perfil no Supabase. Tente novamente.',
+      });
+    }
+    const rows = (await res.json().catch(() => [])) as RawDbUserRow[];
+    if (!rows[0]) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'USER_NOT_FOUND',
+        title: 'Utilizador não encontrado',
+        detail: 'A conta não foi encontrada em public.users.',
+      });
+    }
+    return mapRawUserRowToProfile(rows[0]);
+  }
+
+  if (isDatabaseReady()) {
+    const res = await dbQuery<RawDbUserRow>(
+      `UPDATE public.users
+          SET name = $2,
+              phone = $3,
+              profile_type = $4,
+              institution = $5,
+              course_or_focus = $6,
+              avatar_url = $7,
+              email_avatar_url = $8,
+              preferences = $9::jsonb,
+              safety_profile = $10::jsonb,
+              welcome_card_seen = $11,
+              updated_at = NOW()
+        WHERE id = $1
+        RETURNING *`,
+      [
+        user.id,
+        user.name,
+        user.phone ?? null,
+        user.profileType,
+        user.institution,
+        user.courseOrFocus ?? null,
+        user.avatarUrl ?? null,
+        user.emailAvatarUrl ?? null,
+        JSON.stringify(user.preferences),
+        JSON.stringify(user.safetyProfile),
+        Boolean(user.welcomeCardSeen),
+      ],
+    );
+    if (!res.rows[0]) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'USER_NOT_FOUND',
+        title: 'Utilizador não encontrado',
+        detail: 'A conta não foi encontrada na base de dados.',
+      });
+    }
+    return mapRawUserRowToProfile(res.rows[0]);
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new ApiProblemError({
+      status: 500,
+      code: 'DATABASE_NOT_CONFIGURED',
+      title: 'Base de dados indisponível',
+      detail: 'Não foi possível guardar as alterações do perfil porque a base de dados não está configurada.',
+    });
+  }
+
+  return user;
 }
 
 /**

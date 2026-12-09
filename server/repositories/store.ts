@@ -149,6 +149,7 @@ export function createDefaultOnboardingState(
   const base: OnboardingState = {
     status: 'completed',
     currentStep: 1,
+    profileType,
     archetype: 'polymath',
     focusDomains: defaultDomains,
     weeklyRhythm: 'moderate',
@@ -173,6 +174,7 @@ export function createDefaultOnboardingState(
   return {
     ...base,
     ...overrides,
+    profileType: overrides?.profileType ?? profileType,
     schoolContext: {
       ...base.schoolContext,
       ...(overrides?.schoolContext ?? {}),
@@ -185,6 +187,264 @@ export function createDefaultOnboardingState(
       ...base.dayOneChecklist,
       ...(overrides?.dayOneChecklist ?? {}),
     },
+  };
+}
+
+function parseIsoTimestampMs(value: unknown): number {
+  if (typeof value !== 'string' || !value.trim()) return 0;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+export function computeOnboardingDerivedFields(
+  profileType: AccountProfileType,
+  rawOnboarding?: Partial<OnboardingState> | null,
+  rawCompleted?: boolean | null,
+  rawStep?: number | null,
+  rawData?: Partial<OnboardingState> | null,
+): {
+  onboarding: OnboardingState;
+  onboardingCompleted: boolean;
+  onboardingStep: number;
+  onboardingData: OnboardingState;
+} {
+  const onboardingObj = isPlainRecord(rawOnboarding) ? (rawOnboarding as Partial<OnboardingState>) : undefined;
+  const dataObj =
+    isPlainRecord(rawData) && Object.keys(rawData).length > 0
+      ? (rawData as Partial<OnboardingState>)
+      : undefined;
+
+  const onboardingUpdatedMs = parseIsoTimestampMs(onboardingObj?.updatedAt);
+  const dataUpdatedMs = parseIsoTimestampMs(dataObj?.updatedAt);
+  const preferOnboardingOverData = Boolean(onboardingObj && dataObj && onboardingUpdatedMs > dataUpdatedMs);
+
+  const primary = preferOnboardingOverData ? onboardingObj : (dataObj ?? onboardingObj);
+  const secondary = preferOnboardingOverData ? dataObj : onboardingObj;
+
+  const mergedOverrides: Partial<OnboardingState> = {
+    ...(secondary ?? {}),
+    ...(primary ?? {}),
+    schoolContext: {
+      ...DEFAULT_SCHOOL_CONTEXT,
+      ...(secondary?.schoolContext ?? {}),
+      ...(primary?.schoolContext ?? {}),
+    },
+    executiveContext: {
+      ...DEFAULT_EXECUTIVE_CONTEXT,
+      ...(secondary?.executiveContext ?? {}),
+      ...(primary?.executiveContext ?? {}),
+    },
+    dayOneChecklist: {
+      ...(secondary?.dayOneChecklist ?? {}),
+      ...(primary?.dayOneChecklist ?? {}),
+    },
+    kuiPreferences: primary?.kuiPreferences ?? secondary?.kuiPreferences,
+    workspaceId: primary?.workspaceId ?? secondary?.workspaceId,
+    profileType: primary?.profileType ?? secondary?.profileType ?? profileType,
+  };
+
+  const baseState = createDefaultOnboardingState(
+    profileType,
+    Object.keys(mergedOverrides).length > 0 ? mergedOverrides : { status: 'not_started', currentStep: 1 },
+  );
+
+  const onboardingCompleted =
+    rawCompleted === true ||
+    baseState.status === 'completed' ||
+    primary?.status === 'completed' ||
+    secondary?.status === 'completed';
+
+  const normalizedStepCandidate =
+    !preferOnboardingOverData && typeof rawStep === 'number' && Number.isFinite(rawStep) && rawStep >= 1
+      ? Math.trunc(rawStep)
+      : typeof baseState.currentStep === 'number' && Number.isFinite(baseState.currentStep)
+        ? Math.trunc(baseState.currentStep)
+        : 1;
+  const onboardingStep = Math.max(1, Math.min(5, normalizedStepCandidate));
+
+  const finalOnboarding: OnboardingState = {
+    ...baseState,
+    status: onboardingCompleted ? 'completed' : baseState.status,
+    currentStep: onboardingStep,
+    profileType: baseState.profileType ?? profileType,
+  };
+
+  return {
+    onboarding: finalOnboarding,
+    onboardingCompleted,
+    onboardingStep,
+    onboardingData: finalOnboarding,
+  };
+}
+
+export function computeUpdatedUserOnboarding(
+  existing: UserProfile,
+  patch: OnboardingUpdatePayload,
+): UserProfile {
+  const now = new Date().toISOString();
+  const existingDerived = computeOnboardingDerivedFields(
+    existing.profileType ?? 'university',
+    existing.onboarding,
+    existing.onboardingCompleted,
+    existing.onboardingStep,
+    existing.onboardingData,
+  );
+  const prevOnboarding = existingDerived.onboarding;
+  const patchData = isPlainRecord(patch.onboardingData)
+    ? (patch.onboardingData as Partial<OnboardingState>)
+    : undefined;
+
+  const wasAlreadyCompleted = existingDerived.onboardingCompleted;
+
+  const requestedCompleted =
+    patch.onboardingCompleted === true ||
+    patch.status === 'completed' ||
+    patchData?.status === 'completed';
+
+  let nextCompleted: boolean;
+  if (requestedCompleted) {
+    nextCompleted = true;
+  } else if (patch.onboardingCompleted === false) {
+    nextCompleted = false;
+  } else if (wasAlreadyCompleted) {
+    // Never downgrade an already-completed user during manual reconfiguration steps
+    nextCompleted = true;
+  } else {
+    nextCompleted = false;
+  }
+
+  const nextStatus: OnboardingState['status'] = nextCompleted
+    ? 'completed'
+    : (patch.status ??
+      patchData?.status ??
+      (prevOnboarding.status === 'completed' ? 'in_progress' : prevOnboarding.status));
+
+  const rawStep =
+    patch.onboardingStep ??
+    patch.currentStep ??
+    patchData?.currentStep ??
+    existingDerived.onboardingStep;
+  const nextStep = Math.max(
+    1,
+    Math.min(5, typeof rawStep === 'number' && Number.isFinite(rawStep) ? Math.trunc(rawStep) : 1),
+  );
+
+  const nextProfileType = patch.profileType ?? patchData?.profileType ?? existing.profileType;
+
+  const nextSchoolContext: OnboardingSchoolContext = {
+    ...DEFAULT_SCHOOL_CONTEXT,
+    ...prevOnboarding.schoolContext,
+    ...(patchData?.schoolContext ?? {}),
+    ...(patch.schoolContext ?? {}),
+  };
+
+  const nextExecutiveContext: OnboardingExecutiveContext = {
+    ...DEFAULT_EXECUTIVE_CONTEXT,
+    ...prevOnboarding.executiveContext,
+    ...(patchData?.executiveContext ?? {}),
+    ...(patch.executiveContext ?? {}),
+  };
+
+  const nextGoal30Days =
+    patch.goal30Days !== undefined
+      ? patch.goal30Days.trim()
+      : patchData?.goal30Days !== undefined
+        ? patchData.goal30Days.trim()
+        : prevOnboarding.goal30Days;
+
+  const nextUniversitySemester =
+    patch.universitySemester !== undefined
+      ? patch.universitySemester.trim() || undefined
+      : patchData?.universitySemester !== undefined
+        ? patchData.universitySemester.trim() || undefined
+        : prevOnboarding.universitySemester;
+
+  const nextUniversityCourse =
+    patch.universityCourse !== undefined
+      ? patch.universityCourse.trim() || undefined
+      : patchData?.universityCourse !== undefined
+        ? patchData.universityCourse.trim() || undefined
+        : prevOnboarding.universityCourse;
+
+  const nextKuiPreferences =
+    patch.kuiPreferences ?? patchData?.kuiPreferences ?? prevOnboarding.kuiPreferences;
+
+  const nextOnboarding: OnboardingState = {
+    ...prevOnboarding,
+    status: nextStatus,
+    currentStep: nextStep,
+    profileType: nextProfileType,
+    workspaceId: patch.workspaceId ?? patchData?.workspaceId ?? prevOnboarding.workspaceId,
+    archetype: patch.archetype ?? patchData?.archetype ?? prevOnboarding.archetype,
+    focusDomains: patch.focusDomains ?? patchData?.focusDomains ?? prevOnboarding.focusDomains,
+    weeklyRhythm: patch.weeklyRhythm ?? patchData?.weeklyRhythm ?? prevOnboarding.weeklyRhythm,
+    goal30Days: nextGoal30Days,
+    tutorPosture: patch.tutorPosture ?? patchData?.tutorPosture ?? prevOnboarding.tutorPosture,
+    studyWindowPreset:
+      patch.studyWindowPreset ?? patchData?.studyWindowPreset ?? prevOnboarding.studyWindowPreset,
+    fsrsAutoFlashcards:
+      patch.fsrsAutoFlashcards ?? patchData?.fsrsAutoFlashcards ?? prevOnboarding.fsrsAutoFlashcards,
+    fsrsSocraticChecks:
+      patch.fsrsSocraticChecks ?? patchData?.fsrsSocraticChecks ?? prevOnboarding.fsrsSocraticChecks,
+    futureConnectorInterests:
+      patch.futureConnectorInterests ??
+      patchData?.futureConnectorInterests ??
+      prevOnboarding.futureConnectorInterests,
+    universitySemester: nextUniversitySemester,
+    universityCourse: nextUniversityCourse,
+    schoolContext: nextSchoolContext,
+    executiveContext: nextExecutiveContext,
+    kuiPreferences: nextKuiPreferences,
+    dayOneChecklist: {
+      ...prevOnboarding.dayOneChecklist,
+      ...(patchData?.dayOneChecklist ?? {}),
+      ...(patch.dayOneChecklist ?? {}),
+      ...(nextCompleted ? { calibrate_profile: true } : {}),
+    },
+    startedAt: prevOnboarding.startedAt ?? now,
+    completedAt: nextCompleted ? (prevOnboarding.completedAt ?? now) : prevOnboarding.completedAt,
+    updatedAt: now,
+  };
+
+  const effectiveTutorPosture = patch.tutorPosture ?? patchData?.tutorPosture;
+  const nextPreferences: UserPreferences = {
+    ...DEFAULT_USER_PREFERENCES,
+    ...existing.preferences,
+    ...(effectiveTutorPosture
+      ? { tutorSocraticLevel: postureToSocraticLevel(effectiveTutorPosture) }
+      : {}),
+    ...(patch.fsrsTargetRetention !== undefined
+      ? { fsrsTargetRetention: patch.fsrsTargetRetention }
+      : {}),
+    ...(patch.focusWindowStart ? { focusWindowStart: patch.focusWindowStart } : {}),
+    ...(patch.focusWindowEnd ? { focusWindowEnd: patch.focusWindowEnd } : {}),
+  };
+
+  let nextCourseOrFocus = existing.courseOrFocus;
+  if (nextUniversityCourse && (patch.universityCourse !== undefined || patchData?.universityCourse !== undefined)) {
+    nextCourseOrFocus = nextUniversityCourse;
+  } else if (nextProfileType === 'general_education' && (patch.schoolContext || patchData?.schoolContext)) {
+    nextCourseOrFocus = `${nextSchoolContext.gradeLevel} · ${nextSchoolContext.studyTrack}`;
+  }
+
+  const nextSafetyProfile = patch.safetyProfile
+    ? buildSafetyProfile(existing.safetyProfile, patch.safetyProfile)
+    : existing.safetyProfile;
+
+  return {
+    ...existing,
+    profileType: nextProfileType,
+    courseOrFocus: nextCourseOrFocus,
+    preferences: nextPreferences,
+    safetyProfile: nextSafetyProfile,
+    onboarding: nextOnboarding,
+    onboardingCompleted: nextCompleted,
+    onboardingStep: nextStep,
+    onboardingData: nextOnboarding,
   };
 }
 
@@ -473,6 +733,13 @@ function computeEmailAvatarUrl(email: string | undefined): string | undefined {
 function normalizeUser(user: UserProfile): UserProfile {
   const existingOnboarding = (user as Partial<UserProfile>).onboarding;
   const existingSafety = (user as Partial<UserProfile>).safetyProfile;
+  const derivedOnboarding = computeOnboardingDerivedFields(
+    user.profileType ?? 'university',
+    existingOnboarding ?? { status: 'completed', currentStep: 1 },
+    user.onboardingCompleted,
+    user.onboardingStep,
+    user.onboardingData,
+  );
   return {
     ...user,
     avatarUrl: user.avatarUrl ?? null,
@@ -482,10 +749,10 @@ function normalizeUser(user: UserProfile): UserProfile {
       ...(user.preferences ?? {}),
     },
     safetyProfile: buildSafetyProfile(existingSafety),
-    onboarding: createDefaultOnboardingState(
-      user.profileType ?? 'university',
-      existingOnboarding ?? { status: 'completed', currentStep: 1 },
-    ),
+    onboarding: derivedOnboarding.onboarding,
+    onboardingCompleted: derivedOnboarding.onboardingCompleted,
+    onboardingStep: derivedOnboarding.onboardingStep,
+    onboardingData: derivedOnboarding.onboardingData,
     memberNumber:
       typeof user.memberNumber === 'number' && Number.isFinite(user.memberNumber) && user.memberNumber > 0
         ? Math.floor(user.memberNumber)
@@ -769,6 +1036,9 @@ class PostgresFoundationStore {
       preferences: Partial<UserPreferences> | null;
       safety_profile: Partial<SafetyProfile> | null;
       onboarding: Partial<OnboardingState> | null;
+      onboarding_completed: boolean | null;
+      onboarding_step: number | string | null;
+      onboarding_data: Partial<OnboardingState> | null;
       terms_accepted_at: Date | string | null;
       terms_version: string | null;
       member_number: number | string | null;
@@ -778,7 +1048,8 @@ class PostgresFoundationStore {
       welcome_card_seen: boolean | null;
       created_at: Date | string;
     }>(`SELECT id, email, phone, name, role, profile_type, institution, course_or_focus,
-               avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
+               avatar_url, email_avatar_url, preferences, safety_profile,
+               onboarding, onboarding_completed, onboarding_step, onboarding_data,
                terms_accepted_at, terms_version,
                member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
                created_at
@@ -789,6 +1060,13 @@ class PostgresFoundationStore {
       if (parsedMemberNumber && parsedMemberNumber > maxMemberNumber) {
         maxMemberNumber = parsedMemberNumber;
       }
+      const derivedOnboarding = computeOnboardingDerivedFields(
+        row.profile_type ?? 'university',
+        row.onboarding,
+        typeof row.onboarding_completed === 'boolean' ? row.onboarding_completed : undefined,
+        toNullableNumber(row.onboarding_step),
+        row.onboarding_data,
+      );
       const user = normalizeUser({
         id: row.id,
         email: row.email,
@@ -802,10 +1080,10 @@ class PostgresFoundationStore {
         emailAvatarUrl: row.email_avatar_url ?? undefined,
         preferences: { ...DEFAULT_USER_PREFERENCES, ...(row.preferences ?? {}) },
         safetyProfile: buildSafetyProfile(row.safety_profile ?? undefined),
-        onboarding: createDefaultOnboardingState(
-          row.profile_type ?? 'university',
-          row.onboarding ?? undefined,
-        ),
+        onboarding: derivedOnboarding.onboarding,
+        onboardingCompleted: derivedOnboarding.onboardingCompleted,
+        onboardingStep: derivedOnboarding.onboardingStep,
+        onboardingData: derivedOnboarding.onboardingData,
         termsAcceptedAt: toOptionalIsoString(row.terms_accepted_at) ?? null,
         termsVersion: row.terms_version ?? null,
         memberNumber: parsedMemberNumber,
@@ -1361,20 +1639,30 @@ class PostgresFoundationStore {
       user = patched;
     }
 
+    const derivedOnboarding = computeOnboardingDerivedFields(
+      user.profileType ?? 'university',
+      user.onboarding,
+      user.onboardingCompleted,
+      user.onboardingStep,
+      user.onboardingData,
+    );
+
     this.enqueueDbWrite(`upsert user ${user.id}`, async () => {
       await dbQuery(
         `INSERT INTO users (
            id, email, phone, name, role, profile_type, institution, course_or_focus,
-           avatar_url, email_avatar_url, preferences, safety_profile, onboarding,
+           avatar_url, email_avatar_url, preferences, safety_profile,
+           onboarding, onboarding_completed, onboarding_step, onboarding_data,
            terms_accepted_at, terms_version,
            member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
            created_at, updated_at
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7, $8,
-           $9, $10, $11::jsonb, $12::jsonb, $13::jsonb,
-           $14::timestamptz, $15,
-           $16, $17, $18, $19, $20,
-           $21::timestamptz, NOW()
+           $9, $10, $11::jsonb, $12::jsonb,
+           $13::jsonb, $14, $15, $16::jsonb,
+           $17::timestamptz, $18,
+           $19, $20, $21, $22, $23,
+           $24::timestamptz, NOW()
          )
          ON CONFLICT (id) DO UPDATE SET
            email = EXCLUDED.email,
@@ -1389,6 +1677,9 @@ class PostgresFoundationStore {
            preferences = EXCLUDED.preferences,
            safety_profile = EXCLUDED.safety_profile,
            onboarding = EXCLUDED.onboarding,
+           onboarding_completed = EXCLUDED.onboarding_completed,
+           onboarding_step = EXCLUDED.onboarding_step,
+           onboarding_data = EXCLUDED.onboarding_data,
            terms_accepted_at = COALESCE(EXCLUDED.terms_accepted_at, users.terms_accepted_at),
            terms_version = COALESCE(EXCLUDED.terms_version, users.terms_version),
            member_number = COALESCE(users.member_number, EXCLUDED.member_number),
@@ -1410,7 +1701,10 @@ class PostgresFoundationStore {
           user.emailAvatarUrl ?? null,
           JSON.stringify(user.preferences ?? DEFAULT_USER_PREFERENCES),
           JSON.stringify(user.safetyProfile ?? DEFAULT_SAFETY_PROFILE),
-          JSON.stringify(user.onboarding ?? createDefaultOnboardingState(user.profileType)),
+          JSON.stringify(derivedOnboarding.onboarding),
+          derivedOnboarding.onboardingCompleted,
+          derivedOnboarding.onboardingStep,
+          JSON.stringify(derivedOnboarding.onboardingData),
           user.termsAcceptedAt ?? null,
           user.termsVersion ?? null,
           resolvedMemberNumber,
@@ -1761,89 +2055,7 @@ class PostgresFoundationStore {
     updateOnboarding: (id, patch) => {
       const existing = this.users.get(id);
       if (!existing) return undefined;
-
-      const now = new Date().toISOString();
-      const prevOnboarding = existing.onboarding ?? createDefaultOnboardingState(existing.profileType);
-
-      const nextStatus = patch.status ?? prevOnboarding.status;
-      const nextSchoolContext: OnboardingSchoolContext = {
-        ...DEFAULT_SCHOOL_CONTEXT,
-        ...prevOnboarding.schoolContext,
-        ...(patch.schoolContext ?? {}),
-      };
-
-      const nextOnboarding: OnboardingState = {
-        ...prevOnboarding,
-        status: nextStatus,
-        currentStep: patch.currentStep ?? prevOnboarding.currentStep,
-        archetype: patch.archetype ?? prevOnboarding.archetype,
-        focusDomains: patch.focusDomains ?? prevOnboarding.focusDomains,
-        weeklyRhythm: patch.weeklyRhythm ?? prevOnboarding.weeklyRhythm,
-        goal30Days: patch.goal30Days !== undefined ? patch.goal30Days.trim() : prevOnboarding.goal30Days,
-        tutorPosture: patch.tutorPosture ?? prevOnboarding.tutorPosture,
-        studyWindowPreset: patch.studyWindowPreset ?? prevOnboarding.studyWindowPreset,
-        fsrsAutoFlashcards: patch.fsrsAutoFlashcards ?? prevOnboarding.fsrsAutoFlashcards,
-        fsrsSocraticChecks: patch.fsrsSocraticChecks ?? prevOnboarding.fsrsSocraticChecks,
-        futureConnectorInterests:
-          patch.futureConnectorInterests ?? prevOnboarding.futureConnectorInterests,
-        universitySemester:
-          patch.universitySemester !== undefined
-            ? patch.universitySemester.trim() || undefined
-            : prevOnboarding.universitySemester,
-        universityCourse:
-          patch.universityCourse !== undefined
-            ? patch.universityCourse.trim() || undefined
-            : prevOnboarding.universityCourse,
-        schoolContext: nextSchoolContext,
-        executiveContext: {
-          ...DEFAULT_EXECUTIVE_CONTEXT,
-          ...prevOnboarding.executiveContext,
-          ...(patch.executiveContext ?? {}),
-        },
-        dayOneChecklist: {
-          ...prevOnboarding.dayOneChecklist,
-          ...(patch.dayOneChecklist ?? {}),
-        },
-        startedAt: prevOnboarding.startedAt ?? now,
-        completedAt:
-          nextStatus === 'completed'
-            ? prevOnboarding.completedAt ?? now
-            : prevOnboarding.completedAt,
-        updatedAt: now,
-      };
-
-      const nextPreferences: UserPreferences = {
-        ...DEFAULT_USER_PREFERENCES,
-        ...existing.preferences,
-        ...(patch.tutorPosture
-          ? { tutorSocraticLevel: postureToSocraticLevel(patch.tutorPosture) }
-          : {}),
-        ...(patch.fsrsTargetRetention !== undefined
-          ? { fsrsTargetRetention: patch.fsrsTargetRetention }
-          : {}),
-        ...(patch.focusWindowStart ? { focusWindowStart: patch.focusWindowStart } : {}),
-        ...(patch.focusWindowEnd ? { focusWindowEnd: patch.focusWindowEnd } : {}),
-      };
-
-      let nextCourseOrFocus = existing.courseOrFocus;
-      if (patch.universityCourse !== undefined && patch.universityCourse.trim()) {
-        nextCourseOrFocus = patch.universityCourse.trim();
-      } else if (existing.profileType === 'general_education' && patch.schoolContext) {
-        nextCourseOrFocus = `${nextSchoolContext.gradeLevel} · ${nextSchoolContext.studyTrack}`;
-      }
-
-      const nextSafetyProfile = patch.safetyProfile
-        ? buildSafetyProfile(existing.safetyProfile, patch.safetyProfile)
-        : existing.safetyProfile;
-
-      const updated: UserProfile = {
-        ...existing,
-        courseOrFocus: nextCourseOrFocus,
-        preferences: nextPreferences,
-        safetyProfile: nextSafetyProfile,
-        onboarding: nextOnboarding,
-      };
-
+      const updated = computeUpdatedUserOnboarding(existing, patch);
       this.users.set(id, updated);
       this.persistUser(updated);
       return updated;

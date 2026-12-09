@@ -19,6 +19,7 @@ import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
   AgeBand,
+  OnboardingKuiSnapshot,
   SchoolCycle,
   SchoolDifficultyLevel,
   SchoolExamGoal,
@@ -34,10 +35,21 @@ const CYCLE_1_GRADES = ['7.ª Classe', '8.ª Classe', '9.ª Classe'];
 const CYCLE_2_GRADES = ['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'];
 
 export function GeneralEducationOnboarding() {
-  const { locale, user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const {
+    locale,
+    user,
+    documents,
+    updateOnboarding,
+    onboardingInitialStep,
+    navigate,
+    pushToast,
+  } = useApp();
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
-  const initial = user?.onboarding;
+  const initial = user?.onboardingData ?? user?.onboarding;
   const initialSchool = initial?.schoolContext;
+  const isReconfiguring = Boolean(
+    user?.onboardingCompleted || user?.onboarding?.status === 'completed',
+  );
 
   const generalEdSteps = useMemo<OnboardingStepDescriptor[]>(
     () => [
@@ -336,7 +348,14 @@ export function GeneralEducationOnboarding() {
   };
 
   const [step, setStep] = useState<number>(() =>
-    Math.min(5, Math.max(1, initial?.currentStep ?? 1)),
+    Math.min(
+      5,
+      Math.max(
+        1,
+        onboardingInitialStep ??
+          (isReconfiguring ? 1 : (user?.onboardingStep ?? initial?.currentStep ?? 1)),
+      ),
+    ),
   );
   const [cycle, setCycle] = useState<SchoolCycle>(initialSchool?.cycle ?? 'upper_secondary');
   const [gradeLevel, setGradeLevel] = useState<string>(initialSchool?.gradeLevel ?? '10.ª Classe');
@@ -430,9 +449,13 @@ export function GeneralEducationOnboarding() {
   const buildPayload = (
     nextStep: number,
     nextStatus: 'in_progress' | 'deferred' | 'completed',
+    kuiPreferences?: OnboardingKuiSnapshot,
   ) => ({
     status: nextStatus,
     currentStep: nextStep,
+    onboardingStep: nextStep,
+    onboardingCompleted: nextStatus === 'completed',
+    profileType: user?.profileType ?? 'general_education',
     focusDomains: subjects,
     weeklyRhythm,
     goal30Days,
@@ -451,6 +474,7 @@ export function GeneralEducationOnboarding() {
       minorSafeMode: effectiveMinorSafe,
       guardianContactEmail: guardianEmail.trim(),
     },
+    ...(kuiPreferences ? { kuiPreferences } : {}),
   });
 
   const validateGuardianBeforeSave = (): boolean => {
@@ -478,7 +502,9 @@ export function GeneralEducationOnboarding() {
     if (!validateGuardianBeforeSave()) return;
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(targetStep, 'in_progress'));
+      await updateOnboarding(
+        buildPayload(targetStep, isReconfiguring ? 'completed' : 'in_progress'),
+      );
       setStep(targetStep);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -500,6 +526,10 @@ export function GeneralEducationOnboarding() {
   };
 
   const handleDefer = async () => {
+    if (isReconfiguring) {
+      navigate('home');
+      return;
+    }
     setSaving(true);
     try {
       await updateOnboarding(buildPayload(step, 'deferred'));
@@ -535,11 +565,11 @@ export function GeneralEducationOnboarding() {
     }
   };
 
-  const handleFinish = async () => {
+  const handleFinish = async (kuiPreferences?: OnboardingKuiSnapshot) => {
     if (!validateGuardianBeforeSave()) return;
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(5, 'completed'));
+      await updateOnboarding(buildPayload(5, 'completed', kuiPreferences));
       navigate('home');
       pushToast({
         tone: 'success',
@@ -648,6 +678,7 @@ export function GeneralEducationOnboarding() {
       onSelectStep={(target) => void persistAndMove(target)}
       onDefer={() => void handleDefer()}
       saving={saving}
+      isReconfiguring={isReconfiguring}
       footerLeft={
         step === 5 ? undefined : step > 1 ? (
           <button

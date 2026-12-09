@@ -23,15 +23,21 @@ CREATE TABLE IF NOT EXISTS users (
   preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
   safety_profile JSONB NOT NULL DEFAULT '{}'::jsonb,
   onboarding JSONB NOT NULL DEFAULT '{}'::jsonb,
+  onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  onboarding_step INTEGER NOT NULL DEFAULT 1,
+  onboarding_data JSONB NOT NULL DEFAULT '{}'::jsonb,
   terms_accepted_at TIMESTAMPTZ NULL,
   terms_version TEXT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Idempotent column upgrades for existing deployments (Clickwrap legal consent audit)
+-- Idempotent column upgrades for existing deployments (Clickwrap legal consent audit & onboarding persistence)
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS terms_accepted_at TIMESTAMPTZ NULL;
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS terms_version TEXT NULL;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS onboarding_step INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS onboarding_data JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
 

@@ -83,13 +83,15 @@ export function DashboardShellView() {
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
-  const onboardingPending =
-    Boolean(user?.onboarding) && user!.onboarding.status !== 'completed';
+  const onboardingCompleted = Boolean(
+    user?.onboardingCompleted || user?.onboarding?.status === 'completed',
+  );
+  const onboardingPending = Boolean(user) && !onboardingCompleted;
   const showOnboardingResume = onboardingPending && !onboardingBannerDismissed;
   const totalOnboardingSteps = user?.profileType === 'university' ? 2 : 5;
   const currentOnboardingStep = Math.min(
     totalOnboardingSteps,
-    Math.max(1, user?.onboarding?.currentStep ?? 1),
+    Math.max(1, user?.onboardingStep ?? user?.onboarding?.currentStep ?? 1),
   );
 
   const carouselRef = useRef<HTMLDivElement | null>(null);

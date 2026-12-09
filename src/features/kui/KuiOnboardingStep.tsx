@@ -18,13 +18,14 @@ import type {
   KuiLearningFormatPreference,
   KuiPreferredDepth,
   KuiPreferredPace,
+  OnboardingKuiSnapshot,
 } from '@/src/types/contracts';
 
 interface KuiOnboardingStepProps {
   profileType: AccountProfileType;
   saving?: boolean;
   onBack: () => void;
-  onFinish: () => Promise<void> | void;
+  onFinish: (kuiPrefs?: OnboardingKuiSnapshot) => Promise<void> | void;
   finishLabel?: string;
 }
 
@@ -35,7 +36,7 @@ export function KuiOnboardingStep({
   onFinish,
   finishLabel,
 }: KuiOnboardingStepProps) {
-  const { locale, kuiOverview, setKuiOverview, refreshKuiProfile, pushToast } = useApp();
+  const { user, locale, kuiOverview, setKuiOverview, refreshKuiProfile, pushToast } = useApp();
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
@@ -210,12 +211,18 @@ export function KuiOnboardingStep({
       fr: 'Terminer et accéder à mon espace',
     });
 
-  const [selectedFormats, setSelectedFormats] = useState<KuiLearningFormatPreference[]>([
-    'step_by_step',
-    'practical_examples',
-  ]);
-  const [preferredDepth, setPreferredDepth] = useState<KuiPreferredDepth>('balanced');
-  const [preferredPace, setPreferredPace] = useState<KuiPreferredPace>('steady');
+  const persistedKui = user?.onboardingData?.kuiPreferences ?? user?.onboarding?.kuiPreferences;
+  const [selectedFormats, setSelectedFormats] = useState<KuiLearningFormatPreference[]>(
+    persistedKui?.preferredFormats && persistedKui.preferredFormats.length > 0
+      ? persistedKui.preferredFormats
+      : ['step_by_step', 'practical_examples'],
+  );
+  const [preferredDepth, setPreferredDepth] = useState<KuiPreferredDepth>(
+    persistedKui?.preferredDepth ?? 'balanced',
+  );
+  const [preferredPace, setPreferredPace] = useState<KuiPreferredPace>(
+    persistedKui?.preferredPace ?? 'steady',
+  );
 
   const [activeExplorer, setActiveExplorer] = useState<KuiAssessmentKind | null>(null);
   const [miAnswers, setMiAnswers] = useState<Record<string, number>>({});
@@ -463,6 +470,11 @@ export function KuiOnboardingStep({
   const handleCompleteAndProceed = async () => {
     setSavingKui(true);
     try {
+      const kuiSnapshot: OnboardingKuiSnapshot = {
+        preferredFormats: selectedFormats,
+        preferredDepth,
+        preferredPace,
+      };
       const res = await kudulaApi.updateKuiPreferences({
         preferredFormats: selectedFormats,
         preferredDepth,
@@ -470,7 +482,7 @@ export function KuiOnboardingStep({
         origin: 'onboarding',
       });
       setKuiOverview(res.data);
-      await onFinish();
+      await onFinish(kuiSnapshot);
     } catch (err) {
       pushToast({
         tone: 'error',

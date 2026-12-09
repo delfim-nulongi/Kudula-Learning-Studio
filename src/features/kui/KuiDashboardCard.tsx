@@ -14,7 +14,7 @@ import type { KuiAssessmentKind } from '@/src/types/contracts';
 import { KuiQuickExplorerModal } from './KuiQuickExplorerModal';
 
 export function KuiDashboardCard() {
-  const { locale, kuiOverview, refreshKuiProfile, openSettingsAtSection } = useApp();
+  const { locale, kuiOverview, refreshKuiProfile, openSettingsAtSection, openOnboarding } = useApp();
   const [modalKind, setModalKind] = useState<KuiAssessmentKind | null>(null);
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
@@ -59,18 +59,32 @@ export function KuiDashboardCard() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => openSettingsAtSection('intelligence')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)]/40 transition-colors cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            {L({
-              pt: 'Transparência & Privacidade',
-              en: 'Transparency & Privacy',
-              fr: 'Transparence & Confidentialité',
-            })}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => openOnboarding(1)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)]/40 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--color-action-primary)]" />
+              {L({
+                pt: 'Reconfigurar Perfil / Calibração',
+                en: 'Reconfigure Profile / Calibration',
+                fr: 'Reconfigurer le profil / Calibration',
+              })}
+            </button>
+            <button
+              type="button"
+              onClick={() => openSettingsAtSection('intelligence')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3 py-1.5 text-[12px] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)]/40 transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {L({
+                pt: 'Transparência & Privacidade',
+                en: 'Transparency & Privacy',
+                fr: 'Transparence & Confidentialité',
+              })}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

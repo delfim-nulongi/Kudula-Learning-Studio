@@ -293,6 +293,17 @@ export async function initializeDatabaseSchema(): Promise<{
       await activePool.query(adminAuditSql);
     }
 
+    // 8. Execute Persistent Onboarding State migration (007_onboarding_persistence.sql)
+    const onboardingMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '007_onboarding_persistence.sql',
+    );
+    if (fs.existsSync(onboardingMigrationPath)) {
+      const onboardingSql = fs.readFileSync(onboardingMigrationPath, 'utf8');
+      await activePool.query(onboardingSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

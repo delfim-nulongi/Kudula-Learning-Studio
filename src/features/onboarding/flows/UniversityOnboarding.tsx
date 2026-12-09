@@ -10,15 +10,30 @@ import {
 import { KudulaApiError } from '@/src/lib/api/client';
 import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
-import type { StudyWindowPreset, TutorPosture } from '@/src/types/contracts';
+import type {
+  OnboardingKuiSnapshot,
+  StudyWindowPreset,
+  TutorPosture,
+} from '@/src/types/contracts';
 import { KuiOnboardingStep } from '@/src/features/kui/KuiOnboardingStep';
 import { OnboardingFileUploader } from '../components/OnboardingFileUploader';
 import { OnboardingShell, type OnboardingStepDescriptor } from '../components/OnboardingShell';
 
 export function UniversityOnboarding() {
-  const { locale, user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const {
+    locale,
+    user,
+    documents,
+    updateOnboarding,
+    onboardingInitialStep,
+    navigate,
+    pushToast,
+  } = useApp();
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
-  const initial = user?.onboarding;
+  const initial = user?.onboardingData ?? user?.onboarding;
+  const isReconfiguring = Boolean(
+    user?.onboardingCompleted || user?.onboarding?.status === 'completed',
+  );
 
   const universitySteps = useMemo<OnboardingStepDescriptor[]>(
     () => [
@@ -188,7 +203,14 @@ export function UniversityOnboarding() {
   );
 
   const [step, setStep] = useState<number>(() =>
-    Math.min(2, Math.max(1, initial?.currentStep ?? 1)),
+    Math.min(
+      2,
+      Math.max(
+        1,
+        onboardingInitialStep ??
+          (isReconfiguring ? 1 : (user?.onboardingStep ?? initial?.currentStep ?? 1)),
+      ),
+    ),
   );
   const [course, setCourse] = useState(
     initial?.universityCourse ?? user?.courseOrFocus ?? '',
@@ -234,9 +256,13 @@ export function UniversityOnboarding() {
   const buildPayload = (
     status: 'in_progress' | 'deferred' | 'completed',
     nextStep = step,
+    kuiPreferences?: OnboardingKuiSnapshot,
   ) => ({
     status,
     currentStep: nextStep,
+    onboardingStep: nextStep,
+    onboardingCompleted: status === 'completed',
+    profileType: user?.profileType ?? 'university',
     universityCourse: course.trim() || undefined,
     universitySemester: semester,
     focusDomains: disciplines,
@@ -244,12 +270,15 @@ export function UniversityOnboarding() {
     studyWindowPreset: windowPreset,
     focusWindowStart: selectedWindow.start,
     focusWindowEnd: selectedWindow.end,
+    ...(kuiPreferences ? { kuiPreferences } : {}),
   });
 
   const persistAndMove = async (targetStep: number) => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload('in_progress', targetStep));
+      await updateOnboarding(
+        buildPayload(isReconfiguring ? 'completed' : 'in_progress', targetStep),
+      );
       setStep(targetStep);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -271,6 +300,10 @@ export function UniversityOnboarding() {
   };
 
   const handleDefer = async () => {
+    if (isReconfiguring) {
+      navigate('home');
+      return;
+    }
     setSaving(true);
     try {
       await updateOnboarding(buildPayload('deferred', step));
@@ -295,10 +328,13 @@ export function UniversityOnboarding() {
     }
   };
 
-  const handleFinish = async (destination: 'home' | 'library') => {
+  const handleFinish = async (
+    destination: 'home' | 'library',
+    kuiPreferences?: OnboardingKuiSnapshot,
+  ) => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload('completed', 2));
+      await updateOnboarding(buildPayload('completed', 2, kuiPreferences));
       navigate(destination);
       pushToast({
         tone: 'success',
@@ -341,6 +377,7 @@ export function UniversityOnboarding() {
   return (
     <OnboardingShell
       variant="university"
+      isReconfiguring={isReconfiguring}
       modeLabel={L({
         pt: 'Onboarding Universitário · Calibração Académica',
         en: 'University Onboarding · Academic Calibration',
@@ -689,7 +726,7 @@ export function UniversityOnboarding() {
           profileType="university"
           saving={saving}
           onBack={() => void persistAndMove(1)}
-          onFinish={() => handleFinish('home')}
+          onFinish={(kuiPrefs) => handleFinish('home', kuiPrefs)}
           finishLabel={L({
             pt: 'Entrar no Cockpit Académico',
             en: 'Enter Academic Cockpit',

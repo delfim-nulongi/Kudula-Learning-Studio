@@ -11,15 +11,16 @@ import { UniversityOnboarding } from './flows/UniversityOnboarding';
  * matching their selected AccountProfileType (general_education, autodidact, university, or professional).
  */
 export function OnboardingFlowRouter() {
-  const { user } = useApp();
+  const { user, onboardingLaunchNonce } = useApp();
   const profileType = user?.profileType ?? 'university';
+  const flowKey = `${user?.id ?? 'anon'}-${profileType}-${onboardingLaunchNonce}`;
 
   return (
     <>
-      {profileType === 'general_education' && <GeneralEducationOnboarding />}
-      {profileType === 'autodidact' && <AutodidactOnboarding />}
-      {profileType === 'professional' && <ExecutiveOnboarding />}
-      {profileType === 'university' && <UniversityOnboarding />}
+      {profileType === 'general_education' && <GeneralEducationOnboarding key={flowKey} />}
+      {profileType === 'autodidact' && <AutodidactOnboarding key={flowKey} />}
+      {profileType === 'professional' && <ExecutiveOnboarding key={flowKey} />}
+      {profileType === 'university' && <UniversityOnboarding key={flowKey} />}
       <DocumentReaderModal />
     </>
   );

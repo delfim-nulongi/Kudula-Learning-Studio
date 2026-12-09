@@ -44,6 +44,9 @@ import {
   resendWelcomeCardEmailForUser,
   resetPasswordWithToken,
   revokeSession,
+  saveUserOnboarding,
+  saveUserPreferencesPatch,
+  saveUserProfilePatch,
   setSessionCookie,
   verifyRecoveryOtp,
 } from '../services/authService.ts';
@@ -330,9 +333,66 @@ const updatePreferencesSchema = z.object({
   kuduSoundEffects: z.boolean().optional(),
 });
 
-const updateOnboardingSchema = z.object({
+const onboardingKuiSnapshotSchema = z.object({
+  preferredFormats: z
+    .array(
+      z.enum([
+        'text',
+        'visual_diagrams',
+        'audio_voice',
+        'video',
+        'practical_examples',
+        'interactive_exercises',
+        'step_by_step',
+        'ai_conversation',
+        'projects',
+        'autonomous_exploration',
+      ]),
+    )
+    .min(1)
+    .max(5)
+    .optional(),
+  preferredDepth: z.enum(['concise', 'balanced', 'deep']).optional(),
+  preferredPace: z.enum(['guided', 'steady', 'accelerated']).optional(),
+});
+
+const onboardingSchoolContextSchema = z.object({
+  cycle: z.enum(['lower_secondary', 'upper_secondary']).optional(),
+  gradeLevel: z.string().trim().min(1).max(40).optional(),
+  studyTrack: z.string().trim().min(1).max(80).optional(),
+  explanationStyle: z.enum(['step_by_step', 'balanced', 'exam_focused']).optional(),
+  difficultyLevel: z.enum(['foundation', 'grade_level', 'challenge']).optional(),
+  examGoal: z
+    .enum(['term_tests', 'final_exams', 'university_entrance', 'general_mastery'])
+    .optional(),
+  vocationalInterests: z.array(z.string().trim().min(1).max(80)).max(8).optional(),
+});
+
+const onboardingExecutiveContextSchema = z.object({
+  seniority: z.enum(['analyst', 'manager', 'executive']).optional(),
+  competencyTracks: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
+  regulatoryFrameworks: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
+  tutorRigorThreshold: z.number().int().min(50).max(99).optional(),
+  stressScenarios: z.array(z.string().trim().min(1).max(100)).max(10).optional(),
+  teamDraftMembers: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        role: z.string().trim().min(1).max(80),
+      }),
+    )
+    .max(12)
+    .optional(),
+  sandboxMentoring: z.boolean().optional(),
+  socraticChallenges: z.boolean().optional(),
+  organizationReadinessNote: z.string().trim().max(240).optional(),
+});
+
+const onboardingDataFieldsShape = {
   status: z.enum(['not_started', 'in_progress', 'deferred', 'completed']).optional(),
   currentStep: z.number().int().min(1).max(5).optional(),
+  profileType: z.enum(['general_education', 'university', 'professional', 'autodidact']).optional(),
+  workspaceId: z.string().trim().min(1).max(80).optional(),
   archetype: z.enum(['polymath', 'deep_diver', 'pragmatic']).optional(),
   focusDomains: z.array(z.string().trim().min(1).max(80)).max(12).optional(),
   weeklyRhythm: z.enum(['fluid', 'moderate', 'immersion']).optional(),
@@ -344,42 +404,18 @@ const updateOnboardingSchema = z.object({
   futureConnectorInterests: z.array(z.string().trim().min(1).max(48)).max(10).optional(),
   universitySemester: z.string().trim().max(60).optional(),
   universityCourse: z.string().trim().max(140).optional(),
-  schoolContext: z
-    .object({
-      cycle: z.enum(['lower_secondary', 'upper_secondary']).optional(),
-      gradeLevel: z.string().trim().min(1).max(40).optional(),
-      studyTrack: z.string().trim().min(1).max(80).optional(),
-      explanationStyle: z.enum(['step_by_step', 'balanced', 'exam_focused']).optional(),
-      difficultyLevel: z.enum(['foundation', 'grade_level', 'challenge']).optional(),
-      examGoal: z
-        .enum(['term_tests', 'final_exams', 'university_entrance', 'general_mastery'])
-        .optional(),
-      vocationalInterests: z.array(z.string().trim().min(1).max(80)).max(8).optional(),
-    })
-    .optional(),
-  executiveContext: z
-    .object({
-      seniority: z.enum(['analyst', 'manager', 'executive']).optional(),
-      competencyTracks: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
-      regulatoryFrameworks: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
-      tutorRigorThreshold: z.number().int().min(50).max(99).optional(),
-      stressScenarios: z.array(z.string().trim().min(1).max(100)).max(10).optional(),
-      teamDraftMembers: z
-        .array(
-          z.object({
-            name: z.string().trim().min(1).max(80),
-            role: z.string().trim().min(1).max(80),
-          }),
-        )
-        .max(12)
-        .optional(),
-      sandboxMentoring: z.boolean().optional(),
-      socraticChallenges: z.boolean().optional(),
-      organizationReadinessNote: z.string().trim().max(240).optional(),
-    })
-    .optional(),
-  safetyProfile: safetyProfilePatchSchema.optional(),
+  schoolContext: onboardingSchoolContextSchema.optional(),
+  executiveContext: onboardingExecutiveContextSchema.optional(),
+  kuiPreferences: onboardingKuiSnapshotSchema.optional(),
   dayOneChecklist: z.record(z.string().max(64), z.boolean()).optional(),
+};
+
+const updateOnboardingSchema = z.object({
+  ...onboardingDataFieldsShape,
+  onboardingCompleted: z.boolean().optional(),
+  onboardingStep: z.number().int().min(1).max(5).optional(),
+  onboardingData: z.object(onboardingDataFieldsShape).optional(),
+  safetyProfile: safetyProfilePatchSchema.optional(),
   fsrsTargetRetention: z.number().int().min(75).max(99).optional(),
   focusWindowStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   focusWindowEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
@@ -823,27 +859,19 @@ export function createV1Router(): Router {
     sendEnvelope(res, 200, req.authUser!);
   });
 
-  router.patch('/users/me', requireAuth, (req, res, next) => {
+  router.patch('/users/me', requireAuth, async (req, res, next) => {
     try {
       const patch = updateProfileSchema.parse(req.body);
-      const updated = foundationStore.userRepo.updateProfile(req.authUser!.id, patch);
-      if (!updated) {
-        throw new ApiProblemError({
-          status: 404,
-          code: 'USER_NOT_FOUND',
-          title: 'Utilizador não encontrado',
-          detail: 'Não foi possível actualizar os dados do perfil.',
-        });
-      }
+      const updated = await saveUserProfilePatch(req.authUser!.id, patch);
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
     }
   });
 
-  router.patch('/users/me/welcome-card-seen', requireAuth, (req, res, next) => {
+  router.patch('/users/me/welcome-card-seen', requireAuth, async (req, res, next) => {
     try {
-      const updated = markWelcomeCardSeenForUser(req.authUser!.id);
+      const updated = await markWelcomeCardSeenForUser(req.authUser!.id);
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
@@ -881,18 +909,10 @@ export function createV1Router(): Router {
     },
   );
 
-  router.patch('/users/me/preferences', requireAuth, (req, res, next) => {
+  router.patch('/users/me/preferences', requireAuth, async (req, res, next) => {
     try {
       const patch = updatePreferencesSchema.parse(req.body);
-      const updated = foundationStore.userRepo.updatePreferences(req.authUser!.id, patch);
-      if (!updated) {
-        throw new ApiProblemError({
-          status: 404,
-          code: 'USER_NOT_FOUND',
-          title: 'Utilizador não encontrado',
-          detail: 'Não foi possível guardar as preferências.',
-        });
-      }
+      const updated = await saveUserPreferencesPatch(req.authUser!.id, patch);
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
@@ -1047,23 +1067,18 @@ export function createV1Router(): Router {
     }
   });
 
-  router.patch('/users/me/onboarding', requireAuth, (req, res, next) => {
+  const handleSaveOnboarding: RequestHandler = async (req, res, next) => {
     try {
-      const patch = updateOnboardingSchema.parse(req.body);
-      const updated = foundationStore.userRepo.updateOnboarding(req.authUser!.id, patch);
-      if (!updated) {
-        throw new ApiProblemError({
-          status: 404,
-          code: 'USER_NOT_FOUND',
-          title: 'Utilizador não encontrado',
-          detail: 'Não foi possível guardar o progresso do onboarding.',
-        });
-      }
+      const patch = updateOnboardingSchema.parse(req.body ?? {});
+      const updated = await saveUserOnboarding(req.authUser!.id, patch);
       sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
     }
-  });
+  };
+
+  router.patch('/users/me/onboarding', requireAuth, handleSaveOnboarding);
+  router.post('/auth/onboarding', requireAuth, handleSaveOnboarding);
 
   router.get('/users/me/export', requireAuth, async (req, res, next) => {
     try {

@@ -130,6 +130,8 @@ interface AppContextValue {
   removeAvatar: () => Promise<UserProfile>;
   updateOnboarding: (patch: OnboardingUpdatePayload) => Promise<UserProfile>;
   openOnboarding: (step?: number) => void;
+  onboardingInitialStep: number | null;
+  onboardingLaunchNonce: number;
   onboardingBannerDismissed: boolean;
   dismissOnboardingBanner: () => void;
   workspaces: WorkspaceContext[];
@@ -318,6 +320,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     lastSavedAt: null,
   });
   const [onboardingBannerDismissed, setOnboardingBannerDismissed] = useState(false);
+  const [onboardingInitialStep, setOnboardingInitialStep] = useState<number | null>(null);
+  const [onboardingLaunchNonce, setOnboardingLaunchNonce] = useState(0);
 
   // --- Active SSE Task ---
   const [activeTask, setActiveTask] = useState<AsyncTask | null>(null);
@@ -767,11 +771,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       await Promise.allSettled([loadWorkspaces(), refreshDocuments(), refreshKuiProfile()]);
 
+      const isOnboardingCompleted = Boolean(
+        session.user.onboardingCompleted ||
+          session.onboardingCompleted ||
+          session.user.onboarding?.status === 'completed',
+      );
       const onboardingStatus = session.user.onboarding?.status;
+      const resumeStep =
+        session.user.onboardingStep ??
+        session.onboardingStep ??
+        session.user.onboarding?.currentStep ??
+        1;
       const shouldStartOnboarding =
-        Boolean(options?.fromRegistration) ||
-        onboardingStatus === 'not_started' ||
-        onboardingStatus === 'in_progress';
+        !isOnboardingCompleted &&
+        (Boolean(options?.fromRegistration) ||
+          onboardingStatus === 'not_started' ||
+          onboardingStatus === 'in_progress');
 
       const onAdminPath =
         typeof window !== 'undefined' && /^\/admin(\/|$)/i.test(window.location.pathname);
@@ -785,14 +800,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       })();
 
       if (shouldStartOnboarding) {
+        setOnboardingInitialStep(Math.max(1, Math.min(5, Math.trunc(resumeStep))));
+        setOnboardingLaunchNonce((n) => n + 1);
         setActiveRoute('onboarding');
       } else if (onAdminPath && session.user.role === 'admin') {
+        setOnboardingInitialStep(null);
         setActiveRoute('admin');
       } else if (urlDocId) {
+        setOnboardingInitialStep(null);
         setStudioTargetDocId(urlDocId);
         setStudioTab('reading');
         setActiveRoute('studio');
       } else {
+        setOnboardingInitialStep(null);
         setActiveRoute('home');
         if (onAdminPath) {
           try {
@@ -1005,20 +1025,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return res.data;
   }, []);
 
-  const updateOnboarding = useCallback(async (patch: OnboardingUpdatePayload) => {
-    const res = await kudulaApi.updateOnboarding(patch);
-    setUser(res.data);
-    return res.data;
-  }, []);
+  const updateOnboarding = useCallback(
+    async (patch: OnboardingUpdatePayload) => {
+      const workspaceIdToAttach =
+        patch.workspaceId ?? activeWorkspaceId ?? workspaces[0]?.id ?? undefined;
+      const res = await kudulaApi.updateOnboarding({
+        ...patch,
+        ...(workspaceIdToAttach ? { workspaceId: workspaceIdToAttach } : {}),
+      });
+      setUser(res.data);
+      return res.data;
+    },
+    [activeWorkspaceId, workspaces],
+  );
 
   const openOnboarding = useCallback(
     (step?: number) => {
       setOnboardingBannerDismissed(false);
-      if (step && user) {
+      const alreadyCompleted = Boolean(
+        user?.onboardingCompleted || user?.onboarding?.status === 'completed',
+      );
+      const resolvedStep =
+        typeof step === 'number' && Number.isFinite(step)
+          ? Math.max(1, Math.min(5, Math.trunc(step)))
+          : alreadyCompleted
+            ? 1
+            : Math.max(
+                1,
+                Math.min(5, Math.trunc(user?.onboardingStep ?? user?.onboarding?.currentStep ?? 1)),
+              );
+      setOnboardingInitialStep(resolvedStep);
+      setOnboardingLaunchNonce((n) => n + 1);
+      if (step && user && !alreadyCompleted) {
         kudulaApi
           .updateOnboarding({
-            currentStep: step,
-            status: user.onboarding?.status === 'completed' ? 'completed' : 'in_progress',
+            currentStep: resolvedStep,
+            onboardingStep: resolvedStep,
+            status: 'in_progress',
+            onboardingCompleted: false,
           })
           .then((res) => setUser(res.data))
           .catch(() => {
@@ -1179,6 +1223,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeAvatar,
       updateOnboarding,
       openOnboarding,
+      onboardingInitialStep,
+      onboardingLaunchNonce,
       onboardingBannerDismissed,
       dismissOnboardingBanner,
       workspaces,
@@ -1269,6 +1315,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeAvatar,
       updateOnboarding,
       openOnboarding,
+      onboardingInitialStep,
+      onboardingLaunchNonce,
       onboardingBannerDismissed,
       dismissOnboardingBanner,
       workspaces,

@@ -114,6 +114,12 @@ export interface OnboardingExecutiveContext {
   organizationReadinessNote?: string;
 }
 
+export interface OnboardingKuiSnapshot {
+  preferredFormats?: KuiLearningFormatPreference[];
+  preferredDepth?: KuiPreferredDepth;
+  preferredPace?: KuiPreferredPace;
+}
+
 export interface OnboardingState {
   status: OnboardingStatus;
   currentStep: number;
@@ -131,14 +137,28 @@ export interface OnboardingState {
   schoolContext: OnboardingSchoolContext;
   executiveContext: OnboardingExecutiveContext;
   dayOneChecklist: Record<string, boolean>;
+  profileType?: AccountProfileType;
+  workspaceId?: string;
+  kuiPreferences?: OnboardingKuiSnapshot;
   startedAt?: string;
   completedAt?: string;
   updatedAt: string;
 }
 
+export type OnboardingData = OnboardingState;
+
 export interface OnboardingUpdatePayload {
   status?: OnboardingStatus;
   currentStep?: number;
+  onboardingCompleted?: boolean;
+  onboardingStep?: number;
+  onboardingData?: Partial<Omit<OnboardingData, 'schoolContext' | 'executiveContext'>> & {
+    schoolContext?: Partial<OnboardingSchoolContext>;
+    executiveContext?: Partial<OnboardingExecutiveContext>;
+  };
+  profileType?: AccountProfileType;
+  workspaceId?: string;
+  kuiPreferences?: OnboardingKuiSnapshot;
   archetype?: CognitiveArchetype;
   focusDomains?: string[];
   weeklyRhythm?: WeeklyRhythm;
@@ -339,6 +359,9 @@ export interface UserProfile {
   preferences: UserPreferences;
   safetyProfile: SafetyProfile;
   onboarding: OnboardingState;
+  onboardingCompleted?: boolean;
+  onboardingStep?: number;
+  onboardingData?: OnboardingData;
   termsAcceptedAt?: string | null;
   termsVersion?: string | null;
   memberNumber?: number;
@@ -369,6 +392,9 @@ export interface AuthSession {
   token: string;
   expiresAt: string;
   user: UserProfile;
+  onboardingCompleted?: boolean;
+  onboardingStep?: number;
+  onboardingData?: OnboardingData;
 }
 
 export interface RecoveryRequestResponse {

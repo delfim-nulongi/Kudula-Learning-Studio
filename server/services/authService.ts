@@ -7,9 +7,12 @@ import {
   type AgeBand,
   type AppLocale,
   type AuthSession,
+  type OnboardingUpdatePayload,
   type RecoveryChannel,
   type RecoveryRequestResponse,
   type RecoveryVerifyResponse,
+  type SafetyProfile,
+  type UserPreferences,
   type UserProfile,
   type UserRole,
 } from '../../src/types/contracts.ts';
@@ -17,6 +20,8 @@ import { normalizeAppLocale } from './ai/localePrompt.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import {
   buildSafetyProfile,
+  computeOnboardingDerivedFields,
+  computeUpdatedUserOnboarding,
   createDefaultOnboardingState,
   DEFAULT_SAFETY_PROFILE,
   DEFAULT_SCHOOL_CONTEXT,
@@ -41,6 +46,8 @@ import {
   getSupabaseServiceConfig,
   persistNewAccountToSupabaseOrPostgres,
   persistSessionToSupabaseOrPostgres,
+  persistUserAccountFieldsToSupabaseOrPostgres,
+  persistUserOnboardingToSupabaseOrPostgres,
 } from './supabaseAccountPersistence.ts';
 
 const REFERRAL_CODE_REGEX = /^[A-Z0-9-]{4,24}$/;
@@ -179,6 +186,35 @@ function mapProfileTypeToRole(profileType: AccountProfileType): UserRole {
   return 'student';
 }
 
+function buildAuthSessionResponse(
+  session: Pick<StoredSession, 'sessionId' | 'token' | 'expiresAt'>,
+  user: UserProfile,
+): AuthSession {
+  const derived = computeOnboardingDerivedFields(
+    user.profileType ?? 'university',
+    user.onboarding,
+    user.onboardingCompleted,
+    user.onboardingStep,
+    user.onboardingData,
+  );
+  const enrichedUser: UserProfile = {
+    ...user,
+    onboarding: derived.onboarding,
+    onboardingCompleted: derived.onboardingCompleted,
+    onboardingStep: derived.onboardingStep,
+    onboardingData: derived.onboardingData,
+  };
+  return {
+    sessionId: session.sessionId,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    user: enrichedUser,
+    onboardingCompleted: derived.onboardingCompleted,
+    onboardingStep: derived.onboardingStep,
+    onboardingData: derived.onboardingData,
+  };
+}
+
 // --- Exploration / Preview Session (strictly disabled in production, never hijacks existing accounts) ---
 export async function createFoundationSession(input?: {
   name?: string;
@@ -232,12 +268,7 @@ export async function createFoundationSession(input?: {
   });
 
   const session = foundationStore.sessionRepo.create(user.id, false, generateSignedSessionToken());
-  return {
-    sessionId: session.sessionId,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user,
-  };
+  return buildAuthSessionResponse(session, user);
 }
 
 // --- F1 SCR-03 & SCR-110: Multi-Institutional, General Education & Autodidact Registration ---
@@ -334,6 +365,23 @@ export async function registerAccount(input: {
       ? matchedReferrer
       : undefined;
 
+  const initialOnboarding = createDefaultOnboardingState(input.profileType, {
+    status: 'not_started',
+    currentStep: 1,
+    profileType: input.profileType,
+    ...(extractedFocus && extractedFocus.length > 0 ? { focusDomains: extractedFocus } : {}),
+    ...(input.profileType === 'general_education'
+      ? {
+          schoolContext: {
+            ...DEFAULT_SCHOOL_CONTEXT,
+            cycle: isLowerSecondary ? 'lower_secondary' : 'upper_secondary',
+            gradeLevel: resolvedGrade,
+            studyTrack: resolvedTrack,
+          },
+        }
+      : {}),
+  });
+
   const user: UserProfile = {
     id: newUserId,
     name: input.name.trim(),
@@ -352,21 +400,10 @@ export async function registerAccount(input: {
       ...(input.locale ? { locale: normalizeAppLocale(input.locale) } : {}),
     },
     safetyProfile,
-    onboarding: createDefaultOnboardingState(input.profileType, {
-      status: 'not_started',
-      currentStep: 1,
-      ...(extractedFocus && extractedFocus.length > 0 ? { focusDomains: extractedFocus } : {}),
-      ...(input.profileType === 'general_education'
-        ? {
-            schoolContext: {
-              ...DEFAULT_SCHOOL_CONTEXT,
-              cycle: isLowerSecondary ? 'lower_secondary' : 'upper_secondary',
-              gradeLevel: resolvedGrade,
-              studyTrack: resolvedTrack,
-            },
-          }
-        : {}),
-    }),
+    onboarding: initialOnboarding,
+    onboardingCompleted: false,
+    onboardingStep: 1,
+    onboardingData: initialOnboarding,
     termsAcceptedAt: now,
     termsVersion: (input.termsVersion?.trim() || CURRENT_TERMS_VERSION).slice(0, 20),
     memberNumber: memberNumber > 0 ? memberNumber : undefined,
@@ -463,15 +500,183 @@ export async function registerAccount(input: {
     // Errors are already logged inside emailService without blocking registration
   });
 
-  return {
-    sessionId: sessionRecord.sessionId,
-    token: sessionRecord.token,
-    expiresAt: sessionRecord.expiresAt,
-    user: savedUser,
-  };
+  return buildAuthSessionResponse(sessionRecord, savedUser);
 }
 
-export function markWelcomeCardSeenForUser(userId: string): UserProfile {
+/**
+ * Synchronously persists onboarding progress/completion for the authenticated user
+ * directly into `public.users` (Supabase REST API or PostgreSQL) before returning.
+ */
+export async function saveUserOnboarding(
+  userId: string,
+  patch: OnboardingUpdatePayload,
+): Promise<UserProfile> {
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+  let currentUser = foundationStore.userRepo.findById(userId);
+  if (hasRemoteDb) {
+    const liveUser = await fetchFreshUserByIdFromSupabaseOrPostgres(userId);
+    if (liveUser) {
+      currentUser = liveUser;
+    }
+  }
+
+  if (!currentUser) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível guardar o progresso do onboarding.',
+    });
+  }
+
+  const candidate = computeUpdatedUserOnboarding(currentUser, patch);
+
+  let persistedUser: UserProfile;
+  if (hasRemoteDb || process.env.NODE_ENV === 'production') {
+    persistedUser = await persistUserOnboardingToSupabaseOrPostgres(candidate);
+    foundationStore.cacheHydratedAuthState({ user: persistedUser });
+  } else {
+    persistedUser = foundationStore.userRepo.updateOnboarding(userId, patch) ?? candidate;
+  }
+
+  // Synchronize KUI declared preferences cache when saved alongside onboarding
+  const kuiSnapshot = persistedUser.onboardingData?.kuiPreferences ?? persistedUser.onboarding?.kuiPreferences;
+  if (kuiSnapshot && Array.isArray(kuiSnapshot.preferredFormats) && kuiSnapshot.preferredFormats.length > 0) {
+    const existingKui = foundationStore.kuiPrefsRepo.findByUser(userId);
+    foundationStore.kuiPrefsRepo.save({
+      userId,
+      preferredFormats: kuiSnapshot.preferredFormats,
+      preferredDepth: kuiSnapshot.preferredDepth ?? existingKui?.preferredDepth ?? 'balanced',
+      preferredPace: kuiSnapshot.preferredPace ?? existingKui?.preferredPace ?? 'steady',
+      motivationFocus: persistedUser.onboarding?.goal30Days || existingKui?.motivationFocus || '',
+      epistemicState: 'declared',
+      origin: 'onboarding',
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  structuredLogger.info('onboarding.persisted', {
+    userId: persistedUser.id,
+    meta: {
+      onboardingCompleted: Boolean(persistedUser.onboardingCompleted),
+      onboardingStep: persistedUser.onboardingStep ?? persistedUser.onboarding?.currentStep ?? 1,
+      status: persistedUser.onboarding?.status,
+      profileType: persistedUser.profileType,
+      role: persistedUser.role,
+    },
+  });
+
+  return persistedUser;
+}
+
+export async function saveUserProfilePatch(
+  userId: string,
+  patch: {
+    name?: string;
+    phone?: string;
+    profileType?: AccountProfileType;
+    institution?: string;
+    courseOrFocus?: string;
+    safetyProfile?: Partial<SafetyProfile>;
+  },
+): Promise<UserProfile> {
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+  let currentUser = foundationStore.userRepo.findById(userId);
+  if (hasRemoteDb) {
+    const liveUser = await fetchFreshUserByIdFromSupabaseOrPostgres(userId);
+    if (liveUser) currentUser = liveUser;
+  }
+  if (!currentUser) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível actualizar os dados do perfil.',
+    });
+  }
+
+  const candidate: UserProfile = {
+    ...currentUser,
+    name: patch.name !== undefined ? patch.name.trim() : currentUser.name,
+    phone: patch.phone !== undefined ? patch.phone.trim() || undefined : currentUser.phone,
+    profileType: patch.profileType ?? currentUser.profileType,
+    institution:
+      patch.institution !== undefined ? patch.institution.trim() : currentUser.institution,
+    courseOrFocus:
+      patch.courseOrFocus !== undefined
+        ? patch.courseOrFocus.trim() || undefined
+        : currentUser.courseOrFocus,
+    safetyProfile: patch.safetyProfile
+      ? buildSafetyProfile(currentUser.safetyProfile, patch.safetyProfile)
+      : currentUser.safetyProfile,
+  };
+
+  if (hasRemoteDb || process.env.NODE_ENV === 'production') {
+    const persisted = await persistUserAccountFieldsToSupabaseOrPostgres(candidate);
+    return foundationStore.cacheHydratedAuthState({ user: persisted }) ?? persisted;
+  }
+
+  return foundationStore.userRepo.updateProfile(userId, patch) ?? candidate;
+}
+
+export async function saveUserPreferencesPatch(
+  userId: string,
+  prefs: Partial<UserPreferences>,
+): Promise<UserProfile> {
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+  let currentUser = foundationStore.userRepo.findById(userId);
+  if (hasRemoteDb) {
+    const liveUser = await fetchFreshUserByIdFromSupabaseOrPostgres(userId);
+    if (liveUser) currentUser = liveUser;
+  }
+  if (!currentUser) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível guardar as preferências.',
+    });
+  }
+
+  const candidate: UserProfile = {
+    ...currentUser,
+    preferences: { ...DEFAULT_USER_PREFERENCES, ...currentUser.preferences, ...prefs },
+  };
+
+  if (hasRemoteDb || process.env.NODE_ENV === 'production') {
+    const persisted = await persistUserAccountFieldsToSupabaseOrPostgres(candidate);
+    return foundationStore.cacheHydratedAuthState({ user: persisted }) ?? persisted;
+  }
+
+  return foundationStore.userRepo.updatePreferences(userId, prefs) ?? candidate;
+}
+
+export async function markWelcomeCardSeenForUser(userId: string): Promise<UserProfile> {
+  const hasRemoteDb = getSupabaseServiceConfig() !== null || isDatabaseReady();
+  let currentUser = foundationStore.userRepo.findById(userId);
+  if (hasRemoteDb) {
+    const liveUser = await fetchFreshUserByIdFromSupabaseOrPostgres(userId);
+    if (liveUser) currentUser = liveUser;
+  }
+  if (!currentUser) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'USER_NOT_FOUND',
+      title: 'Utilizador não encontrado',
+      detail: 'Não foi possível actualizar o estado do Passe de Membro Kudula.',
+    });
+  }
+
+  const candidate: UserProfile = {
+    ...currentUser,
+    welcomeCardSeen: true,
+  };
+
+  if (hasRemoteDb || process.env.NODE_ENV === 'production') {
+    const persisted = await persistUserAccountFieldsToSupabaseOrPostgres(candidate);
+    return foundationStore.cacheHydratedAuthState({ user: persisted }) ?? persisted;
+  }
+
   const updated = foundationStore.userRepo.markWelcomeCardSeen(userId);
   if (!updated) {
     throw new ApiProblemError({
@@ -607,12 +812,7 @@ export async function loginWithPassword(input: {
       session: sessionRecord,
       workspaces: hydratedWorkspaces,
     });
-    return {
-      sessionId: sessionRecord.sessionId,
-      token: sessionRecord.token,
-      expiresAt: sessionRecord.expiresAt,
-      user: cachedUser ?? user,
-    };
+    return buildAuthSessionResponse(sessionRecord, cachedUser ?? user);
   }
 
   const session = foundationStore.sessionRepo.create(
@@ -620,12 +820,7 @@ export async function loginWithPassword(input: {
     rememberDevice,
     sessionRecord.token,
   );
-  return {
-    sessionId: session.sessionId,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user,
-  };
+  return buildAuthSessionResponse(session, user);
 }
 
 // --- F1 SCR-04: Password Recovery Request (Issues 6-digit OTP + Real Resend E-mail) ---
@@ -934,12 +1129,7 @@ export function resetPasswordWithToken(input: {
   }
 
   const session = foundationStore.sessionRepo.create(user.id, true, generateSignedSessionToken());
-  return {
-    sessionId: session.sessionId,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user,
-  };
+  return buildAuthSessionResponse(session, user);
 }
 
 export const AUTH_SESSION_COOKIE_NAME = 'kudula_session';
@@ -1035,17 +1225,13 @@ export function getActiveSessionByToken(token: string): AuthSession | null {
   if (!session) return null;
   const user = foundationStore.userRepo.findById(session.userId);
   if (!user) return null;
-  return {
-    sessionId: session.sessionId,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user,
-  };
+  return buildAuthSessionResponse(session, user);
 }
 
 /**
  * Resolves the active session and ALWAYS refreshes the user row (including live `role`
- * such as `'admin'`) from Supabase/PostgreSQL so database promotions take effect immediately.
+ * such as `'admin'` and live `onboarding_completed` / `onboarding_step` / `onboarding_data`)
+ * from Supabase/PostgreSQL so database updates take effect immediately.
  */
 export async function getActiveSessionWithFreshUser(token: string): Promise<AuthSession | null> {
   let session = foundationStore.sessionRepo.findByToken(token);
@@ -1062,12 +1248,7 @@ export async function getActiveSessionWithFreshUser(token: string): Promise<Auth
       session: hydrated.session,
       workspaces: hydrated.workspaces,
     });
-    return {
-      sessionId: hydrated.session.sessionId,
-      token: hydrated.session.token,
-      expiresAt: hydrated.session.expiresAt,
-      user: cachedUser ?? hydrated.user,
-    };
+    return buildAuthSessionResponse(hydrated.session, cachedUser ?? hydrated.user);
   }
 
   if (hasRemoteDb) {
@@ -1077,12 +1258,7 @@ export async function getActiveSessionWithFreshUser(token: string): Promise<Auth
     }
   }
 
-  return {
-    sessionId: session.sessionId,
-    token: session.token,
-    expiresAt: session.expiresAt,
-    user,
-  };
+  return buildAuthSessionResponse(session, user);
 }
 
 export function revokeSession(token: string): void {

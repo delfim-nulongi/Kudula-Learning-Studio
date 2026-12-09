@@ -20,6 +20,7 @@ import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
   ExecutiveSeniority,
+  OnboardingKuiSnapshot,
   OnboardingTeamDraftMember,
   StudyWindowPreset,
   TutorPosture,
@@ -29,10 +30,21 @@ import { OnboardingFileUploader } from '../components/OnboardingFileUploader';
 import { OnboardingShell, type OnboardingStepDescriptor } from '../components/OnboardingShell';
 
 export function ExecutiveOnboarding() {
-  const { locale, user, documents, updateOnboarding, navigate, pushToast } = useApp();
+  const {
+    locale,
+    user,
+    documents,
+    updateOnboarding,
+    onboardingInitialStep,
+    navigate,
+    pushToast,
+  } = useApp();
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
-  const initial = user?.onboarding;
+  const initial = user?.onboardingData ?? user?.onboarding;
   const execInit = initial?.executiveContext;
+  const isReconfiguring = Boolean(
+    user?.onboardingCompleted || user?.onboarding?.status === 'completed',
+  );
 
   const executiveSteps = useMemo<OnboardingStepDescriptor[]>(
     () => [
@@ -269,7 +281,14 @@ export function ExecutiveOnboarding() {
   );
 
   const [step, setStep] = useState<number>(() =>
-    Math.min(5, Math.max(1, initial?.currentStep ?? 1)),
+    Math.min(
+      5,
+      Math.max(
+        1,
+        onboardingInitialStep ??
+          (isReconfiguring ? 1 : (user?.onboardingStep ?? initial?.currentStep ?? 1)),
+      ),
+    ),
   );
   const [seniority, setSeniority] = useState<ExecutiveSeniority>(
     execInit?.seniority ?? 'manager',
@@ -362,9 +381,13 @@ export function ExecutiveOnboarding() {
   const buildPayload = (
     nextStep: number,
     nextStatus: 'in_progress' | 'deferred' | 'completed',
+    kuiPreferences?: OnboardingKuiSnapshot,
   ) => ({
     status: nextStatus,
     currentStep: nextStep,
+    onboardingStep: nextStep,
+    onboardingCompleted: nextStatus === 'completed',
+    profileType: user?.profileType ?? 'professional',
     focusDomains: competencyTracks,
     tutorPosture,
     studyWindowPreset: windowPreset,
@@ -384,12 +407,15 @@ export function ExecutiveOnboarding() {
       ...dayOneChecklist,
       upload_first_source: dayOneChecklist.upload_first_source || documents.length > 0,
     },
+    ...(kuiPreferences ? { kuiPreferences } : {}),
   });
 
   const persistAndMove = async (targetStep: number) => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(targetStep, 'in_progress'));
+      await updateOnboarding(
+        buildPayload(targetStep, isReconfiguring ? 'completed' : 'in_progress'),
+      );
       setStep(targetStep);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -411,6 +437,10 @@ export function ExecutiveOnboarding() {
   };
 
   const handleDefer = async () => {
+    if (isReconfiguring) {
+      navigate('home');
+      return;
+    }
     setSaving(true);
     try {
       await updateOnboarding(buildPayload(step, 'deferred'));
@@ -435,10 +465,10 @@ export function ExecutiveOnboarding() {
     }
   };
 
-  const handleComplete = async () => {
+  const handleComplete = async (kuiPreferences?: OnboardingKuiSnapshot) => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(5, 'completed'));
+      await updateOnboarding(buildPayload(5, 'completed', kuiPreferences));
       navigate('home');
       pushToast({
         tone: 'success',
@@ -538,6 +568,7 @@ export function ExecutiveOnboarding() {
       onSelectStep={(s) => void persistAndMove(s)}
       onDefer={() => void handleDefer()}
       saving={saving}
+      isReconfiguring={isReconfiguring}
       footerLeft={
         step === 5 ? undefined : step === 1 ? (
           <button
@@ -546,7 +577,9 @@ export function ExecutiveOnboarding() {
             disabled={saving}
             className="h-10 rounded-xl px-4 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
           >
-            {L({ pt: 'Configurar Mais Tarde', en: 'Set Up Later', fr: 'Configurer Plus Tard' })}
+            {isReconfiguring
+              ? L({ pt: 'Voltar ao Workspace', en: 'Back to Workspace', fr: "Retour à l'espace" })
+              : L({ pt: 'Configurar Mais Tarde', en: 'Set Up Later', fr: 'Configurer Plus Tard' })}
           </button>
         ) : (
           <button

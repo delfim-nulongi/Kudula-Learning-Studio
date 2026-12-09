@@ -26,6 +26,7 @@ interface OnboardingShellProps {
   footerLeft?: React.ReactNode;
   footerRight?: React.ReactNode;
   variant?: 'default' | 'university';
+  isReconfiguring?: boolean;
 }
 
 export function OnboardingShell({
@@ -42,6 +43,7 @@ export function OnboardingShell({
   footerLeft,
   footerRight,
   variant = 'default',
+  isReconfiguring = false,
 }: OnboardingShellProps) {
   const { locale, resolvedTheme, setThemeMode } = useApp();
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
@@ -130,11 +132,17 @@ export function OnboardingShell({
               disabled={saving}
               className="h-10 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
             >
-              {L({
-                pt: 'Configurar Mais Tarde',
-                en: 'Set Up Later',
-                fr: 'Configurer Plus Tard',
-              })}
+              {isReconfiguring
+                ? L({
+                    pt: 'Voltar ao Workspace',
+                    en: 'Back to Workspace',
+                    fr: "Retour à l'espace",
+                  })
+                : L({
+                    pt: 'Configurar Mais Tarde',
+                    en: 'Set Up Later',
+                    fr: 'Configurer Plus Tard',
+                  })}
             </button>
           </div>
         </div>

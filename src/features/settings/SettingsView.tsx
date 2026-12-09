@@ -580,16 +580,22 @@ export function SettingsView() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => openOnboarding()}
+            onClick={() =>
+              openOnboarding(
+                user?.onboardingCompleted || user?.onboarding?.status === 'completed'
+                  ? 1
+                  : undefined,
+              )
+            }
             className="inline-flex h-9 items-center gap-2 rounded-xl bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>
-              {user?.onboarding?.status === 'completed'
+              {user?.onboardingCompleted || user?.onboarding?.status === 'completed'
                 ? L({
-                    pt: 'Reabrir Calibração Inicial',
-                    en: 'Reopen Initial Calibration',
-                    fr: 'Rouvrir la calibration initiale',
+                    pt: 'Reconfigurar Perfil / Calibração',
+                    en: 'Reconfigure Profile / Calibration',
+                    fr: 'Reconfigurer le profil / Calibration',
                   })
                 : L({
                     pt: 'Concluir Calibração',
@@ -1035,7 +1041,7 @@ export function SettingsView() {
                 onSubmit={handleSaveProfile}
                 className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-6 shadow-xs space-y-5"
               >
-                <div className="flex items-center justify-between border-b border-[var(--color-border-default)] pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] pb-4">
                   <div>
                     <h2 className="text-base font-bold text-[var(--color-text-primary)]">
                       {t('settings.profileTitle')}
@@ -1044,9 +1050,31 @@ export function SettingsView() {
                       {t('settings.profileSub')}
                     </p>
                   </div>
-                  <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
-                    {user?.email}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openOnboarding(
+                          user?.onboardingCompleted || user?.onboarding?.status === 'completed'
+                            ? 1
+                            : undefined,
+                        )
+                      }
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)]/50 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                      <span>
+                        {L({
+                          pt: 'Reconfigurar Perfil / Calibração',
+                          en: 'Reconfigure Profile / Calibration',
+                          fr: 'Reconfigurer le profil / Calibration',
+                        })}
+                      </span>
+                    </button>
+                    <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+                      {user?.email}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

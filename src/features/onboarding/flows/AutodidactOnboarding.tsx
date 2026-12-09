@@ -22,6 +22,7 @@ import { formatNumber, pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
   CognitiveArchetype,
+  OnboardingKuiSnapshot,
   StudyWindowPreset,
   TutorPosture,
   WeeklyRhythm,
@@ -43,8 +44,19 @@ function buildBaselineHeptagon(values: number[], cx: number, cy: number, maxR: n
 }
 
 export function AutodidactOnboarding() {
-  const { user, locale, documents, updateOnboarding, navigate, pushToast } = useApp();
-  const initial = user?.onboarding;
+  const {
+    user,
+    locale,
+    documents,
+    updateOnboarding,
+    onboardingInitialStep,
+    navigate,
+    pushToast,
+  } = useApp();
+  const initial = user?.onboardingData ?? user?.onboarding;
+  const isReconfiguring = Boolean(
+    user?.onboardingCompleted || user?.onboarding?.status === 'completed',
+  );
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
@@ -307,7 +319,14 @@ export function AutodidactOnboarding() {
   ];
 
   const [step, setStep] = useState<number>(() =>
-    Math.min(5, Math.max(1, initial?.currentStep ?? 1)),
+    Math.min(
+      5,
+      Math.max(
+        1,
+        onboardingInitialStep ??
+          (isReconfiguring ? 1 : (user?.onboardingStep ?? initial?.currentStep ?? 1)),
+      ),
+    ),
   );
   const [archetype, setArchetype] = useState<CognitiveArchetype>(
     initial?.archetype ?? 'polymath',
@@ -380,9 +399,13 @@ export function AutodidactOnboarding() {
   const buildPayload = (
     nextStep: number,
     nextStatus: 'in_progress' | 'deferred' | 'completed',
+    kuiPreferences?: OnboardingKuiSnapshot,
   ) => ({
     status: nextStatus,
     currentStep: nextStep,
+    onboardingStep: nextStep,
+    onboardingCompleted: nextStatus === 'completed',
+    profileType: user?.profileType ?? 'autodidact',
     archetype,
     focusDomains,
     weeklyRhythm,
@@ -395,12 +418,15 @@ export function AutodidactOnboarding() {
     fsrsTargetRetention: fsrsRetention,
     focusWindowStart: selectedWindow.start,
     focusWindowEnd: selectedWindow.end,
+    ...(kuiPreferences ? { kuiPreferences } : {}),
   });
 
   const persistAndMove = async (targetStep: number) => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(targetStep, 'in_progress'));
+      await updateOnboarding(
+        buildPayload(targetStep, isReconfiguring ? 'completed' : 'in_progress'),
+      );
       setStep(targetStep);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -422,6 +448,10 @@ export function AutodidactOnboarding() {
   };
 
   const handleDefer = async () => {
+    if (isReconfiguring) {
+      navigate('home');
+      return;
+    }
     setSaving(true);
     try {
       await updateOnboarding(buildPayload(step, 'deferred'));
@@ -446,10 +476,10 @@ export function AutodidactOnboarding() {
     }
   };
 
-  const handleComplete = async () => {
+  const handleComplete = async (kuiPreferences?: OnboardingKuiSnapshot) => {
     setSaving(true);
     try {
-      await updateOnboarding(buildPayload(5, 'completed'));
+      await updateOnboarding(buildPayload(5, 'completed', kuiPreferences));
       navigate('home');
       pushToast({
         tone: 'success',
@@ -569,6 +599,7 @@ export function AutodidactOnboarding() {
       onSelectStep={(s) => void persistAndMove(s)}
       onDefer={() => void handleDefer()}
       saving={saving}
+      isReconfiguring={isReconfiguring}
       footerLeft={
         step === 5 ? undefined : step === 1 ? (
           <button
@@ -577,7 +608,9 @@ export function AutodidactOnboarding() {
             disabled={saving}
             className="h-10 rounded-xl px-4 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] transition-colors cursor-pointer"
           >
-            {L({ pt: 'Configurar Mais Tarde', en: 'Set Up Later', fr: 'Configurer plus tard' })}
+            {isReconfiguring
+              ? L({ pt: 'Voltar ao Workspace', en: 'Back to Workspace', fr: "Retour à l'espace" })
+              : L({ pt: 'Configurar Mais Tarde', en: 'Set Up Later', fr: 'Configurer plus tard' })}
           </button>
         ) : (
           <button
