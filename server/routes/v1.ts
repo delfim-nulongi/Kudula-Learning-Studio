@@ -148,6 +148,7 @@ import {
   decideApprovalProposal,
   deleteStudioArtifact,
   deleteStudioMarginNote,
+  ensureOwnerDocumentsHydratedForStudio,
   generateOverviewProposal,
   generateStudyProgramProposal,
   getDocumentChunksForUser,
@@ -1546,8 +1547,9 @@ export function createV1Router(): Router {
   });
 
   // --- Learning Studio 1.1 & Contextual Tutor Kudu (Phase F2) ---
-  router.get('/studio/:workspaceId', requireAuth, (req, res, next) => {
+  router.get('/studio/:workspaceId', requireAuth, async (req, res, next) => {
     try {
+      await ensureOwnerDocumentsHydratedForStudio(req.authUser!.id);
       const session = getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
       sendEnvelope(res, 200, session);
     } catch (err) {
@@ -1555,9 +1557,10 @@ export function createV1Router(): Router {
     }
   });
 
-  router.patch('/studio/:workspaceId/sources', requireAuth, (req, res, next) => {
+  router.patch('/studio/:workspaceId/sources', requireAuth, async (req, res, next) => {
     try {
       const parsed = studioSourcesSchema.parse(req.body);
+      await ensureOwnerDocumentsHydratedForStudio(req.authUser!.id, parsed.linkedDocumentIds);
       const updated = updateStudioSources(req.params.workspaceId, req.authUser!.id, parsed);
       sendEnvelope(res, 200, updated);
     } catch (err) {
@@ -1568,6 +1571,7 @@ export function createV1Router(): Router {
   router.post('/studio/:workspaceId/tutor/ask', requireAuth, aiGenerationRateLimit, async (req, res, next) => {
     try {
       const parsed = studioTutorAskSchema.parse(req.body);
+      await ensureOwnerDocumentsHydratedForStudio(req.authUser!.id);
       const effectiveLocale = resolveRequestLocale(
         undefined,
         req.header('x-kudula-locale'),
@@ -1594,6 +1598,7 @@ export function createV1Router(): Router {
 
     // Anti-IDOR check BEFORE flushing SSE headers so unauthorized access returns HTTP 403/404 JSON
     try {
+      await ensureOwnerDocumentsHydratedForStudio(req.authUser!.id);
       getOrCreateStudioSession(req.params.workspaceId, req.authUser!.id);
     } catch (err) {
       next(err);

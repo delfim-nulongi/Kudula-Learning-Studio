@@ -5,6 +5,8 @@ import {
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CloudUpload,
   Download,
   FileText,
@@ -38,6 +40,28 @@ function formatShortDate(iso: string, locale: string): string {
   }
 }
 
+const LIBRARY_PAGE_SIZE = 40; // 10 linhas × 4 colunas
+
+function buildLibraryPaginationItems(
+  currentPage: number,
+  totalPages: number,
+): Array<number | 'ellipsis'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+  }
+  const items: Array<number | 'ellipsis'> = [1];
+  const left = Math.max(2, currentPage - 1);
+  const right = Math.min(totalPages - 1, currentPage + 1);
+
+  if (left > 2) items.push('ellipsis');
+  for (let p = left; p <= right; p += 1) {
+    items.push(p);
+  }
+  if (right < totalPages - 1) items.push('ellipsis');
+  items.push(totalPages);
+  return items;
+}
+
 export function LibraryShellView() {
   const {
     user,
@@ -61,10 +85,12 @@ export function LibraryShellView() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'ready' | 'failed'>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'title' | 'progress' | 'oldest'>('recent');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [currentPage, setCurrentPage] = useState(1);
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LibraryDocument | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const materialsSectionRef = useRef<HTMLElement | null>(null);
 
   // Cmd/Ctrl + K focuses library search
   useEffect(() => {
@@ -119,6 +145,41 @@ export function LibraryShellView() {
     setDisciplineFilter('all');
     setFormatFilter('all');
     setStatusFilter('all');
+    setCurrentPage(1);
+  };
+
+  // Reset pagination to Page 1 whenever search query, filters, or sorting change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, disciplineFilter, formatFilter, statusFilter, sortBy]);
+
+  const totalFiltered = filteredDocs.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / LIBRARY_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const pageStartIndex = (safePage - 1) * LIBRARY_PAGE_SIZE;
+  const paginatedDocs = useMemo(
+    () => filteredDocs.slice(pageStartIndex, pageStartIndex + LIBRARY_PAGE_SIZE),
+    [filteredDocs, pageStartIndex],
+  );
+  const rangeStart = totalFiltered === 0 ? 0 : pageStartIndex + 1;
+  const rangeEnd = Math.min(totalFiltered, pageStartIndex + paginatedDocs.length);
+  const paginationItems = useMemo(
+    () => buildLibraryPaginationItems(safePage, totalPages),
+    [safePage, totalPages],
+  );
+
+  const handlePageChange = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === safePage) return;
+    setCurrentPage(clamped);
+    materialsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const featuredDoc = useMemo(
@@ -805,8 +866,8 @@ export function LibraryShellView() {
       {/* Non-blocking contextual plan notice (renders only when live document count hits plan reference limit) */}
       <ContextualPlanNotice featureCode="active_documents" />
 
-      {/* Main Materials Section (4-col Grid or List matching SCR-10) */}
-      <section className="space-y-4">
+      {/* Main Materials Section (4-col Grid or List matching SCR-10 · max 40 cards/page) */}
+      <section ref={materialsSectionRef} className="space-y-4 scroll-mt-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-[var(--color-text-primary)]">
@@ -911,7 +972,7 @@ export function LibraryShellView() {
           </div>
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {filteredDocs.map((doc) => {
+            {paginatedDocs.map((doc) => {
               const isBusy = busyDocId === doc.id;
               return (
                 <article
@@ -1089,47 +1150,49 @@ export function LibraryShellView() {
               );
             })}
 
-            {/* Card 8: Importar Nova Fonte Dropzone Tile (Exact SCR-10 slot) */}
-            <button
-              type="button"
-              onClick={() => navigate('import')}
-              className="rounded-2xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)]/70 p-6 flex flex-col items-center justify-center text-center hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-subtle)] transition-all min-h-[270px] cursor-pointer"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-bg-surface)] text-[var(--color-action-primary)] shadow-xs">
-                <CloudUpload className="h-6 w-6" />
-              </div>
-              <h3 className="mt-4 text-sm font-bold text-[var(--color-text-primary)]">
-                {L({
-                  pt: 'Importar nova fonte',
-                  en: 'Import new source',
-                  fr: 'Importer une nouvelle source',
-                })}
-              </h3>
-              <p className="mt-1.5 max-w-[200px] text-xs text-[var(--color-text-secondary)]">
-                {L({
-                  pt: 'Arrasta um PDF académico, Excel, PowerPoint ou TXT para a tua biblioteca pessoal.',
-                  en: 'Drop an academic PDF, Excel, PowerPoint, or TXT file into your personal library.',
-                  fr: 'Glissez un PDF académique, Excel, PowerPoint ou TXT dans votre bibliothèque personnelle.',
-                })}
-              </p>
-              <span className="mt-4 inline-flex items-center rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] shadow-2xs">
-                {L({ pt: 'Escolher ficheiro', en: 'Choose file', fr: 'Choisir un fichier' })}
-              </span>
-              <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10px] text-[var(--color-text-muted)]">
-                <Lock className="h-3 w-3" />
-                {L({
-                  pt: 'Privado & Persistido',
-                  en: 'Private & Persisted',
-                  fr: 'Privé et sauvegardé',
-                })}
-              </span>
-            </button>
+            {/* Importar Nova Fonte Dropzone Tile (shown on the last page when within the 40-card cap) */}
+            {safePage === totalPages && paginatedDocs.length < LIBRARY_PAGE_SIZE && (
+              <button
+                type="button"
+                onClick={() => navigate('import')}
+                className="rounded-2xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)]/70 p-6 flex flex-col items-center justify-center text-center hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-subtle)] transition-all min-h-[270px] cursor-pointer"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--color-bg-surface)] text-[var(--color-action-primary)] shadow-xs">
+                  <CloudUpload className="h-6 w-6" />
+                </div>
+                <h3 className="mt-4 text-sm font-bold text-[var(--color-text-primary)]">
+                  {L({
+                    pt: 'Importar nova fonte',
+                    en: 'Import new source',
+                    fr: 'Importer une nouvelle source',
+                  })}
+                </h3>
+                <p className="mt-1.5 max-w-[200px] text-xs text-[var(--color-text-secondary)]">
+                  {L({
+                    pt: 'Arrasta um PDF académico, Excel, PowerPoint ou TXT para a tua biblioteca pessoal.',
+                    en: 'Drop an academic PDF, Excel, PowerPoint, or TXT file into your personal library.',
+                    fr: 'Glissez un PDF académique, Excel, PowerPoint ou TXT dans votre bibliothèque personnelle.',
+                  })}
+                </p>
+                <span className="mt-4 inline-flex items-center rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] shadow-2xs">
+                  {L({ pt: 'Escolher ficheiro', en: 'Choose file', fr: 'Choisir un fichier' })}
+                </span>
+                <span className="mt-3 inline-flex items-center gap-1 font-mono text-[10px] text-[var(--color-text-muted)]">
+                  <Lock className="h-3 w-3" />
+                  {L({
+                    pt: 'Privado & Persistido',
+                    en: 'Private & Persisted',
+                    fr: 'Privé et sauvegardé',
+                  })}
+                </span>
+              </button>
+            )}
           </div>
         ) : (
           /* List View */
           <div className="overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
             <div className="divide-y divide-[var(--color-border-default)]">
-              {filteredDocs.map((doc) => (
+              {paginatedDocs.map((doc) => (
                 <div
                   key={doc.id}
                   className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 hover:bg-[var(--color-bg-subtle)]/60 transition-colors"
@@ -1174,15 +1237,30 @@ export function LibraryShellView() {
                     <button
                       type="button"
                       onClick={() => openDocumentReader(doc.id)}
-                      className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer"
+                      className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] cursor-pointer whitespace-nowrap"
                     >
                       {L({ pt: 'Abrir', en: 'Open', fr: 'Ouvrir' })}
                     </button>
+                    {doc.status === 'ready' && (
+                      <button
+                        type="button"
+                        onClick={() => openDocumentInStudio(doc.id)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-bg-navy)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 cursor-pointer whitespace-nowrap"
+                        title={L({
+                          pt: 'Estudar com Tutor Kudu no Learning Studio',
+                          en: 'Study with Tutor Kudu in Learning Studio',
+                          fr: 'Étudier avec Tuteur Kudu dans le Learning Studio',
+                        })}
+                      >
+                        <Sparkles className="h-3 w-3 text-[#39B8FD]" />
+                        <span>Studio</span>
+                      </button>
+                    )}
                     {doc.status === 'failed' && (
                       <button
                         type="button"
                         onClick={() => handleQuickReprocess(doc)}
-                        className="rounded-lg bg-[var(--color-status-error-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-status-error)] cursor-pointer"
+                        className="rounded-lg bg-[var(--color-status-error-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-status-error)] cursor-pointer whitespace-nowrap"
                       >
                         {L({ pt: 'Reprocessar', en: 'Reprocess', fr: 'Retraiter' })}
                       </button>
@@ -1200,6 +1278,103 @@ export function LibraryShellView() {
               ))}
             </div>
           </div>
+        )}
+
+        {/* Fixed / Sticky Bottom Pagination Bar (40 cards/page · 10 rows × 4 cols) */}
+        {!documentsLoading && totalFiltered > 0 && (
+          <nav
+            aria-label={L({
+              pt: 'Paginação da biblioteca',
+              en: 'Library pagination',
+              fr: 'Pagination de la bibliothèque',
+            })}
+            className="sticky bottom-3 z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)]/95 backdrop-blur-md px-4 py-3 shadow-lg"
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-secondary)] tabular-nums">
+              <span>
+                {L({
+                  pt: (
+                    <>
+                      A mostrar <strong className="font-semibold text-[var(--color-text-primary)]">{rangeStart}–{rangeEnd}</strong> de{' '}
+                      <strong className="font-semibold text-[var(--color-text-primary)]">{formatNumber(totalFiltered, locale)}</strong>{' '}
+                      {totalFiltered === 1 ? 'material' : 'materiais'}
+                    </>
+                  ),
+                  en: (
+                    <>
+                      Showing <strong className="font-semibold text-[var(--color-text-primary)]">{rangeStart}–{rangeEnd}</strong> of{' '}
+                      <strong className="font-semibold text-[var(--color-text-primary)]">{formatNumber(totalFiltered, locale)}</strong>{' '}
+                      {totalFiltered === 1 ? 'material' : 'materials'}
+                    </>
+                  ),
+                  fr: (
+                    <>
+                      Affichage <strong className="font-semibold text-[var(--color-text-primary)]">{rangeStart}–{rangeEnd}</strong> sur{' '}
+                      <strong className="font-semibold text-[var(--color-text-primary)]">{formatNumber(totalFiltered, locale)}</strong>{' '}
+                      {totalFiltered === 1 ? 'document' : 'documents'}
+                    </>
+                  ),
+                })}
+              </span>
+              <span className="text-[var(--color-text-muted)]" aria-hidden="true">·</span>
+              <span className="font-mono text-[11px] text-[var(--color-text-muted)]">
+                {L({
+                  pt: `Página ${safePage} de ${totalPages}`,
+                  en: `Page ${safePage} of ${totalPages}`,
+                  fr: `Page ${safePage} sur ${totalPages}`,
+                })}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5 self-end sm:self-auto">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => handlePageChange(safePage - 1)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                <span>{L({ pt: 'Anterior', en: 'Previous', fr: 'Précédent' })}</span>
+              </button>
+
+              <div className="flex items-center gap-1">
+                {paginationItems.map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span
+                      key={`ellipsis-${idx}`}
+                      className="px-1.5 text-xs font-semibold text-[var(--color-text-muted)] select-none"
+                    >
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-current={item === safePage ? 'page' : undefined}
+                      onClick={() => handlePageChange(item)}
+                      className={`inline-flex h-8 min-w-[2rem] items-center justify-center rounded-lg px-2 text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                        item === safePage
+                          ? 'bg-[var(--color-action-primary)] text-[var(--color-action-text)] shadow-xs'
+                          : 'border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  ),
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => handlePageChange(safePage + 1)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
+              >
+                <span>{L({ pt: 'Seguinte', en: 'Next', fr: 'Suivant' })}</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </nav>
         )}
       </section>
 

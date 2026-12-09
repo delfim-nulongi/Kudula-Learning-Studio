@@ -145,6 +145,7 @@ export function LearningStudioView() {
   const {
     activeWorkspace,
     documents,
+    documentsLoading,
     upsertLocalDocument,
     user,
     navigate,
@@ -453,30 +454,139 @@ export function LearningStudioView() {
     });
   }, [session, setStudioStatusSummary]);
 
-  // Handle deep-link from Smart Library or Import Step 4 ("Estudar no Studio", "Resumo 3 Níveis", "Áudio Reflexivo", "Tutor RAG")
+  // Detect optional ?docId=<id> deep-link query param as fallback alongside studioTargetDocId
+  const [urlTargetDocId, setUrlTargetDocId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const param = new URLSearchParams(window.location.search).get('docId')?.trim();
+      return param || null;
+    } catch {
+      return null;
+    }
+  });
+  const fetchedMissingTargetRef = useRef<Set<string>>(new Set());
+  const linkingTargetDocIdRef = useRef<string | null>(null);
+  const isMountedRef = useRef(true);
+
   useEffect(() => {
-    if (!studioTargetDocId || !session || !workspaceId) return;
-    const targetDoc = documents.find((d) => d.id === studioTargetDocId && d.status === 'ready');
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // Handle direct handoff from Smart Library card ("Studio" button), Import Step 4, or ?docId=<id>
+  useEffect(() => {
+    const requestedDocId = studioTargetDocId || urlTargetDocId;
+    if (!requestedDocId || !session || !workspaceId) return;
+    if (linkingTargetDocIdRef.current === requestedDocId) return;
+
+    const matchedDoc = documents.find((d) => d.id === requestedDocId);
+
+    // If documents are still loading, wait until hydration completes without dropping the target ID
+    if (!matchedDoc && documentsLoading) {
+      return;
+    }
+
+    // If not in local list yet (e.g. cold deep-link via ?docId=), fetch directly from API once
+    if (!matchedDoc) {
+      if (!fetchedMissingTargetRef.current.has(requestedDocId)) {
+        fetchedMissingTargetRef.current.add(requestedDocId);
+        void kudulaApi
+          .getDocument(requestedDocId)
+          .then((res) => {
+            if (isMountedRef.current) {
+              upsertLocalDocument(res.data);
+            }
+          })
+          .catch(() => {
+            if (isMountedRef.current) {
+              setUrlTargetDocId(null);
+              clearStudioTargetDoc();
+            }
+          });
+      } else {
+        setUrlTargetDocId(null);
+        clearStudioTargetDoc();
+      }
+      return;
+    }
+
+    if (matchedDoc.status !== 'ready') {
+      setUrlTargetDocId(null);
+      clearStudioTargetDoc();
+      return;
+    }
+
+    const readyIds = new Set(documents.filter((d) => d.status === 'ready').map((d) => d.id));
+    const validExistingIds = session.linkedDocumentIds.filter((id) => readyIds.has(id));
+    const nextIds = validExistingIds.includes(matchedDoc.id)
+      ? validExistingIds
+      : [matchedDoc.id, ...validExistingIds];
+
+    linkingTargetDocIdRef.current = matchedDoc.id;
+
+    // Optimistically activate the selected document immediately so Leitor Activo & Tutor Kudu load without flashing empty
+    setSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            linkedDocumentIds: nextIds,
+            activeDocumentId: matchedDoc.id,
+          }
+        : prev,
+    );
+
+    setUrlTargetDocId(null);
     clearStudioTargetDoc();
-    if (!targetDoc) return;
 
-    const alreadyLinked = session.linkedDocumentIds.includes(targetDoc.id);
-    const nextIds = alreadyLinked
-      ? session.linkedDocumentIds
-      : [targetDoc.id, ...session.linkedDocumentIds];
-
-    kudulaApi
+    void kudulaApi
       .updateStudioSources(workspaceId, {
         linkedDocumentIds: nextIds,
-        activeDocumentId: targetDoc.id,
+        activeDocumentId: matchedDoc.id,
       })
       .then((res) => {
-        setSession(res.data);
+        if (isMountedRef.current) {
+          setSession(res.data);
+        }
       })
-      .catch(() => {
-        // Handled silently if doc became unavailable
+      .catch((err) => {
+        if (isMountedRef.current) {
+          pushToast({
+            tone: 'warning',
+            title: L({
+              pt: 'Não foi possível vincular automaticamente a fonte',
+              en: 'Could not auto-link the selected source',
+              fr: 'Impossible de lier automatiquement la source sélectionnée',
+            }),
+            description:
+              err instanceof KudulaApiError
+                ? err.problem.detail
+                : L({
+                    pt: 'Use "Adicionar Fontes" para vincular o documento manualmente.',
+                    en: 'Use "Add Sources" to link the document manually.',
+                    fr: 'Utilisez « Ajouter des sources » pour lier le document manuellement.',
+                  }),
+          });
+        }
+      })
+      .finally(() => {
+        if (linkingTargetDocIdRef.current === matchedDoc.id) {
+          linkingTargetDocIdRef.current = null;
+        }
       });
-  }, [studioTargetDocId, session, workspaceId, documents, clearStudioTargetDoc]);
+  }, [
+    studioTargetDocId,
+    urlTargetDocId,
+    session,
+    workspaceId,
+    documents,
+    documentsLoading,
+    clearStudioTargetDoc,
+    upsertLocalDocument,
+    pushToast,
+    L,
+  ]);
 
   // Load verified passages (chunks) for the active reading document
   const activeDocId = session?.activeDocumentId ?? null;

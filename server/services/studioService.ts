@@ -50,7 +50,10 @@ import {
   getDocumentForUser,
   getOwnedStoredDocumentAsync,
 } from './documentService.ts';
-import { fetchDocumentChunksFromSupabaseOrPostgres } from './supabaseDocumentPersistence.ts';
+import {
+  fetchDocumentChunksFromSupabaseOrPostgres,
+  fetchDocumentsByOwnerFromSupabaseOrPostgres,
+} from './supabaseDocumentPersistence.ts';
 import { buildSilentKuiTutorDirective, recordBehavioralEventForUser } from './kui/kuiService.ts';
 import {
   buildOptionalWorkspaceLearningContext,
@@ -509,6 +512,26 @@ function getOwnedWorkspace(workspaceId: string, ownerId: string) {
     });
   }
   return ws;
+}
+
+/**
+ * Ensures the in-memory document cache for `ownerId` is hydrated from Supabase/PostgreSQL
+ * when cold (e.g. after server restart) or when a requested document ID is not yet cached.
+ */
+export async function ensureOwnerDocumentsHydratedForStudio(
+  ownerId: string,
+  requiredDocIds?: string[],
+): Promise<void> {
+  const cached = foundationStore.documentRepo.listByOwner(ownerId);
+  const cachedIds = new Set(cached.map((d) => d.id));
+  const missingRequested =
+    Array.isArray(requiredDocIds) && requiredDocIds.some((id) => !cachedIds.has(id));
+  if (cached.length === 0 || missingRequested) {
+    const liveDocs = await fetchDocumentsByOwnerFromSupabaseOrPostgres(ownerId).catch(() => null);
+    if (liveDocs !== null) {
+      foundationStore.syncOwnerDocumentsCache(ownerId, liveDocs);
+    }
+  }
 }
 
 export function getLinkedReadyDocuments(ownerId: string, linkedDocumentIds: string[]): LibraryDocument[] {

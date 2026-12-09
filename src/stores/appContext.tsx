@@ -522,6 +522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const navigate = useCallback((route: RouteId) => {
+    setStudioTargetDocId(null);
     setActiveRoute((current) => {
       if (current !== 'theme-validator' && route === 'theme-validator') {
         setPreviousRoute(current);
@@ -530,12 +531,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     setMobileNavOpen(false);
     try {
+      const url = new URL(window.location.href);
+      const hadDocId = url.searchParams.has('docId');
+      if (hadDocId) {
+        url.searchParams.delete('docId');
+      }
       if (route === 'admin') {
         if (!/^\/admin(\/|$)/i.test(window.location.pathname)) {
           window.history.pushState({ route: 'admin' }, '', '/admin');
         }
       } else if (/^\/admin(\/|$)/i.test(window.location.pathname)) {
         window.history.pushState({ route }, '', '/');
+      } else if (hadDocId) {
+        window.history.replaceState({ route }, '', `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {
       // Ignore history errors in restricted frames
@@ -623,6 +631,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setTutorDockState('expanded');
         setStudioOpenTutorSignal((n) => n + 1);
       }
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('docId', docId);
+        if (/^\/admin(\/|$)/i.test(url.pathname)) {
+          url.pathname = '/';
+        }
+        window.history.replaceState({ route: 'studio', docId }, '', `${url.pathname}${url.search}${url.hash}`);
+      } catch {
+        // Ignore history errors in restricted frames
+      }
       setActiveRoute('studio');
       setMobileNavOpen(false);
     },
@@ -631,6 +649,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearStudioTargetDoc = useCallback(() => {
     setStudioTargetDocId(null);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('docId')) {
+        url.searchParams.delete('docId');
+        window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    } catch {
+      // Ignore history errors in restricted frames
+    }
   }, []);
 
   const openVisualBoardInStudio = useCallback(() => {
@@ -748,11 +775,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const onAdminPath =
         typeof window !== 'undefined' && /^\/admin(\/|$)/i.test(window.location.pathname);
+      const urlDocId = (() => {
+        if (typeof window === 'undefined') return null;
+        try {
+          return new URLSearchParams(window.location.search).get('docId')?.trim() || null;
+        } catch {
+          return null;
+        }
+      })();
 
       if (shouldStartOnboarding) {
         setActiveRoute('onboarding');
       } else if (onAdminPath && session.user.role === 'admin') {
         setActiveRoute('admin');
+      } else if (urlDocId) {
+        setStudioTargetDocId(urlDocId);
+        setStudioTab('reading');
+        setActiveRoute('studio');
       } else {
         setActiveRoute('home');
         if (onAdminPath) {
