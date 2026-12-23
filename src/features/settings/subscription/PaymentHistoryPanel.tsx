@@ -82,8 +82,8 @@ export function PaymentHistoryPanel() {
       {proofs.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] p-6 text-center text-xs text-[var(--color-text-secondary)]">
           Ainda não submeteste nenhum comprovativo Multicaixa Express. Podes ativar o{' '}
-          <strong>Passe Rápido de Exame — 7 Dias (1.500 Kz)</strong> ou um plano mensal a qualquer
-          momento com liberação imediata de 24 horas.
+          <strong>Passe Modo Exame — 7 Dias (5.000 Kz)</strong> ou um plano pré-pago de 30 dias a
+          qualquer momento, sem fidelização e sem dívida acumulada.
         </div>
       ) : (
         <div className="space-y-2.5">

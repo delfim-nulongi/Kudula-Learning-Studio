@@ -429,9 +429,9 @@ export function ImportSourceView() {
       openCheckoutModal({
         planId: 'exam_pass_7d',
         reason: L({
-          pt: `Atingiste o limite de ${billingStatus.limits.maxDocuments} documentos do Plano Grátis. Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para carregar até 15 sebentas (até 150 páginas cada).`,
-          en: `You reached the ${billingStatus.limits.maxDocuments}-document Free plan limit. Activate the 7-Day Exam Pass (1,500 Kz) to upload up to 15 documents.`,
-          fr: `Vous avez atteint la limite de ${billingStatus.limits.maxDocuments} documents du plan Gratuit. Activez le Pass Examen 7 jours (1 500 Kz) pour importer jusqu’à 15 documents.`,
+          pt: `Atingiste o limite de ${billingStatus.limits.maxDocuments} documentos do Plano Grátis. Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) ou um plano pré-pago de 30 dias para carregar mais sebentas.`,
+          en: `You reached the ${billingStatus.limits.maxDocuments}-document Free plan limit. Activate the 7-Day Exam Mode Pass (5,000 Kz) or a 30-day prepaid plan to upload more documents.`,
+          fr: `Vous avez atteint la limite de ${billingStatus.limits.maxDocuments} documents du plan Gratuit. Activez le Pass Mode Examen 7 jours (5 000 Kz) ou un plan prépayé de 30 jours.`,
         }),
       });
       return;

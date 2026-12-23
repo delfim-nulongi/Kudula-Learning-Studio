@@ -1,13 +1,17 @@
 /**
- * Kudula Local Monetization Service (Bloco 2)
+ * Kudula Local Monetization Service (Prepaid Zero-Debt Architecture)
  *
  * Implements:
- * - Isolated 7-Day Exam Pass (`exam_pass_7d` — 1.500 Kz, 168h, one-time, no auto-renewal)
- * - Preservation of the 4 canonical plans (`free` 0 Kz, `essential` 5.000 Kz, `pro` 10.000 Kz, `premium` 14.900 Kz)
- * - Multicaixa Express payment proof upload (PDF/JPG/PNG binary magic-byte validated -> private `payment-proofs` bucket)
- * - Immediate 24h Trust Liberation (`pending_verification`) with PostgreSQL + in-memory fallback persistence
- * - Server-side margin-protection quotas (documents, pages, exam solves, Q&A/revision sheet, voice minutes, daily Tutor messages)
- * - Admin quick validation (1-click Approve -> extend to 7d/30d, or Reject -> immediate revocation to Free)
+ * - Official Prepaid Pricing Table (Kwanzas — Kz, zero recurring debt):
+ *     * Free (`free` / `plan_tier = 'free'`): 0 Kz
+ *     * Passe Modo Exame (`exam_pass_7d` / `plan_tier = 'exam_mode'`): 5.000 Kz / 7 dias (168h)
+ *     * Base / Académico (`essential` / `plan_tier = 'academic'`): 15.000 Kz / 30 dias (720h)
+ *     * Pro / Avançado (`pro` / `plan_tier = 'pro'`): 20.000 Kz / 30 dias (720h)
+ *     * Premium / Profissional (`premium` / `plan_tier = 'premium'`): 30.000 Kz / 30 dias (720h)
+ * - Automatic Silent Zero-Debt Expiration: whenever NOW() > plan_expires_at (and not unlimited),
+ *   automatically reverts the account to `free` without creating invoices, debt, or deleting user data.
+ * - Multicaixa Express payment proof upload (PDF/JPG/PNG magic-byte validated -> private `payment-proofs` bucket)
+ * - Immediate 24h Trust Liberation (`pending_verification`) + 1-click Admin Approve/Reject
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -21,6 +25,7 @@ import type {
   PaidMonetizationPlanId,
   PaymentProofRecord,
   PaymentProofStatus,
+  PrepaidPlanTier,
   UserBillingStatus,
   UserProfile,
 } from '../../src/types/contracts.ts';
@@ -34,24 +39,42 @@ import { countActiveDocumentsForOwnerFromSupabaseOrPostgres } from './supabaseDo
 
 export const MAX_PROOF_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const TRUST_LIBERATION_HOURS = 24;
-const EXAM_PASS_DURATION_HOURS = 7 * 24; // 168 hours
-const MONTHLY_PLAN_DURATION_HOURS = 30 * 24; // 720 hours
+const EXAM_PASS_DURATION_HOURS = 7 * 24; // 168 hours (7 dias)
+const PREPAID_30D_DURATION_HOURS = 30 * 24; // 720 hours (30 dias)
 
 // Founder / admin email allowlist (augmented by process.env.ADMIN_EMAILS)
 const DEFAULT_FOUNDER_EMAILS = ['startupnulongi@gmail.com'];
 
 export interface CanonicalPlanRule {
   planId: MonetizationPlanId;
+  planTier: PrepaidPlanTier;
   name: string;
   priceKz: number;
   durationHours: number | null;
   limits: BillingPlanLimits;
 }
 
+export function planCodeToTier(code: MonetizationPlanId | string | null | undefined): PrepaidPlanTier {
+  if (code === 'exam_pass_7d' || code === 'pass_7d' || code === 'exam_mode') return 'exam_mode';
+  if (code === 'essential' || code === 'academic') return 'academic';
+  if (code === 'pro') return 'pro';
+  if (code === 'premium') return 'premium';
+  return 'free';
+}
+
+export function planTierToCode(tier: PrepaidPlanTier | string | null | undefined): MonetizationPlanId {
+  if (tier === 'exam_mode' || tier === 'exam_pass_7d' || tier === 'pass_7d') return 'exam_pass_7d';
+  if (tier === 'academic' || tier === 'essential') return 'essential';
+  if (tier === 'pro') return 'pro';
+  if (tier === 'premium') return 'premium';
+  return 'free';
+}
+
 export const PLAN_RULES: Record<MonetizationPlanId, CanonicalPlanRule> = {
   free: {
     planId: 'free',
-    name: 'Free',
+    planTier: 'free',
+    name: 'Plano Grátis (Free)',
     priceKz: 0,
     durationHours: null,
     limits: {
@@ -69,8 +92,9 @@ export const PLAN_RULES: Record<MonetizationPlanId, CanonicalPlanRule> = {
   },
   exam_pass_7d: {
     planId: 'exam_pass_7d',
-    name: 'Passe Rápido de Exame (7 Dias)',
-    priceKz: 1500,
+    planTier: 'exam_mode',
+    name: 'Passe Modo Exame (7 Dias)',
+    priceKz: 5000,
     durationHours: EXAM_PASS_DURATION_HOURS,
     limits: {
       maxDocuments: 15,
@@ -87,15 +111,16 @@ export const PLAN_RULES: Record<MonetizationPlanId, CanonicalPlanRule> = {
   },
   essential: {
     planId: 'essential',
-    name: 'Essential',
-    priceKz: 5000,
-    durationHours: MONTHLY_PLAN_DURATION_HOURS,
+    planTier: 'academic',
+    name: 'Base / Académico',
+    priceKz: 15000,
+    durationHours: PREPAID_30D_DURATION_HOURS,
     limits: {
       maxDocuments: 20,
       maxPagesPerDocument: 300,
       maxExamSolves: 30,
       maxExamMaterials: 60,
-      maxVoiceSeconds: 60 * 60, // 60 min/month
+      maxVoiceSeconds: 60 * 60, // 60 min / 30 days
       maxTutorMessagesPerDay: 250,
       examModePreviewOnly: false,
       pdfExportAllowed: true,
@@ -105,15 +130,16 @@ export const PLAN_RULES: Record<MonetizationPlanId, CanonicalPlanRule> = {
   },
   pro: {
     planId: 'pro',
-    name: 'Pro',
-    priceKz: 10000,
-    durationHours: MONTHLY_PLAN_DURATION_HOURS,
+    planTier: 'pro',
+    name: 'Pro / Avançado',
+    priceKz: 20000,
+    durationHours: PREPAID_30D_DURATION_HOURS,
     limits: {
       maxDocuments: 50,
       maxPagesPerDocument: 500,
       maxExamSolves: 80,
       maxExamMaterials: 150,
-      maxVoiceSeconds: 180 * 60, // 180 min/month
+      maxVoiceSeconds: 180 * 60, // 180 min / 30 days
       maxTutorMessagesPerDay: 500,
       examModePreviewOnly: false,
       pdfExportAllowed: true,
@@ -123,15 +149,16 @@ export const PLAN_RULES: Record<MonetizationPlanId, CanonicalPlanRule> = {
   },
   premium: {
     planId: 'premium',
-    name: 'Premium',
-    priceKz: 14900,
-    durationHours: MONTHLY_PLAN_DURATION_HOURS,
+    planTier: 'premium',
+    name: 'Premium / Profissional',
+    priceKz: 30000,
+    durationHours: PREPAID_30D_DURATION_HOURS,
     limits: {
       maxDocuments: 100,
       maxPagesPerDocument: 1000,
       maxExamSolves: 200,
       maxExamMaterials: 400,
-      maxVoiceSeconds: 360 * 60, // 360 min/month
+      maxVoiceSeconds: 360 * 60, // 360 min / 30 days
       maxTutorMessagesPerDay: 1000,
       examModePreviewOnly: false,
       pdfExportAllowed: true,
@@ -151,10 +178,15 @@ export type BillingUsageEventType =
 interface StoredUserSubscriptionState {
   userId: string;
   planCode: MonetizationPlanId;
+  planTier: PrepaidPlanTier;
   planStatus: UserBillingStatus;
   planStartedAt: string | null;
   planExpiresAt: string | null;
+  autoRenew: false;
   isUnlimited: boolean;
+  lastPaidPlanTier: PrepaidPlanTier | null;
+  lastExpiredAt: string | null;
+  downgradedToFreeNow?: boolean;
   isAdmin: boolean;
 }
 
@@ -240,6 +272,8 @@ export function syncMemorySubscription(params: {
   planStartedAt: string | null;
   planExpiresAt: string | null;
   isUnlimited?: boolean;
+  lastPaidPlanTier?: PrepaidPlanTier | null;
+  lastExpiredAt?: string | null;
 }): void {
   const prev = memorySubscriptions.get(params.userId);
   const derivedUnlimited =
@@ -248,13 +282,22 @@ export function syncMemorySubscription(params: {
       : params.planStatus === 'active' &&
         params.planCode !== 'free' &&
         params.planExpiresAt === null;
+  const planTier = planCodeToTier(params.planCode);
   memorySubscriptions.set(params.userId, {
     userId: params.userId,
     planCode: params.planCode,
+    planTier,
     planStatus: params.planStatus,
     planStartedAt: params.planStartedAt,
     planExpiresAt: derivedUnlimited ? null : params.planExpiresAt,
+    autoRenew: false,
     isUnlimited: derivedUnlimited,
+    lastPaidPlanTier:
+      params.lastPaidPlanTier !== undefined
+        ? params.lastPaidPlanTier
+        : prev?.lastPaidPlanTier ?? null,
+    lastExpiredAt:
+      params.lastExpiredAt !== undefined ? params.lastExpiredAt : prev?.lastExpiredAt ?? null,
     isAdmin: prev?.isAdmin ?? false,
   });
 }
@@ -412,21 +455,27 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
     try {
       const res = await dbQuery<{
         plan_code: string | null;
+        plan_tier: string | null;
         plan_status: string | null;
         plan_started_at: Date | string | null;
         plan_expires_at: Date | string | null;
         is_unlimited: boolean | null;
+        last_paid_plan_tier: string | null;
+        last_plan_expired_at: Date | string | null;
         is_admin: boolean | null;
       }>(
         `SELECT
            COALESCE(s.plan_code, u.plan_code, 'free') AS plan_code,
+           COALESCE(s.plan_tier, u.plan_tier, 'free') AS plan_tier,
            COALESCE(s.status, u.plan_status, 'free') AS plan_status,
-           COALESCE(s.started_at, u.plan_started_at) AS plan_started_at,
+           COALESCE(s.plan_started_at, s.started_at, u.plan_started_at) AS plan_started_at,
            CASE
-             WHEN s.user_id IS NOT NULL THEN s.expires_at
+             WHEN s.user_id IS NOT NULL THEN COALESCE(s.plan_expires_at, s.expires_at)
              ELSE u.plan_expires_at
            END AS plan_expires_at,
            COALESCE(s.is_unlimited, FALSE) AS is_unlimited,
+           COALESCE(s.last_paid_plan_tier, u.last_paid_plan_tier) AS last_paid_plan_tier,
+           COALESCE(s.last_plan_expired_at, u.last_plan_expired_at) AS last_plan_expired_at,
            u.is_admin
          FROM public.users u
          LEFT JOIN public.user_subscriptions s ON s.user_id = u.id
@@ -436,7 +485,11 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
       );
       const row = res.rows[0];
       if (row) {
-        const planCode = normalizePlanCode(row.plan_code);
+        const planCode =
+          row.plan_code && row.plan_code !== 'free'
+            ? normalizePlanCode(row.plan_code)
+            : planTierToCode(row.plan_tier);
+        const planTier = planCodeToTier(planCode);
         const planStatus = normalizePlanStatus(row.plan_status);
         const planExpiresAt = row.plan_expires_at
           ? row.plan_expires_at instanceof Date
@@ -447,10 +500,20 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
           planStatus === 'active' &&
           planCode !== 'free' &&
           (Boolean(row.is_unlimited) || planExpiresAt === null);
+        const lastPaidPlanTier =
+          row.last_paid_plan_tier && row.last_paid_plan_tier !== 'free'
+            ? planCodeToTier(row.last_paid_plan_tier)
+            : null;
+        const lastExpiredAt = row.last_plan_expired_at
+          ? row.last_plan_expired_at instanceof Date
+            ? row.last_plan_expired_at.toISOString()
+            : String(row.last_plan_expired_at)
+          : null;
 
         return {
           userId,
           planCode,
+          planTier,
           planStatus,
           planStartedAt: row.plan_started_at
             ? row.plan_started_at instanceof Date
@@ -458,7 +521,10 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
               : String(row.plan_started_at)
             : null,
           planExpiresAt: isUnlimited ? null : planExpiresAt,
+          autoRenew: false,
           isUnlimited,
+          lastPaidPlanTier,
+          lastExpiredAt,
           isAdmin: Boolean(row.is_admin),
         };
       }
@@ -481,31 +547,62 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
           headers.Authorization = `Bearer ${supabaseCfg.serviceRoleKey}`;
         }
 
-        const [userRes, subResRaw] = await Promise.all([
+        const [userResRaw, subResRaw] = await Promise.all([
           fetch(
-            `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=plan_code,plan_status,plan_started_at,plan_expires_at,is_admin,role&limit=1`,
+            `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=plan_code,plan_tier,plan_status,plan_started_at,plan_expires_at,auto_renew,last_paid_plan_tier,last_plan_expired_at,is_admin,role&limit=1`,
             { method: 'GET', headers },
           ),
           fetch(
-            `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=plan_code,status,started_at,expires_at,is_unlimited&limit=1`,
+            `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=plan_code,plan_tier,status,started_at,expires_at,plan_started_at,plan_expires_at,auto_renew,is_unlimited,last_paid_plan_tier,last_plan_expired_at&limit=1`,
             { method: 'GET', headers },
           ),
         ]);
 
+        type RawRestUserRow = {
+          plan_code?: string | null;
+          plan_tier?: string | null;
+          plan_status?: string | null;
+          plan_started_at?: string | null;
+          plan_expires_at?: string | null;
+          last_paid_plan_tier?: string | null;
+          last_plan_expired_at?: string | null;
+          is_admin?: boolean | null;
+          role?: string | null;
+        };
         type RawRestSubRow = {
           plan_code?: string | null;
+          plan_tier?: string | null;
           status?: string | null;
           started_at?: string | null;
           expires_at?: string | null;
+          plan_started_at?: string | null;
+          plan_expires_at?: string | null;
           is_unlimited?: boolean | null;
+          last_paid_plan_tier?: string | null;
+          last_plan_expired_at?: string | null;
         };
-        let subRow: RawRestSubRow | null = null;
 
+        let uRow: RawRestUserRow | null = null;
+        if (userResRaw.ok) {
+          const rows = (await userResRaw.json().catch(() => [])) as RawRestUserRow[];
+          uRow = rows[0] ?? null;
+        } else if (userResRaw.status === 400) {
+          // Graceful fallback if migration 008 columns haven't been applied in Supabase SQL Editor yet
+          const fallbackUserRes = await fetch(
+            `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=plan_code,plan_status,plan_started_at,plan_expires_at,is_admin,role&limit=1`,
+            { method: 'GET', headers },
+          );
+          if (fallbackUserRes.ok) {
+            const rows = (await fallbackUserRes.json().catch(() => [])) as RawRestUserRow[];
+            uRow = rows[0] ?? null;
+          }
+        }
+
+        let subRow: RawRestSubRow | null = null;
         if (subResRaw.ok) {
           const rows = (await subResRaw.json().catch(() => [])) as RawRestSubRow[];
           subRow = rows[0] ?? null;
         } else if (subResRaw.status === 400) {
-          // Graceful fallback if migration 006 (is_unlimited column) has not been executed yet
           const fallbackSubRes = await fetch(
             `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=plan_code,status,started_at,expires_at&limit=1`,
             { method: 'GET', headers },
@@ -516,35 +613,43 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
           }
         }
 
-        if (userRes.ok) {
-          const uRows = (await userRes.json().catch(() => [])) as Array<{
-            plan_code?: string | null;
-            plan_status?: string | null;
-            plan_started_at?: string | null;
-            plan_expires_at?: string | null;
-            is_admin?: boolean | null;
-            role?: string | null;
-          }>;
-          const uRow = uRows[0];
-          if (uRow) {
-            const planCode = normalizePlanCode(subRow?.plan_code ?? uRow.plan_code);
-            const planStatus = normalizePlanStatus(subRow?.status ?? uRow.plan_status);
-            const planExpiresAt = subRow ? (subRow.expires_at ?? null) : (uRow.plan_expires_at ?? null);
-            const isUnlimited =
-              planStatus === 'active' &&
-              planCode !== 'free' &&
-              (Boolean(subRow?.is_unlimited) || planExpiresAt === null);
+        if (uRow) {
+          const rawCode = subRow?.plan_code ?? uRow.plan_code;
+          const rawTier = subRow?.plan_tier ?? uRow.plan_tier;
+          const planCode =
+            rawCode && rawCode !== 'free'
+              ? normalizePlanCode(rawCode)
+              : rawTier
+                ? planTierToCode(rawTier)
+                : 'free';
+          const planTier = planCodeToTier(planCode);
+          const planStatus = normalizePlanStatus(subRow?.status ?? uRow.plan_status);
+          const planExpiresAt = subRow
+            ? (subRow.plan_expires_at ?? subRow.expires_at ?? null)
+            : (uRow.plan_expires_at ?? null);
+          const isUnlimited =
+            planStatus === 'active' &&
+            planCode !== 'free' &&
+            (Boolean(subRow?.is_unlimited) || planExpiresAt === null);
+          const rawLastPaid = subRow?.last_paid_plan_tier ?? uRow.last_paid_plan_tier ?? null;
+          const lastPaidPlanTier =
+            rawLastPaid && rawLastPaid !== 'free' ? planCodeToTier(rawLastPaid) : null;
 
-            return {
-              userId,
-              planCode,
-              planStatus,
-              planStartedAt: subRow?.started_at ?? uRow.plan_started_at ?? null,
-              planExpiresAt: isUnlimited ? null : planExpiresAt,
-              isUnlimited,
-              isAdmin: Boolean(uRow.is_admin || uRow.role === 'admin'),
-            };
-          }
+          return {
+            userId,
+            planCode,
+            planTier,
+            planStatus,
+            planStartedAt:
+              subRow?.plan_started_at ?? subRow?.started_at ?? uRow.plan_started_at ?? null,
+            planExpiresAt: isUnlimited ? null : planExpiresAt,
+            autoRenew: false,
+            isUnlimited,
+            lastPaidPlanTier,
+            lastExpiredAt:
+              subRow?.last_plan_expired_at ?? uRow.last_plan_expired_at ?? null,
+            isAdmin: Boolean(uRow.is_admin || uRow.role === 'admin'),
+          };
         }
       } catch {
         // Fallback to memory cache below
@@ -556,10 +661,14 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
     memorySubscriptions.get(userId) ?? {
       userId,
       planCode: 'free',
+      planTier: 'free',
       planStatus: 'free',
       planStartedAt: null,
       planExpiresAt: null,
+      autoRenew: false,
       isUnlimited: false,
+      lastPaidPlanTier: null,
+      lastExpiredAt: null,
       isAdmin: false,
     }
   );
@@ -567,30 +676,175 @@ async function loadRawUserSubscriptionState(userId: string): Promise<StoredUserS
 
 async function persistUserSubscriptionState(state: StoredUserSubscriptionState): Promise<void> {
   memorySubscriptions.set(state.userId, state);
+  const nowIso = new Date().toISOString();
+
   if (isDatabaseReady()) {
-    await dbQuery(
-      `UPDATE public.users
-       SET plan_code = $2,
-           plan_status = $3,
-           plan_started_at = $4,
-           plan_expires_at = $5,
-           updated_at = NOW()
-       WHERE id = $1`,
-      [state.userId, state.planCode, state.planStatus, state.planStartedAt, state.planExpiresAt],
+    try {
+      await dbQuery(
+        `UPDATE public.users
+         SET plan_code = $2,
+             plan_tier = $3,
+             plan_status = $4,
+             plan_started_at = $5,
+             plan_expires_at = $6,
+             auto_renew = FALSE,
+             last_paid_plan_tier = COALESCE($7, last_paid_plan_tier),
+             last_plan_expired_at = COALESCE($8, last_plan_expired_at),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [
+          state.userId,
+          state.planCode,
+          state.planTier,
+          state.planStatus,
+          state.planStartedAt,
+          state.planExpiresAt,
+          state.lastPaidPlanTier,
+          state.lastExpiredAt,
+        ],
+      );
+      await dbQuery(
+        `UPDATE public.user_subscriptions
+         SET plan_code = $2,
+             plan_tier = $3,
+             status = $4,
+             plan_started_at = $5,
+             plan_expires_at = $6,
+             expires_at = $6,
+             auto_renew = FALSE,
+             last_paid_plan_tier = COALESCE($7, last_paid_plan_tier),
+             last_plan_expired_at = COALESCE($8, last_plan_expired_at),
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [
+          state.userId,
+          state.planCode,
+          state.planTier,
+          state.planStatus,
+          state.planStartedAt,
+          state.planExpiresAt,
+          state.lastPaidPlanTier,
+          state.lastExpiredAt,
+        ],
+      );
+    } catch {
+      // Fallback if 008 columns don't exist yet on an older DB instance
+      await dbQuery(
+        `UPDATE public.users
+         SET plan_code = $2,
+             plan_status = $3,
+             plan_started_at = $4,
+             plan_expires_at = $5,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [state.userId, state.planCode, state.planStatus, state.planStartedAt, state.planExpiresAt],
+      );
+      await dbQuery(
+        `UPDATE public.user_subscriptions
+         SET plan_code = $2,
+             status = $3,
+             expires_at = $4,
+             updated_at = NOW()
+         WHERE user_id = $1`,
+        [state.userId, state.planCode, state.planStatus, state.planExpiresAt],
+      ).catch(() => {});
+    }
+    return;
+  }
+
+  const supabaseCfg = getSupabaseServiceConfig();
+  if (supabaseCfg) {
+    const isJwt = supabaseCfg.serviceRoleKey.split('.').length === 3;
+    const headers: Record<string, string> = {
+      apikey: supabaseCfg.serviceRoleKey,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    };
+    if (isJwt) {
+      headers.Authorization = `Bearer ${supabaseCfg.serviceRoleKey}`;
+    }
+
+    const userFullPatch: Record<string, unknown> = {
+      plan_code: state.planCode,
+      plan_tier: state.planTier,
+      plan_status: state.planStatus,
+      plan_started_at: state.planStartedAt,
+      plan_expires_at: state.planExpiresAt,
+      auto_renew: false,
+      updated_at: nowIso,
+    };
+    if (state.lastPaidPlanTier) userFullPatch.last_paid_plan_tier = state.lastPaidPlanTier;
+    if (state.lastExpiredAt) userFullPatch.last_plan_expired_at = state.lastExpiredAt;
+
+    const uRes = await fetch(
+      `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(state.userId)}`,
+      { method: 'PATCH', headers, body: JSON.stringify(userFullPatch) },
     );
+    if (!uRes.ok && uRes.status === 400) {
+      await fetch(
+        `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(state.userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            plan_code: state.planCode,
+            plan_status: state.planStatus,
+            plan_started_at: state.planStartedAt,
+            plan_expires_at: state.planExpiresAt,
+            updated_at: nowIso,
+          }),
+        },
+      ).catch(() => {});
+    }
+
+    const subFullPatch: Record<string, unknown> = {
+      plan_code: state.planCode,
+      plan_tier: state.planTier,
+      status: state.planStatus,
+      plan_started_at: state.planStartedAt,
+      plan_expires_at: state.planExpiresAt,
+      expires_at: state.planExpiresAt,
+      auto_renew: false,
+      updated_at: nowIso,
+    };
+    if (state.lastPaidPlanTier) subFullPatch.last_paid_plan_tier = state.lastPaidPlanTier;
+    if (state.lastExpiredAt) subFullPatch.last_plan_expired_at = state.lastExpiredAt;
+
+    const sRes = await fetch(
+      `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(state.userId)}`,
+      { method: 'PATCH', headers, body: JSON.stringify(subFullPatch) },
+    );
+    if (!sRes.ok && sRes.status === 400) {
+      await fetch(
+        `${supabaseCfg.url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(state.userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({
+            plan_code: state.planCode,
+            status: state.planStatus,
+            expires_at: state.planExpiresAt,
+            updated_at: nowIso,
+          }),
+        },
+      ).catch(() => {});
+    }
   }
 }
 
 /**
- * Evaluates effective subscription state, automatically expiring passes/plans whose `planExpiresAt` has elapsed.
- * Unlimited / lifetime subscriptions (`isUnlimited === true` or active paid plan with `planExpiresAt === null`) NEVER expire.
+ * Evaluates effective prepaid subscription state, silently and automatically reverting
+ * any expired finite prepaid cycle (`NOW() > plan_expires_at`) back to `'free'` with ZERO debt,
+ * ZERO overdue invoices, and ZERO loss of uploaded PDFs, Tutor Kudu chats, or exam history.
+ *
+ * Unlimited / lifetime admin grants (`isUnlimited === true`) NEVER expire.
  */
-async function resolveEffectiveSubscription(
+export async function resolveEffectiveSubscription(
   userId: string,
 ): Promise<StoredUserSubscriptionState> {
   const state = await loadRawUserSubscriptionState(userId);
   if (state.isUnlimited && state.planStatus === 'active' && state.planCode !== 'free') {
-    return state;
+    return { ...state, autoRenew: false, downgradedToFreeNow: false };
   }
   if (
     state.planCode !== 'free' &&
@@ -602,16 +856,42 @@ async function resolveEffectiveSubscription(
       const expiredState: StoredUserSubscriptionState = {
         ...state,
         planCode: 'free',
+        planTier: 'free',
         planStatus: 'free',
         planStartedAt: null,
         planExpiresAt: null,
+        autoRenew: false,
         isUnlimited: false,
+        lastPaidPlanTier: state.planTier !== 'free' ? state.planTier : state.lastPaidPlanTier,
+        lastExpiredAt: state.planExpiresAt,
+        downgradedToFreeNow: true,
       };
       await persistUserSubscriptionState(expiredState).catch(() => {});
+      structuredLogger.info('billing.prepaid_plan.auto_downgraded_to_free', {
+        userId,
+        meta: {
+          previousPlanCode: state.planCode,
+          previousPlanTier: state.planTier,
+          expiredAt: state.planExpiresAt,
+        },
+      });
       return expiredState;
     }
   }
-  return state;
+  return { ...state, autoRenew: false, downgradedToFreeNow: false };
+}
+
+/**
+ * Lightweight hook called on login (`POST /api/v1/auth/login`), session validation
+ * (`GET /api/v1/auth/session`), and paid-feature guards to ensure expired prepaid passes
+ * revert silently to `'free'` in Supabase/PostgreSQL before serving any request.
+ */
+export async function ensurePrepaidPlanNotExpired(userId: string): Promise<void> {
+  try {
+    await resolveEffectiveSubscription(userId);
+  } catch {
+    // Non-blocking safeguard: never breaks login/session if billing tables are temporarily unreachable
+  }
 }
 
 export async function recordBillingUsageEvent(params: {
@@ -845,15 +1125,27 @@ export async function getUserBillingStatus(user: UserProfile): Promise<BillingSt
   };
 
   const publicProofs = proofs.map(toPublicProof);
+  const hadPreviousApprovedProof = publicProofs.some((p) => p.status === 'approved');
+  const wasPreviouslyPaid = Boolean(
+    sub.planCode === 'free' &&
+      (sub.lastPaidPlanTier || sub.lastExpiredAt || hadPreviousApprovedProof),
+  );
+
   return {
     planCode: sub.planCode,
+    planTier: sub.planTier,
     planName: rule.name,
     status: sub.planStatus,
     startedAt: sub.planStartedAt,
     expiresAt: sub.isUnlimited ? null : sub.planExpiresAt,
+    autoRenew: false,
     remainingHours,
     remainingDays,
     isUnlimited: sub.isUnlimited,
+    wasPreviouslyPaid,
+    lastPaidPlanTier: sub.lastPaidPlanTier,
+    lastExpiredAt: sub.lastExpiredAt,
+    downgradedToFreeNow: Boolean(sub.downgradedToFreeNow),
     isAdmin: admin,
     limits: rule.limits,
     usage,
@@ -894,7 +1186,7 @@ export async function assertDocumentUploadQuota(userId: string): Promise<void> {
           : `Limite de ${rule.limits.maxDocuments} documentos atingido no plano ${rule.name}`,
       detail:
         sub.planCode === 'free'
-          ? 'Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para carregar até 15 sebentas (150 págs. cada) ou escolhe um plano mensal.'
+          ? 'Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para carregar até 15 sebentas (150 págs. cada) ou escolhe um plano pré-pago de 30 dias.'
           : `Já carregaste ${activeCount} de ${rule.limits.maxDocuments} documentos permitidos no teu plano atual.`,
     });
   }
@@ -916,7 +1208,7 @@ export async function assertDocumentPageQuota(
       title: `Documento excede o limite de ${rule.limits.maxPagesPerDocument} páginas`,
       detail:
         sub.planCode === 'free'
-          ? `Este ficheiro tem ${pageCount} páginas. O Plano Grátis aceita até 50 páginas por ficheiro — ativa o Passe de 7 Dias (1.500 Kz) para estudar sebentas até 150 páginas.`
+          ? `Este ficheiro tem ${pageCount} páginas. O Plano Grátis aceita até 50 páginas por ficheiro — ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para estudar sebentas até 150 páginas.`
           : `Este ficheiro tem ${pageCount} páginas, acima do limite de ${rule.limits.maxPagesPerDocument} páginas do plano ${rule.name}.`,
     });
   }
@@ -998,7 +1290,7 @@ export async function assertTutorMessageQuota(userId: string): Promise<void> {
       title: `Limite diário de ${rule.limits.maxTutorMessagesPerDay} mensagens no Tutor Kudu atingido`,
       detail:
         sub.planCode === 'free'
-          ? 'Ativa o Passe Rápido de Exame (1.500 Kz) para ter até 100 mensagens por dia ou um plano mensal.'
+          ? 'Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para ter até 100 mensagens por dia ou escolhe um plano pré-pago de 30 dias.'
           : 'O teu limite diário renova automaticamente à meia-noite UTC.',
     });
   }
@@ -1035,7 +1327,7 @@ export async function getVoiceRemainingSeconds(userId: string): Promise<{
 
 /**
  * Submits a Multicaixa Express payment proof, stores the file in the private `payment-proofs` bucket,
- * and IMMEDIATELY activates provisional 24-hour trust access (`pending_verification`).
+ * and IMMEDIATELY activates provisional 24-hour trust access (`pending_verification`, `auto_renew = false`).
  */
 export async function submitMulticaixaPaymentProof(params: {
   user: UserProfile;
@@ -1051,7 +1343,7 @@ export async function submitMulticaixaPaymentProof(params: {
       status: 400,
       code: 'INVALID_PLAN_ID',
       title: 'Plano selecionado inválido',
-      detail: 'Escolha o Passe Rápido de Exame (7 Dias) ou um dos planos mensais pagos.',
+      detail: 'Escolha o Passe Modo Exame (7 Dias) ou um dos planos pré-pagos de 30 dias.',
     });
   }
 
@@ -1137,32 +1429,41 @@ export async function submitMulticaixaPaymentProof(params: {
       await client.query(
         `UPDATE public.users
          SET plan_code = $2,
+             plan_tier = $3,
              plan_status = 'pending_verification',
-             plan_started_at = $3,
-             plan_expires_at = $4,
+             plan_started_at = $4,
+             plan_expires_at = $5,
+             auto_renew = FALSE,
              updated_at = NOW()
          WHERE id = $1`,
-        [params.user.id, params.planId, createdAt, trustExpiresAt],
+        [params.user.id, params.planId, planRule.planTier, createdAt, trustExpiresAt],
       );
 
       await client.query(
         `INSERT INTO public.user_subscriptions (
-           id, user_id, plan_code, status, source, amount_kz,
-           payment_proof_id, started_at, expires_at, created_at, updated_at
-         ) VALUES ($1, $2, $3, 'pending_verification', 'multicaixa_express', $4, $5, $6, $7, $6, NOW())
+           id, user_id, plan_code, plan_tier, status, source, amount_kz,
+           payment_proof_id, started_at, expires_at, plan_started_at, plan_expires_at,
+           auto_renew, is_unlimited, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, 'pending_verification', 'multicaixa_express', $5, $6, $7, $8, $7, $8, FALSE, FALSE, $7, NOW())
          ON CONFLICT (user_id) DO UPDATE SET
            plan_code = EXCLUDED.plan_code,
+           plan_tier = EXCLUDED.plan_tier,
            status = 'pending_verification',
            source = 'multicaixa_express',
            amount_kz = EXCLUDED.amount_kz,
            payment_proof_id = EXCLUDED.payment_proof_id,
            started_at = EXCLUDED.started_at,
            expires_at = EXCLUDED.expires_at,
+           plan_started_at = EXCLUDED.plan_started_at,
+           plan_expires_at = EXCLUDED.plan_expires_at,
+           auto_renew = FALSE,
+           is_unlimited = FALSE,
            updated_at = NOW()`,
         [
           `sub_${params.user.id}`,
           params.user.id,
           params.planId,
+          planRule.planTier,
           planRule.priceKz,
           proofId,
           createdAt,
@@ -1192,14 +1493,19 @@ export async function submitMulticaixaPaymentProof(params: {
     expiresAt: trustExpiresAt,
   };
   memoryProofs.set(proofId, storedProof);
+  const prevSub = memorySubscriptions.get(params.user.id);
   memorySubscriptions.set(params.user.id, {
     userId: params.user.id,
     planCode: params.planId,
+    planTier: planRule.planTier,
     planStatus: 'pending_verification',
     planStartedAt: createdAt,
     planExpiresAt: trustExpiresAt,
+    autoRenew: false,
     isUnlimited: false,
-    isAdmin: memorySubscriptions.get(params.user.id)?.isAdmin ?? false,
+    lastPaidPlanTier: prevSub?.lastPaidPlanTier ?? null,
+    lastExpiredAt: prevSub?.lastExpiredAt ?? null,
+    isAdmin: prevSub?.isAdmin ?? false,
   });
 
   structuredLogger.info('billing.payment_proof.submitted', {
@@ -1405,16 +1711,14 @@ export async function approvePaymentProof(
       }
 
       const planId = normalizePlanCode(existing.plan_id) as PaidMonetizationPlanId;
+      const planTier = planCodeToTier(planId);
       const durationHours =
         PLAN_RULES[planId]?.durationHours ??
-        (planId === 'exam_pass_7d' ? EXAM_PASS_DURATION_HOURS : MONTHLY_PLAN_DURATION_HOURS);
+        (planId === 'exam_pass_7d' ? EXAM_PASS_DURATION_HOURS : PREPAID_30D_DURATION_HOURS);
 
-      const startedAtIso =
-        existing.created_at instanceof Date
-          ? existing.created_at.toISOString()
-          : String(existing.created_at);
-      const baseMs = Math.max(Date.parse(startedAtIso) || now.getTime(), now.getTime() - 24 * 3600 * 1000);
-      const fullExpiresAt = new Date(baseMs + durationHours * 60 * 60 * 1000).toISOString();
+      // Clean prepaid cycle: starts at approval/payment time, expires strictly at +7d or +30d, auto_renew = false
+      const startedAtIso = now.toISOString();
+      const fullExpiresAt = new Date(now.getTime() + durationHours * 60 * 60 * 1000).toISOString();
 
       await client.query(
         `UPDATE public.payment_proofs
@@ -1430,22 +1734,26 @@ export async function approvePaymentProof(
       await client.query(
         `UPDATE public.users
          SET plan_code = $2,
+             plan_tier = $3,
              plan_status = 'active',
-             plan_started_at = $3,
-             plan_expires_at = $4,
+             plan_started_at = $4,
+             plan_expires_at = $5,
+             auto_renew = FALSE,
              updated_at = NOW()
          WHERE id = $1`,
-        [existing.user_id, planId, startedAtIso, fullExpiresAt],
+        [existing.user_id, planId, planTier, startedAtIso, fullExpiresAt],
       );
 
       const approvedAmountKz = PLAN_RULES[planId]?.priceKz ?? 0;
       await client.query(
         `INSERT INTO public.user_subscriptions (
-           id, user_id, plan_code, status, source, amount_kz,
-           payment_proof_id, granted_by, grant_note, started_at, expires_at, created_at, updated_at
-         ) VALUES ($1, $2, $3, 'active', 'multicaixa_express', $4, $5, $6, NULL, $7, $8, NOW(), NOW())
+           id, user_id, plan_code, plan_tier, status, source, amount_kz,
+           payment_proof_id, granted_by, grant_note, started_at, expires_at,
+           plan_started_at, plan_expires_at, auto_renew, is_unlimited, created_at, updated_at
+         ) VALUES ($1, $2, $3, $4, 'active', 'multicaixa_express', $5, $6, $7, NULL, $8, $9, $8, $9, FALSE, FALSE, NOW(), NOW())
          ON CONFLICT (user_id) DO UPDATE SET
            plan_code = EXCLUDED.plan_code,
+           plan_tier = EXCLUDED.plan_tier,
            status = 'active',
            source = 'multicaixa_express',
            amount_kz = EXCLUDED.amount_kz,
@@ -1454,11 +1762,16 @@ export async function approvePaymentProof(
            grant_note = NULL,
            started_at = EXCLUDED.started_at,
            expires_at = EXCLUDED.expires_at,
+           plan_started_at = EXCLUDED.plan_started_at,
+           plan_expires_at = EXCLUDED.plan_expires_at,
+           auto_renew = FALSE,
+           is_unlimited = FALSE,
            updated_at = NOW()`,
         [
           `sub_${existing.user_id}`,
           existing.user_id,
           planId,
+          planTier,
           approvedAmountKz,
           proofId,
           adminUser.id,
@@ -1499,14 +1812,19 @@ export async function approvePaymentProof(
 
     const mapped = mapProofRow(updatedRow);
     memoryProofs.set(proofId, mapped);
+    const prevSub = memorySubscriptions.get(mapped.userId);
     memorySubscriptions.set(mapped.userId, {
       userId: mapped.userId,
       planCode: mapped.planId,
+      planTier: planCodeToTier(mapped.planId),
       planStatus: 'active',
-      planStartedAt: mapped.createdAt,
+      planStartedAt: reviewedAt,
       planExpiresAt: mapped.expiresAt,
+      autoRenew: false,
       isUnlimited: false,
-      isAdmin: memorySubscriptions.get(mapped.userId)?.isAdmin ?? false,
+      lastPaidPlanTier: prevSub?.lastPaidPlanTier ?? null,
+      lastExpiredAt: prevSub?.lastExpiredAt ?? null,
+      isAdmin: prevSub?.isAdmin ?? false,
     });
 
     structuredLogger.info('billing.payment_proof.approved', {
@@ -1534,9 +1852,9 @@ export async function approvePaymentProof(
   }
   const durationHours =
     PLAN_RULES[memProof.planId]?.durationHours ??
-    (memProof.planId === 'exam_pass_7d' ? EXAM_PASS_DURATION_HOURS : MONTHLY_PLAN_DURATION_HOURS);
+    (memProof.planId === 'exam_pass_7d' ? EXAM_PASS_DURATION_HOURS : PREPAID_30D_DURATION_HOURS);
   const fullExpiresAt = new Date(
-    Date.parse(memProof.createdAt) + durationHours * 60 * 60 * 1000,
+    now.getTime() + durationHours * 60 * 60 * 1000,
   ).toISOString();
   const updated: StoredProofInternal = {
     ...memProof,
@@ -1547,14 +1865,19 @@ export async function approvePaymentProof(
     expiresAt: fullExpiresAt,
   };
   memoryProofs.set(proofId, updated);
+  const prevSub = memorySubscriptions.get(updated.userId);
   memorySubscriptions.set(updated.userId, {
     userId: updated.userId,
     planCode: updated.planId,
+    planTier: planCodeToTier(updated.planId),
     planStatus: 'active',
-    planStartedAt: updated.createdAt,
+    planStartedAt: reviewedAt,
     planExpiresAt: fullExpiresAt,
+    autoRenew: false,
     isUnlimited: false,
-    isAdmin: memorySubscriptions.get(updated.userId)?.isAdmin ?? false,
+    lastPaidPlanTier: prevSub?.lastPaidPlanTier ?? null,
+    lastExpiredAt: prevSub?.lastExpiredAt ?? null,
+    isAdmin: prevSub?.isAdmin ?? false,
   });
   const owner = foundationStore.userRepo.findById(updated.userId);
   return {
@@ -1608,9 +1931,11 @@ export async function rejectPaymentProof(
       await client.query(
         `UPDATE public.users
          SET plan_code = 'free',
+             plan_tier = 'free',
              plan_status = 'free',
              plan_started_at = NULL,
              plan_expires_at = NULL,
+             auto_renew = FALSE,
              updated_at = NOW()
          WHERE id = $1`,
         [existing.user_id],
@@ -1618,8 +1943,12 @@ export async function rejectPaymentProof(
 
       await client.query(
         `UPDATE public.user_subscriptions
-         SET status = 'rejected',
+         SET plan_code = 'free',
+             plan_tier = 'free',
+             status = 'rejected',
              expires_at = $2,
+             plan_expires_at = $2,
+             auto_renew = FALSE,
              granted_by = $3,
              grant_note = $4,
              updated_at = NOW()
@@ -1659,14 +1988,19 @@ export async function rejectPaymentProof(
 
     const mapped = mapProofRow(updatedRow);
     memoryProofs.set(proofId, mapped);
+    const prevSub = memorySubscriptions.get(mapped.userId);
     memorySubscriptions.set(mapped.userId, {
       userId: mapped.userId,
       planCode: 'free',
+      planTier: 'free',
       planStatus: 'free',
       planStartedAt: null,
       planExpiresAt: null,
+      autoRenew: false,
       isUnlimited: false,
-      isAdmin: memorySubscriptions.get(mapped.userId)?.isAdmin ?? false,
+      lastPaidPlanTier: prevSub?.lastPaidPlanTier ?? null,
+      lastExpiredAt: prevSub?.lastExpiredAt ?? null,
+      isAdmin: prevSub?.isAdmin ?? false,
     });
 
     structuredLogger.info('billing.payment_proof.rejected', {
@@ -1700,14 +2034,19 @@ export async function rejectPaymentProof(
     expiresAt: reviewedAt,
   };
   memoryProofs.set(proofId, updated);
+  const prevSub = memorySubscriptions.get(updated.userId);
   memorySubscriptions.set(updated.userId, {
     userId: updated.userId,
     planCode: 'free',
+    planTier: 'free',
     planStatus: 'free',
     planStartedAt: null,
     planExpiresAt: null,
+    autoRenew: false,
     isUnlimited: false,
-    isAdmin: memorySubscriptions.get(updated.userId)?.isAdmin ?? false,
+    lastPaidPlanTier: prevSub?.lastPaidPlanTier ?? null,
+    lastExpiredAt: prevSub?.lastExpiredAt ?? null,
+    isAdmin: prevSub?.isAdmin ?? false,
   });
   const owner = foundationStore.userRepo.findById(updated.userId);
   return {

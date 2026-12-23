@@ -13,6 +13,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
+import { ENABLE_BASIC_EDUCATION } from '@/src/config/features';
 import { formatNumber, pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import type {
@@ -145,10 +146,14 @@ export function CourseConfigStage({
   };
 
   const audienceOptions: Array<{ id: CourseAudienceProfile; label: string }> = [
-    {
-      id: 'general_education',
-      label: L({ pt: 'Ensino Geral', en: 'General Education', fr: 'Enseignement général' }),
-    },
+    ...(ENABLE_BASIC_EDUCATION || targetAudience === 'general_education'
+      ? [
+          {
+            id: 'general_education' as const,
+            label: L({ pt: 'Ensino Geral', en: 'General Education', fr: 'Enseignement général' }),
+          },
+        ]
+      : []),
     {
       id: 'university',
       label: L({ pt: 'Universitário', en: 'University', fr: 'Universitaire' }),

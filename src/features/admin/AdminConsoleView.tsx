@@ -162,23 +162,23 @@ const MANAGE_PLAN_OPTIONS: Array<{
 }> = [
   {
     code: 'pass_7d',
-    label: 'Passe Intensivo 7 Dias',
-    subtitle: '1.500 Kz · Estudo focado para exames',
+    label: 'Passe Modo Exame — 7 Dias',
+    subtitle: '5.000 Kz / 7 dias · Simulados diagnósticos e revisão rápida',
   },
   {
     code: 'essential',
-    label: 'Plano Essential',
-    subtitle: '5.000 Kz/mês · Base académica',
+    label: 'Plano Base / Académico',
+    subtitle: '15.000 Kz / 30 dias · Pré-pago académico',
   },
   {
     code: 'pro',
-    label: 'Plano Pro',
-    subtitle: '10.000 Kz/mês · Embaixadores e docentes',
+    label: 'Plano Pro / Avançado',
+    subtitle: '20.000 Kz / 30 dias · Pré-pago avançado e docentes',
   },
   {
     code: 'premium',
-    label: 'Plano Premium',
-    subtitle: '14.900 Kz/mês · Nível máximo da plataforma',
+    label: 'Plano Premium / Profissional',
+    subtitle: '30.000 Kz / 30 dias · Nível máximo da plataforma',
     elevated: true,
   },
 ];

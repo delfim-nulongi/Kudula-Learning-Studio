@@ -16,30 +16,49 @@ import type {
   PlanCode,
 } from './types';
 
-export const COMMERCIAL_CATALOG_VERSION = '2026.1-prebilling';
+export const COMMERCIAL_CATALOG_VERSION = '2026.2-prepaid';
 
 export const DEFAULT_INITIAL_PLAN_CODE: PlanCode = 'free';
 
+/** Official zero-debt prepaid messaging used across landing, checkout, settings, and dashboard. */
+export const PREPAID_BADGE_COPY =
+  'Acesso pré-pago • Sem fidelização • Sem dívida acumulada';
+
+export const PREPAID_EXPIRY_NOTE_COPY =
+  'Ao fim do prazo (30 dias, ou 7 dias no Modo Exame), se não renovar, a sua conta volta automaticamente para o Plano Grátis. Os seus documentos e histórico ficam sempre guardados.';
+
 /**
- * Isolated standalone pass: "Passe Rápido de Exame — 7 Dias (1.500 Kz)"
- * Valid for 7 consecutive days (168 hours), one-time payment, zero auto-renewal.
- * Kept strictly isolated from the 4 original plans (Free, Essential, Pro, Premium).
+ * Formats an ISO timestamp strictly as DD/MM/AAAA (e.g. "21/01/2027") for plan validity badges.
+ */
+export function formatPrepaidExpiryDatePt(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const day = String(parsed.getDate()).padStart(2, '0');
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const year = parsed.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
+/**
+ * Standalone short-duration pass: "Passe Modo Exame — 7 Dias (5.000 Kz)"
+ * Valid for 7 consecutive days (168 hours), prepaid pass, zero auto-renewal, zero debt.
  */
 export const EXAM_PASS_7D_PLAN: Plan = {
   id: 'exam_pass_7d',
   code: 'exam_pass_7d',
-  name: 'Passe Rápido de Exame — 7 Dias',
+  name: 'Passe Modo Exame — 7 Dias',
   audience: {
-    pt: 'Pagamento único · 7 dias corridos (168h) · Sem renovação automática',
-    en: 'One-time pass · 7 consecutive days (168h) · No auto-renewal',
-    fr: 'Pass unique · 7 jours consécutifs (168h) · Sans renouvellement auto',
+    pt: 'Acesso pré-pago • 7 dias corridos (168h) • Sem fidelização • Sem dívida acumulada',
+    en: 'Prepaid access · 7 consecutive days (168h) · No lock-in · No accumulated debt',
+    fr: 'Accès prépayé · 7 jours consécutifs (168h) · Sans engagement · Sans dette',
   },
   description: {
-    pt: 'Preparação intensiva para época de provas: resolve enunciados anteriores, gera questionários de 20 P&R, folhas de revisão de véspera e descarrega PDF Leve (Modo Bolso).',
-    en: 'Intensive exam preparation: full past paper solving, 20 Q&A generator, cheat sheets, and Pocket PDF offline downloads.',
-    fr: 'Préparation intensive aux examens : correction complète d’épreuves, 20 Q&R, fiches de veille et téléchargement PDF Poche.',
+    pt: 'Acesso intensivo focado em simulados diagnósticos, revisão rápida de véspera, resolução de enunciados anteriores e PDF Leve (Modo Bolso).',
+    en: 'Intensive 7-day access focused on diagnostic mock exams, fast revision, past paper solving, and Pocket PDF downloads.',
+    fr: 'Accès intensif de 7 jours axé sur les examens blancs diagnostiques, la révision rapide et les épreuves antérieures.',
   },
-  monthlyPrice: 1500,
+  monthlyPrice: 5000,
   currency: 'AOA',
   currencySymbol: 'Kz',
   recommended: true,
@@ -89,16 +108,16 @@ export const PLAN_CATALOG: readonly Plan[] = [
   {
     id: 'plan_free',
     code: 'free',
-    name: 'Free',
+    name: 'Plano Grátis (Free)',
     audience: {
-      pt: 'Para começar e criar hábitos de estudo',
-      en: 'To get started and build study habits',
-      fr: 'Pour débuter et créer des habitudes d’étude',
+      pt: 'Acesso base limitado para teste e retenção de histórico',
+      en: 'Core free access for testing and keeping your study history',
+      fr: 'Accès de base gratuit pour tester et conserver votre historique',
     },
     description: {
-      pt: 'Experiência completa para descobrir a Kudula, organizar documentos essenciais e estudar com apoio de IA sem custos.',
-      en: 'A genuinely useful free learning experience to explore Kudula, organize key documents, and study with AI guidance at no cost.',
-      fr: 'Une expérience d’apprentissage gratuite complète pour découvrir Kudula, organiser vos documents clés et étudier avec l’IA.',
+      pt: 'Acesso base gratuito para explorar a Kudula, guardar os teus documentos e manter todo o histórico de estudo sempre seguro.',
+      en: 'Core free access to explore Kudula, keep your documents, and retain your full study history at no cost.',
+      fr: 'Accès gratuit pour découvrir Kudula, conserver vos documents et garder votre historique en sécurité.',
     },
     monthlyPrice: 0,
     currency: 'AOA',
@@ -154,22 +173,22 @@ export const PLAN_CATALOG: readonly Plan[] = [
   {
     id: 'plan_essential',
     code: 'essential',
-    name: 'Essential',
+    name: 'Base / Académico',
     audience: {
-      pt: 'Para estudantes e uso individual contínuo',
-      en: 'For students and regular individual study',
-      fr: 'Pour étudiants et usage individuel régulier',
+      pt: 'Acesso pré-pago • 30 dias • Sem fidelização • Sem dívida acumulada',
+      en: 'Prepaid access · 30 days · No lock-in · No accumulated debt',
+      fr: 'Accès prépayé · 30 jours · Sans engagement · Sans dette',
     },
     description: {
-      pt: 'Mais capacidade documental, prática recorrente e organização de conhecimento para acompanhar várias disciplinas.',
-      en: 'Expanded document capacity, recurring practice, and knowledge organization across multiple subjects.',
-      fr: 'Capacité documentaire étendue, pratique régulière et organisation des connaissances pour plusieurs matières.',
+      pt: 'Mais capacidade documental, prática orientada e organização de conhecimento para acompanhar várias cadeiras durante 30 dias.',
+      en: 'Expanded document capacity, guided practice, and knowledge organization across multiple courses for 30 days.',
+      fr: 'Capacité documentaire étendue, pratique guidée et organisation des connaissances pendant 30 jours.',
     },
-    monthlyPrice: 5000,
+    monthlyPrice: 15000,
     currency: 'AOA',
     currencySymbol: 'Kz',
     recommended: false,
-    availableNow: false,
+    availableNow: true,
     limits: {
       active_documents: 20,
       ai_credits_monthly: 100,
@@ -219,22 +238,22 @@ export const PLAN_CATALOG: readonly Plan[] = [
   {
     id: 'plan_pro',
     code: 'pro',
-    name: 'Pro',
+    name: 'Pro / Avançado',
     audience: {
-      pt: 'Para estudantes frequentes e profissionais',
-      en: 'For frequent learners and professionals',
-      fr: 'Pour apprenants fréquents et professionnels',
+      pt: 'Acesso pré-pago • 30 dias • Sem fidelização • Sem dívida acumulada',
+      en: 'Prepaid access · 30 days · No lock-in · No accumulated debt',
+      fr: 'Accès prépayé · 30 jours · Sans engagement · Sans dette',
     },
     description: {
-      pt: 'Equilíbrio ideal entre capacidade documental, análises avançadas e produtividade contínua de aprendizagem.',
-      en: 'Balanced capacity for heavy document study, deeper analyses, and sustained learning productivity.',
-      fr: 'Équilibre idéal entre capacité documentaire, analyses avancées et productivité d’apprentissage continue.',
+      pt: 'Equilíbrio ideal entre capacidade documental, simulados diagnósticos, análises avançadas e produtividade contínua por 30 dias.',
+      en: 'Balanced capacity for heavy document study, diagnostic exams, deeper analyses, and sustained productivity for 30 days.',
+      fr: 'Équilibre idéal entre capacité documentaire, examens diagnostiques et analyses avancées pendant 30 jours.',
     },
-    monthlyPrice: 10000,
+    monthlyPrice: 20000,
     currency: 'AOA',
     currencySymbol: 'Kz',
     recommended: true,
-    availableNow: false,
+    availableNow: true,
     limits: {
       active_documents: 50,
       ai_credits_monthly: 300,
@@ -284,22 +303,22 @@ export const PLAN_CATALOG: readonly Plan[] = [
   {
     id: 'plan_premium',
     code: 'premium',
-    name: 'Premium',
+    name: 'Premium / Profissional',
     audience: {
-      pt: 'Para utilização intensiva e investigação avançada',
-      en: 'For intensive study and advanced research',
-      fr: 'Pour usage intensif et recherche avancée',
+      pt: 'Acesso pré-pago • 30 dias • Sem fidelização • Sem dívida acumulada',
+      en: 'Prepaid access · 30 days · No lock-in · No accumulated debt',
+      fr: 'Accès prépayé · 30 jours · Sans engagement · Sans dette',
     },
     description: {
-      pt: 'Máxima capacidade de armazenamento, histórico alargado e acesso prioritário às capacidades mais avançadas.',
-      en: 'Maximum document capacity, extended history retention, and access to the highest available capabilities.',
-      fr: 'Capacité maximale de stockage, historique étendu et accès aux fonctionnalités les plus avancées.',
+      pt: 'Máxima capacidade de armazenamento, histórico alargado e acesso prioritário para utilização intensiva, investigação e trabalho profissional.',
+      en: 'Maximum document capacity, extended retention, and priority access for intensive research and executive workflows.',
+      fr: 'Capacité maximale, historique étendu et accès prioritaire pour la recherche et les professionnels.',
     },
-    monthlyPrice: 14900,
+    monthlyPrice: 30000,
     currency: 'AOA',
     currencySymbol: 'Kz',
     recommended: false,
-    availableNow: false,
+    availableNow: true,
     limits: {
       active_documents: 100,
       ai_credits_monthly: 600,

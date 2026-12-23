@@ -155,6 +155,66 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     [documents],
   );
 
+  const effectiveBillingStatus = useMemo<BillingStatusSnapshot | null>(() => {
+    if (!billingStatus) return null;
+    if (
+      billingStatus.planCode !== 'free' &&
+      !billingStatus.isUnlimited &&
+      billingStatus.expiresAt
+    ) {
+      const expiresMs = Date.parse(billingStatus.expiresAt);
+      if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
+        return {
+          ...billingStatus,
+          planCode: 'free',
+          planTier: 'free',
+          planName: 'Plano Grátis (Free)',
+          status: 'free',
+          autoRenew: false,
+          expiresAt: null,
+          remainingHours: 0,
+          wasPreviouslyPaid: true,
+          lastPaidPlanTier: billingStatus.lastPaidPlanTier ?? billingStatus.planTier,
+          lastExpiredAt: billingStatus.expiresAt,
+          downgradedToFreeNow: true,
+        };
+      }
+    }
+    return billingStatus;
+  }, [billingStatus, refreshTick]);
+
+  // If an active prepaid pass expires while the tab stays open, immediately trigger a silent
+  // backend sync so Supabase + UI both downgrade cleanly to Free with zero debt.
+  useEffect(() => {
+    if (
+      !isAuthenticated ||
+      !billingStatus ||
+      billingStatus.planCode === 'free' ||
+      billingStatus.isUnlimited ||
+      !billingStatus.expiresAt
+    ) {
+      return;
+    }
+    const expiresMs = Date.parse(billingStatus.expiresAt);
+    if (!Number.isFinite(expiresMs)) return;
+
+    const msUntilExpiry = expiresMs - Date.now();
+    if (msUntilExpiry <= 0) {
+      void refreshBillingStatus();
+      return;
+    }
+    // Cap timer to 6 hours to avoid 32-bit setTimeout overflow on long passes
+    const MAX_TIMER_MS = 1000 * 60 * 60 * 6;
+    if (msUntilExpiry > MAX_TIMER_MS) return;
+
+    const timer = window.setTimeout(() => {
+      setRefreshTick((n) => n + 1);
+      void refreshBillingStatus();
+    }, msUntilExpiry + 500);
+
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated, billingStatus, refreshBillingStatus]);
+
   const snapshot = useMemo<CommercialSnapshot | null>(() => {
     if (!isAuthenticated || !user) return null;
     void refreshTick;
@@ -167,44 +227,46 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
       exercisesThisMonth,
     });
 
-    if (!billingStatus) return base;
+    if (!effectiveBillingStatus) return base;
 
-    const authoritativePlan = getPlanByCodeFromCatalog(billingStatus.planCode);
+    const authoritativePlan = getPlanByCodeFromCatalog(effectiveBillingStatus.planCode);
     const mappedStatus: SubscriptionStatus =
-      billingStatus.status === 'pending_verification'
+      effectiveBillingStatus.status === 'pending_verification'
         ? 'pending_verification'
-        : billingStatus.status === 'active'
+        : effectiveBillingStatus.status === 'active'
           ? 'active'
-          : billingStatus.status === 'expired'
+          : effectiveBillingStatus.status === 'expired'
             ? 'expired'
             : 'free';
 
     const authoritativeSubscription: Subscription = {
       ...base.subscription,
-      id: `sub_${billingStatus.planCode}_${user.id}`,
+      id: `sub_${effectiveBillingStatus.planCode}_${user.id}`,
       planId: authoritativePlan.id,
-      planCode: billingStatus.planCode,
+      planCode: effectiveBillingStatus.planCode,
       status: mappedStatus,
       source: 'backend_authoritative',
-      startedAt: billingStatus.startedAt ?? base.subscription.startedAt,
-      currentPeriodStart: billingStatus.startedAt,
-      currentPeriodEnd: billingStatus.expiresAt,
+      startedAt: effectiveBillingStatus.startedAt ?? base.subscription.startedAt,
+      currentPeriodStart: effectiveBillingStatus.startedAt,
+      currentPeriodEnd: effectiveBillingStatus.expiresAt,
       updatedAt: new Date().toISOString(),
     };
 
-    const paymentHistory: PaymentHistoryRecord[] = billingStatus.paymentProofs.map((proof) => ({
-      id: proof.id,
-      date: proof.createdAt,
-      planName: proof.planName,
-      amount: proof.amountKz,
-      currencySymbol: 'Kz',
-      status:
-        proof.status === 'approved'
-          ? 'paid'
-          : proof.status === 'rejected'
-            ? 'failed'
-            : 'pending',
-    }));
+    const paymentHistory: PaymentHistoryRecord[] = effectiveBillingStatus.paymentProofs.map(
+      (proof) => ({
+        id: proof.id,
+        date: proof.createdAt,
+        planName: proof.planName,
+        amount: proof.amountKz,
+        currencySymbol: 'Kz',
+        status:
+          proof.status === 'approved'
+            ? 'paid'
+            : proof.status === 'rejected'
+              ? 'failed'
+              : 'pending',
+      }),
+    );
 
     return {
       ...base,
@@ -220,7 +282,7 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     totalStorageBytes,
     coursesThisMonth,
     exercisesThisMonth,
-    billingStatus,
+    effectiveBillingStatus,
     refreshTick,
   ]);
 
@@ -277,7 +339,7 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
     setBillingStatus(nextBilling);
   }, []);
 
-  const isAdmin = Boolean(billingStatus?.isAdmin || user?.role === 'admin');
+  const isAdmin = Boolean(effectiveBillingStatus?.isAdmin || user?.role === 'admin');
 
   const value = useMemo<CommercialContextValue>(
     () => ({
@@ -285,7 +347,7 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
       examPassPlan: EXAM_PASS_7D_PLAN,
       currentPlan,
       subscription: snapshot?.subscription ?? null,
-      billingStatus,
+      billingStatus: effectiveBillingStatus,
       loadingBilling,
       creditWallet: snapshot?.creditWallet ?? null,
       snapshot,
@@ -308,7 +370,7 @@ export function CommercialProvider({ children }: { children: React.ReactNode }) 
       plans,
       currentPlan,
       snapshot,
-      billingStatus,
+      effectiveBillingStatus,
       loadingBilling,
       entitlements,
       loadingUsage,

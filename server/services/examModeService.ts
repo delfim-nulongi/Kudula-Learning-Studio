@@ -502,10 +502,10 @@ export async function generateExamModeMaterial(
 
   const previewNote = access.isFreePreview
     ? input.mode === 'qa_20'
-      ? 'Amostra do Plano Grátis: exibindo as primeiras 5 de 20 perguntas prováveis (leitura apenas no ecrã). Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para gerar as 20 questões completas e baixar o PDF Leve.'
+      ? 'Amostra do Plano Grátis: exibindo as primeiras 5 de 20 perguntas prováveis (leitura apenas no ecrã). Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para gerar as 20 questões completas e baixar o PDF Leve.'
       : input.mode === 'solve_exam'
-        ? 'Amostra do Plano Grátis: resolução limitada até 3 questões (leitura apenas no ecrã). Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para resolver enunciados completos e baixar o PDF Leve.'
-        : 'Pré-visualização do Plano Grátis (leitura apenas no ecrã). Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para desbloquear o download do PDF Leve (Modo Bolso).'
+        ? 'Amostra do Plano Grátis: resolução limitada até 3 questões (leitura apenas no ecrã). Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para resolver enunciados completos e baixar o PDF Leve.'
+        : 'Pré-visualização do Plano Grátis (leitura apenas no ecrã). Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para desbloquear o download do PDF Leve (Modo Bolso).'
     : undefined;
 
   return {

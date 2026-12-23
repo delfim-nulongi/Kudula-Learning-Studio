@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { ENABLE_BASIC_EDUCATION } from '@/src/config/features';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { formatRelativeTime, pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
@@ -33,7 +34,17 @@ export function WaitlistPrioritySection() {
   const L = <T,>(map: { pt: T; en: T; fr: T }) => pickLocale(locale, map);
   const profileConfigs = useMemo(() => getWaitlistProfileConfigs(locale), [locale]);
 
-  const [profile, setProfile] = useState<WaitlistProfileId>('estudante');
+  const visibleProfileIds = useMemo<WaitlistProfileId[]>(
+    () =>
+      (Object.keys(profileConfigs) as WaitlistProfileId[]).filter(
+        (key) => ENABLE_BASIC_EDUCATION || key !== 'estudante',
+      ),
+    [profileConfigs],
+  );
+
+  const [profile, setProfile] = useState<WaitlistProfileId>(
+    ENABLE_BASIC_EDUCATION ? 'estudante' : 'universitario',
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -178,9 +189,9 @@ export function WaitlistPrioritySection() {
                   </span>
                   <span className="font-mono text-[11px] text-[var(--color-action-primary)] tabular-nums">
                     {L({
-                      pt: '4 perfis disponíveis',
-                      en: '4 profiles available',
-                      fr: '4 profils disponibles',
+                      pt: `${visibleProfileIds.length} perfis disponíveis`,
+                      en: `${visibleProfileIds.length} profiles available`,
+                      fr: `${visibleProfileIds.length} profils disponibles`,
                     })}
                   </span>
                 </div>
@@ -188,9 +199,13 @@ export function WaitlistPrioritySection() {
                 <div
                   role="radiogroup"
                   aria-label={L({ pt: 'Perfil de utilização', en: 'User profile', fr: 'Profil utilisateur' })}
-                  className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                  className={`grid gap-2 ${
+                    visibleProfileIds.length === 3
+                      ? 'grid-cols-1 sm:grid-cols-3'
+                      : 'grid-cols-2 sm:grid-cols-4'
+                  }`}
                 >
-                  {(Object.keys(profileConfigs) as WaitlistProfileId[]).map((key) => {
+                  {visibleProfileIds.map((key) => {
                     const cfg = profileConfigs[key];
                     const Icon = PROFILE_ICON[key];
                     const active = profile === key;

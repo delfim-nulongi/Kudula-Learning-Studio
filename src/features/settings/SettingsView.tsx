@@ -37,6 +37,7 @@ import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { AdminPaymentProofsPanel } from '@/src/features/billing/AdminPaymentProofsPanel';
 import { KuiSettingsPanel } from '@/src/features/kui/KuiSettingsPanel';
 import { SubscriptionHubView } from '@/src/features/settings/subscription/SubscriptionHubView';
+import { ENABLE_BASIC_EDUCATION } from '@/src/config/features';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import type { SubscriptionSubTab } from '@/src/lib/commercial/types';
@@ -1111,7 +1112,11 @@ export function SettingsView() {
                       onChange={(e) => setProfileTypeDraft(e.target.value as AccountProfileType)}
                       className="h-10 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                     >
-                      <option value="general_education">{t('auth.profile.general')}</option>
+                      {(ENABLE_BASIC_EDUCATION ||
+                        user?.profileType === 'general_education' ||
+                        profileTypeDraft === 'general_education') && (
+                        <option value="general_education">{t('auth.profile.general')}</option>
+                      )}
                       <option value="university">{t('auth.profile.university')}</option>
                       <option value="professional">{t('auth.profile.professional')}</option>
                       <option value="autodidact">{t('auth.profile.autodidact')}</option>
@@ -1137,21 +1142,35 @@ export function SettingsView() {
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1.5">
-                      {L({
-                        pt: 'Classe, curso ou área de foco',
-                        en: 'Grade, degree program, or focus area',
-                        fr: 'Classe, cursus ou domaine d’étude',
-                      })}
+                      {ENABLE_BASIC_EDUCATION || user?.profileType === 'general_education'
+                        ? L({
+                            pt: 'Classe, curso ou área de foco',
+                            en: 'Grade, degree program, or focus area',
+                            fr: 'Classe, cursus ou domaine d’étude',
+                          })
+                        : L({
+                            pt: 'Curso, especialidade ou área de foco',
+                            en: 'Degree program, specialty, or focus area',
+                            fr: 'Cursus, spécialité ou domaine d’étude',
+                          })}
                     </label>
                     <input
                       type="text"
                       value={courseDraft}
                       onChange={(e) => setCourseDraft(e.target.value)}
-                      placeholder={L({
-                        pt: 'ex: 11.ª Classe · Ciências ou Licenciatura em Engenharia',
-                        en: 'e.g., Grade 11 Sciences or BSc in Computer Engineering',
-                        fr: 'ex : Terminale Sciences ou Licence en Ingénierie',
-                      })}
+                      placeholder={
+                        ENABLE_BASIC_EDUCATION || user?.profileType === 'general_education'
+                          ? L({
+                              pt: 'ex: 11.ª Classe · Ciências ou Licenciatura em Engenharia',
+                              en: 'e.g., Grade 11 Sciences or BSc in Computer Engineering',
+                              fr: 'ex : Terminale Sciences ou Licence en Ingénierie',
+                            })
+                          : L({
+                              pt: 'ex: Licenciatura em Engenharia Informática, Finanças ou Direito',
+                              en: 'e.g., BSc in Computer Engineering, Finance, or Law',
+                              fr: 'ex : Licence en Ingénierie Informatique, Finance ou Droit',
+                            })
+                      }
                       className="h-10 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                     />
                   </div>

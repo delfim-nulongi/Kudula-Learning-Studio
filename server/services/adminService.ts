@@ -38,6 +38,7 @@ import { structuredLogger } from './logger.ts';
 import {
   getMemorySubscription,
   PLAN_RULES,
+  planCodeToTier,
   syncMemorySubscription,
 } from './monetizationService.ts';
 import { getSupabaseServiceConfig, type SupabaseRestConfig } from './supabaseAccountPersistence.ts';
@@ -45,11 +46,11 @@ import { getSupabaseServiceConfig, type SupabaseRestConfig } from './supabaseAcc
 const TEST_EMAIL_DOMAIN = '@kudula.ao';
 
 const PLAN_LABELS: Record<MonetizationPlanId, string> = {
-  free: 'Gratuito (Free)',
-  exam_pass_7d: 'Passe Rápido de Exame — 7 Dias',
-  essential: 'Plano Essential',
-  pro: 'Plano Pro',
-  premium: 'Plano Premium',
+  free: 'Plano Grátis (Free)',
+  exam_pass_7d: 'Passe Modo Exame — 7 Dias',
+  essential: 'Plano Base / Académico',
+  pro: 'Plano Pro / Avançado',
+  premium: 'Plano Premium / Profissional',
 };
 
 const ALLOWED_ADMIN_ROLES: readonly UserRole[] = ['student', 'teacher', 'researcher', 'admin'];
@@ -1083,17 +1084,22 @@ export async function grantAdminUserSubscription(params: {
         }
       }
 
+      const nextPlanTier = planCodeToTier(canonicalPlanCode);
+
       await client.query(
         `UPDATE public.users
          SET plan_code = $2,
-             plan_status = $3,
-             plan_started_at = $4,
-             plan_expires_at = $5,
+             plan_tier = $3,
+             plan_status = $4,
+             plan_started_at = $5,
+             plan_expires_at = $6,
+             auto_renew = FALSE,
              updated_at = NOW()
          WHERE id = $1`,
         [
           params.targetUserId,
           canonicalPlanCode,
+          nextPlanTier,
           nextStatus,
           nextStartedAtIso,
           finalExpiresAtIso,
@@ -1102,17 +1108,19 @@ export async function grantAdminUserSubscription(params: {
 
       await client.query(
         `INSERT INTO public.user_subscriptions (
-           id, user_id, plan_code, status, source, amount_kz,
-           payment_proof_id, granted_by, grant_note, is_unlimited,
+           id, user_id, plan_code, plan_tier, status, source, amount_kz,
+           payment_proof_id, granted_by, grant_note, is_unlimited, auto_renew,
            started_at, expires_at, created_at, updated_at
-         ) VALUES ($1, $2, $3, $4, $5, 0, NULL, $6, $7, $8, COALESCE($9::timestamptz, NOW()), $10::timestamptz, NOW(), NOW())
+         ) VALUES ($1, $2, $3, $4, $5, $6, 0, NULL, $7, $8, $9, FALSE, COALESCE($10::timestamptz, NOW()), $11::timestamptz, NOW(), NOW())
          ON CONFLICT (user_id) DO UPDATE SET
            plan_code = EXCLUDED.plan_code,
+           plan_tier = EXCLUDED.plan_tier,
            status = EXCLUDED.status,
            source = EXCLUDED.source,
            granted_by = EXCLUDED.granted_by,
            grant_note = EXCLUDED.grant_note,
            is_unlimited = EXCLUDED.is_unlimited,
+           auto_renew = FALSE,
            started_at = EXCLUDED.started_at,
            expires_at = EXCLUDED.expires_at,
            updated_at = NOW()`,
@@ -1120,6 +1128,7 @@ export async function grantAdminUserSubscription(params: {
           `sub_${params.targetUserId}`,
           params.targetUserId,
           canonicalPlanCode,
+          nextPlanTier,
           nextStatus,
           nextSource,
           params.adminUser.id,
@@ -1180,20 +1189,37 @@ export async function grantAdminUserSubscription(params: {
         }
       }
 
-      const updateRes = await fetch(
+      const nextPlanTier = planCodeToTier(canonicalPlanCode);
+      const userPatchBase = {
+        plan_code: canonicalPlanCode,
+        plan_status: nextStatus,
+        plan_started_at: nextStartedAtIso,
+        plan_expires_at: finalExpiresAtIso,
+        updated_at: nowIso,
+      };
+
+      let updateRes = await fetch(
         `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(params.targetUserId)}`,
         {
           method: 'PATCH',
           headers: buildRestHeaders(supabaseCfg.serviceRoleKey, 'return=minimal'),
           body: JSON.stringify({
-            plan_code: canonicalPlanCode,
-            plan_status: nextStatus,
-            plan_started_at: nextStartedAtIso,
-            plan_expires_at: finalExpiresAtIso,
-            updated_at: nowIso,
+            ...userPatchBase,
+            plan_tier: nextPlanTier,
+            auto_renew: false,
           }),
         },
       );
+      if (!updateRes.ok && updateRes.status === 400) {
+        updateRes = await fetch(
+          `${supabaseCfg.url}/rest/v1/users?id=eq.${encodeURIComponent(params.targetUserId)}`,
+          {
+            method: 'PATCH',
+            headers: buildRestHeaders(supabaseCfg.serviceRoleKey, 'return=minimal'),
+            body: JSON.stringify(userPatchBase),
+          },
+        );
+      }
       if (!updateRes.ok) {
         throw new ApiProblemError({
           status: 500,
@@ -1218,7 +1244,7 @@ export async function grantAdminUserSubscription(params: {
         updated_at: nowIso,
       };
 
-      const subUpsertRes = await fetch(
+      let subUpsertRes = await fetch(
         `${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`,
         {
           method: 'POST',
@@ -1228,12 +1254,30 @@ export async function grantAdminUserSubscription(params: {
           ),
           body: JSON.stringify({
             ...subPayloadBase,
+            plan_tier: nextPlanTier,
+            auto_renew: false,
             is_unlimited: isUnlimited,
           }),
         },
       );
 
-      // Graceful fallback if migration 006 (is_unlimited column) has not been executed in Supabase SQL Editor yet
+      // Graceful fallback if migration 008 or 006 columns have not been executed in Supabase SQL Editor yet
+      if (!subUpsertRes.ok && subUpsertRes.status === 400) {
+        subUpsertRes = await fetch(
+          `${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`,
+          {
+            method: 'POST',
+            headers: buildRestHeaders(
+              supabaseCfg.serviceRoleKey,
+              'resolution=merge-duplicates,return=minimal',
+            ),
+            body: JSON.stringify({
+              ...subPayloadBase,
+              is_unlimited: isUnlimited,
+            }),
+          },
+        );
+      }
       if (!subUpsertRes.ok && subUpsertRes.status === 400) {
         await fetch(`${supabaseCfg.url}/rest/v1/user_subscriptions?on_conflict=user_id`, {
           method: 'POST',

@@ -18,7 +18,13 @@ import {
 import { Button } from '@/src/components/ui/Button';
 import { getReadableApiError, kudulaApi } from '@/src/lib/api/client';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
-import { EXAM_PASS_7D_PLAN, formatPlanPriceKz, PLAN_CATALOG } from '@/src/lib/commercial/planCatalog';
+import {
+  EXAM_PASS_7D_PLAN,
+  formatPlanPriceKz,
+  PLAN_CATALOG,
+  PREPAID_BADGE_COPY,
+  PREPAID_EXPIRY_NOTE_COPY,
+} from '@/src/lib/commercial/planCatalog';
 import { useApp } from '@/src/stores/appContext';
 import type { PaidMonetizationPlanId, PaymentProofRecord } from '@/src/types/contracts';
 
@@ -56,34 +62,34 @@ const PAID_PLAN_META: Record<
   { name: string; priceKz: number; periodLabel: string; durationNote: string }
 > = {
   exam_pass_7d: {
-    name: 'Passe Rápido de Exame — 7 Dias',
-    priceKz: 1500,
-    periodLabel: 'Pagamento único · 7 dias (168h)',
-    durationNote: 'Sem renovação automática',
+    name: 'Passe Modo Exame — 7 Dias',
+    priceKz: 5000,
+    periodLabel: 'Acesso pré-pago · 7 dias (168h)',
+    durationNote: PREPAID_BADGE_COPY,
   },
   essential: {
-    name: 'Plano Essential',
-    priceKz: 5000,
-    periodLabel: '30 dias de acesso',
-    durationNote: 'Inclui Modo Exame completo + PDF Leve',
+    name: 'Plano Base / Académico',
+    priceKz: 15000,
+    periodLabel: 'Acesso pré-pago · 30 dias',
+    durationNote: PREPAID_BADGE_COPY,
   },
   pro: {
-    name: 'Plano Pro',
-    priceKz: 10000,
-    periodLabel: '30 dias de acesso',
-    durationNote: 'Inclui Modo Exame completo + PDF Leve',
+    name: 'Plano Pro / Avançado',
+    priceKz: 20000,
+    periodLabel: 'Acesso pré-pago · 30 dias',
+    durationNote: PREPAID_BADGE_COPY,
   },
   premium: {
-    name: 'Plano Premium',
-    priceKz: 14900,
-    periodLabel: '30 dias de acesso',
-    durationNote: 'Inclui Modo Exame completo + PDF Leve',
+    name: 'Plano Premium / Profissional',
+    priceKz: 30000,
+    periodLabel: 'Acesso pré-pago · 30 dias',
+    durationNote: PREPAID_BADGE_COPY,
   },
 };
 
 /**
- * 2-Step Plans & Multicaixa Express Local Checkout Modal:
- * - Step 1: Featured 7-Day Exam Pass (1.500 Kz) + 4 original plans (Free, Essential, Pro, Premium)
+ * 2-Step Prepaid Plans & Multicaixa Express Local Checkout Modal:
+ * - Step 1: Featured 7-Day Exam Mode Pass (5.000 Kz) + 4 Prepaid Plans (Free, Base 15.000 Kz, Pro 20.000 Kz, Premium 30.000 Kz)
  * - Step 2: Multicaixa Express transfer details (copyable) + unique KUD-XXXX ref + proof upload (PDF/JPG/PNG)
  * - Confirmation: Immediate 24h Trust Liberation message
  */
@@ -321,17 +327,17 @@ export function PlansCheckoutModal() {
           {/* ================================================================ */}
           {step === 'plans' && (
             <>
-              {/* Featured Standalone Card: Passe Rápido de Exame — 7 Dias (1.500 Kz) */}
+              {/* Featured Standalone Card: Passe Modo Exame — 7 Dias (5.000 Kz) */}
               <section className="relative overflow-hidden rounded-2xl border-2 border-emerald-500/70 bg-gradient-to-br from-emerald-500/10 via-[var(--color-bg-surface)] to-amber-500/10 p-5 shadow-sm">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                   <div className="space-y-3 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
                         <Sparkles className="h-3 w-3" />
-                        <span>Mais Escolhido em Época de Provas</span>
+                        <span>Curta Duração · Modo Exame</span>
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
-                        Pagamento único · Sem renovação automática
+                        {PREPAID_BADGE_COPY}
                       </span>
                     </div>
 
@@ -340,8 +346,8 @@ export function PlansCheckoutModal() {
                         {EXAM_PASS_7D_PLAN.name}
                       </h3>
                       <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                        Validade de <strong>7 dias corridos (168 horas)</strong> a partir da ativação.
-                        Ideal para a semana de exames e frequências.
+                        Acesso intensivo focado em simulados diagnósticos e revisão rápida durante{' '}
+                        <strong>7 dias corridos (168 horas)</strong>.
                       </p>
                     </div>
 
@@ -358,13 +364,13 @@ export function PlansCheckoutModal() {
                   <div className="flex shrink-0 flex-col items-start lg:items-end justify-between gap-3 rounded-xl border border-emerald-500/25 bg-[var(--color-bg-surface)]/90 p-4 lg:min-w-[220px]">
                     <div className="lg:text-right">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                        Passe Avulso · 7 Dias
+                        Passe Pré-Pago · 7 Dias
                       </p>
                       <p className="text-3xl font-extrabold tracking-tight text-[var(--color-text-primary)] tabular-nums">
-                        1.500 Kz
+                        {formatPlanPriceKz(EXAM_PASS_7D_PLAN.monthlyPrice, locale)}
                       </p>
                       <p className="text-[11px] text-[var(--color-text-muted)]">
-                        Ativação imediata via Multicaixa Express
+                        / 7 dias · Ativação via Multicaixa Express
                       </p>
                     </div>
 
@@ -379,20 +385,20 @@ export function PlansCheckoutModal() {
                     >
                       {currentPlanCode === 'exam_pass_7d' && currentStatus === 'active'
                         ? 'Renovar Passe 7 Dias'
-                        : 'Ativar Passe — 1.500 Kz'}
+                        : `Ativar Passe — ${formatPlanPriceKz(EXAM_PASS_7D_PLAN.monthlyPrice, locale)}`}
                     </Button>
                   </div>
                 </div>
               </section>
 
-              {/* Original 4 Plans Grid (Free, Essential 5.000 Kz, Pro 10.000 Kz, Premium 14.900 Kz) */}
-              <section className="space-y-2.5">
+              {/* 4 Prepaid Plans Grid (Free 0 Kz, Base/Académico 15.000 Kz, Pro/Avançado 20.000 Kz, Premium/Profissional 30.000 Kz) */}
+              <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                    Planos Mensais &amp; Plano Grátis
+                    Planos Pré-Pagos de 30 Dias &amp; Plano Grátis
                   </h3>
                   <span className="text-[11px] text-[var(--color-text-secondary)]">
-                    Todos os planos mensais incluem <strong>Modo Exame completo + PDF Leve</strong>
+                    {PREPAID_BADGE_COPY}
                   </span>
                 </div>
 
@@ -424,7 +430,7 @@ export function PlansCheckoutModal() {
                               )}
                             </div>
                             <p className="text-[11px] text-[var(--color-text-secondary)] leading-snug">
-                              {plan.audience.pt}
+                              {isFree ? plan.audience.pt : PREPAID_BADGE_COPY}
                             </p>
                           </div>
 
@@ -433,7 +439,7 @@ export function PlansCheckoutModal() {
                               {formatPlanPriceKz(plan.monthlyPrice, locale)}
                             </p>
                             <p className="text-[10.5px] text-[var(--color-text-muted)]">
-                              {isFree ? 'Gratuito para sempre' : 'Por mês · Pagamento via Express'}
+                              {isFree ? 'Acesso base gratuito · Sem custos' : '/ 30 dias · Pagamento pré-pago'}
                             </p>
                           </div>
 
@@ -497,6 +503,10 @@ export function PlansCheckoutModal() {
                       </article>
                     );
                   })}
+                </div>
+                <div className="flex items-start gap-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-[var(--color-text-secondary)]">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
+                  <p>{PREPAID_EXPIRY_NOTE_COPY}</p>
                 </div>
               </section>
             </>

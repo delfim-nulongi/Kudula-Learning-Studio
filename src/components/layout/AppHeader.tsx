@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
+import { formatPrepaidExpiryDatePt } from '@/src/lib/commercial/planCatalog';
 import { pickLocale } from '@/src/lib/i18n';
 import { useKudu } from '@/src/lib/kudu/kuduContext';
 import { formatMemberPassNumber } from '@/src/lib/referral/referralStorage';
@@ -377,43 +378,64 @@ export function AppHeader() {
           }
 
           if (planCode === 'exam_pass_7d' && status === 'active') {
+            const validUntil = formatPrepaidExpiryDatePt(billingStatus?.expiresAt);
             return (
               <button
                 type="button"
                 onClick={() => openCheckoutModal()}
-                title="Passe Rápido de Exame — 7 Dias ativo"
+                title={
+                  validUntil
+                    ? `Passe Modo Exame — 7 Dias · Válido até ${validUntil}`
+                    : 'Passe Modo Exame — 7 Dias ativo'
+                }
                 className="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/45 bg-gradient-to-r from-emerald-500/15 to-amber-500/15 px-2.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 hover:from-emerald-500/22 hover:to-amber-500/22 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Zap className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                <span>Passe Exame • {remainingDays}d restantes</span>
+                <span>
+                  Passe Exame • {validUntil ? `Válido até ${validUntil}` : `${remainingDays}d`}
+                </span>
               </button>
             );
           }
 
           if (planCode !== 'free' && status === 'active') {
+            const validUntil = formatPrepaidExpiryDatePt(billingStatus?.expiresAt);
             return (
               <button
                 type="button"
                 onClick={() => openCheckoutModal()}
-                title={`Plano ${currentPlan.name} ativo`}
+                title={
+                  billingStatus?.isUnlimited
+                    ? `${currentPlan.name} · Acesso Vitalício`
+                    : validUntil
+                      ? `${currentPlan.name} · Válido até ${validUntil}`
+                      : `${currentPlan.name} ativo`
+                }
                 className="inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/12 px-2.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Crown className="h-3.5 w-3.5 shrink-0" />
-                <span>Plano {currentPlan.name}</span>
+                <span>
+                  {currentPlan.name}
+                  {!billingStatus?.isUnlimited && validUntil ? ` · ${validUntil}` : ''}
+                </span>
               </button>
             );
           }
+
+          const wasPreviouslyPaid = Boolean(billingStatus?.wasPreviouslyPaid);
 
           return (
             <button
               type="button"
               onClick={() => openCheckoutModal()}
-              title="Ver planos e ativar o Passe Rápido de Exame (1.500 Kz)"
+              title="Ver planos pré-pagos e Passe Modo Exame — 7 Dias (5.000 Kz)"
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--color-action-primary)]/30 bg-[var(--color-bg-subtle)] px-2.5 text-[11px] font-semibold text-[var(--color-text-secondary)] hover:border-[var(--color-action-primary)] hover:bg-[var(--color-bg-container)] hover:text-[var(--color-action-primary)] transition-colors cursor-pointer whitespace-nowrap"
             >
               <Zap className="h-3 w-3 shrink-0 text-[var(--color-action-primary)]" />
-              <span className="hidden sm:inline">Plano Grátis • Fazer Upgrade</span>
-              <span className="sm:hidden">Upgrade</span>
+              <span className="hidden sm:inline">
+                {wasPreviouslyPaid ? 'Plano Grátis • Reativar Plano' : 'Plano Grátis • Ver Planos'}
+              </span>
+              <span className="sm:hidden">{wasPreviouslyPaid ? 'Reativar' : 'Planos'}</span>
             </button>
           );
         })()}

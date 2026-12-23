@@ -36,6 +36,7 @@ import { deleteUserAvatarFileByUrl } from './avatarService.ts';
 import { purgeAllUserDocumentFiles } from './documentService.ts';
 import { sendPasswordRecoveryEmail, sendWelcomeMemberPassEmail } from './emailService.ts';
 import { structuredLogger } from './logger.ts';
+import { ensurePrepaidPlanNotExpired } from './monetizationService.ts';
 import {
   deleteSessionFromSupabaseOrPostgres,
   deleteUserFromSupabaseRest,
@@ -812,6 +813,12 @@ export async function loginWithPassword(input: {
       session: sessionRecord,
       workspaces: hydratedWorkspaces,
     });
+    await ensurePrepaidPlanNotExpired(user.id).catch((err) => {
+      structuredLogger.warn('billing.prepaid_expiry_check_failed', {
+        userId: user?.id,
+        meta: { stage: 'login', error: err instanceof Error ? err.message : 'unknown' },
+      });
+    });
     return buildAuthSessionResponse(sessionRecord, cachedUser ?? user);
   }
 
@@ -820,6 +827,7 @@ export async function loginWithPassword(input: {
     rememberDevice,
     sessionRecord.token,
   );
+  await ensurePrepaidPlanNotExpired(user.id).catch(() => {});
   return buildAuthSessionResponse(session, user);
 }
 
@@ -1248,6 +1256,7 @@ export async function getActiveSessionWithFreshUser(token: string): Promise<Auth
       session: hydrated.session,
       workspaces: hydrated.workspaces,
     });
+    await ensurePrepaidPlanNotExpired(hydrated.session.userId).catch(() => {});
     return buildAuthSessionResponse(hydrated.session, cachedUser ?? hydrated.user);
   }
 
@@ -1258,6 +1267,7 @@ export async function getActiveSessionWithFreshUser(token: string): Promise<Auth
     }
   }
 
+  await ensurePrepaidPlanNotExpired(session.userId).catch(() => {});
   return buildAuthSessionResponse(session, user);
 }
 

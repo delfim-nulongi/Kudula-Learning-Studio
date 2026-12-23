@@ -890,14 +890,14 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
   return [
     {
       id: 'free',
-      name: 'Free',
+      name: L({ pt: 'Plano Grátis (Free)', en: 'Free Plan', fr: 'Plan Gratuit (Free)' }),
       description: L({
-        pt: 'Para conhecer a Kudula e iniciar a exploração com os seus documentos.',
-        en: 'Explore Kudula and start studying with your own documents.',
-        fr: 'Pour découvrir Kudula et commencer à explorer vos propres documents.',
+        pt: 'Acesso base limitado para teste e retenção permanente do seu histórico.',
+        en: 'Core free access for testing and permanent retention of your study history.',
+        fr: 'Accès de base limité pour tester et conserver votre historique.',
       }),
       priceLabel: '0 Kz',
-      cadenceLabel: L({ pt: '/ para sempre', en: '/ forever', fr: '/ pour toujours' }),
+      cadenceLabel: L({ pt: '/ acesso base', en: '/ core access', fr: '/ accès de base' }),
       ctaLabel: L({ pt: 'Começar Gratuitamente', en: 'Start for Free', fr: 'Commencer Gratuitement' }),
       features: [
         {
@@ -910,25 +910,25 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
         },
         {
           text: L({
-            pt: '25 perguntas diárias ao Tutor Kudu',
-            en: '25 daily questions to Tutor Kudu',
-            fr: '25 questions par jour au Tuteur Kudu',
+            pt: 'Perguntas diárias ao Tutor Kudu',
+            en: 'Daily questions to Tutor Kudu',
+            fr: 'Questions quotidiennes au Tuteur Kudu',
           }),
           included: true,
         },
         {
           text: L({
-            pt: 'Quizzes básicos de revisão activa',
-            en: 'Basic active-review quizzes',
-            fr: 'Quiz de base pour révision active',
+            pt: 'Quizzes básicos e histórico sempre guardado',
+            en: 'Basic quizzes and permanently saved history',
+            fr: 'Quiz de base et historique toujours conservé',
           }),
           included: true,
         },
         {
           text: L({
-            pt: 'Sem áudio síncrono no Modo Ouvir',
-            en: 'No synced audio in Listen Mode',
-            fr: 'Sans audio synchronisé en Mode Écoute',
+            pt: 'Sem acesso completo ao Modo Exame e Kudu Voice',
+            en: 'Limited Exam Mode and Kudu Voice preview',
+            fr: 'Accès limité au Mode Examen et Kudu Voice',
           }),
           included: false,
         },
@@ -936,15 +936,15 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
     },
     {
       id: 'essential',
-      name: 'Essential',
+      name: L({ pt: 'Base / Académico', en: 'Base / Academic', fr: 'Base / Académique' }),
       description: L({
-        pt: 'Para estudantes universitários com carga contínua de cadeiras e exames.',
+        pt: 'Para estudantes universitários com carga contínua de cadeiras e trabalhos.',
         en: 'For university students managing continuous coursework and exams.',
         fr: 'Pour les étudiants universitaires avec un rythme soutenu de cours et d’examens.',
       }),
-      priceLabel: '5.000 Kz',
-      cadenceLabel: L({ pt: '/ mês', en: '/ month', fr: '/ mois' }),
-      ctaLabel: L({ pt: 'Escolher Essential', en: 'Choose Essential', fr: 'Choisir Essential' }),
+      priceLabel: '15.000 Kz',
+      cadenceLabel: L({ pt: '/ 30 dias', en: '/ 30 days', fr: '/ 30 jours' }),
+      ctaLabel: L({ pt: 'Escolher Base / Académico', en: 'Choose Base / Academic', fr: 'Choisir Base / Académique' }),
       features: [
         {
           text: L({
@@ -956,25 +956,25 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
         },
         {
           text: L({
-            pt: 'Perguntas ilimitadas ao Tutor Kudu',
-            en: 'Unlimited questions to Tutor Kudu',
-            fr: 'Questions illimitées au Tuteur Kudu',
+            pt: 'Tutor Kudu expandido com citações [C1]',
+            en: 'Expanded Tutor Kudu with [C1] citations',
+            fr: 'Tuteur Kudu étendu avec citations [C1]',
           }),
           included: true,
         },
         {
           text: L({
-            pt: 'Repetição espaçada FSRS programada',
-            en: 'Scheduled FSRS spaced repetition',
-            fr: 'Répétition espacée FSRS programmée',
+            pt: 'Modo Exame completo + PDF Leve (Modo Bolso)',
+            en: 'Full Exam Mode + Pocket PDF downloads',
+            fr: 'Mode Examen complet + PDF Poche',
           }),
           included: true,
         },
         {
           text: L({
-            pt: 'Resumos em 3 níveis e flashcards ilimitados',
-            en: '3-level summaries and unlimited flashcards',
-            fr: 'Résumés à 3 niveaux et flashcards illimitées',
+            pt: 'Repetição espaçada FSRS e flashcards',
+            en: 'FSRS spaced repetition and flashcards',
+            fr: 'Répétition espacée FSRS et flashcards',
           }),
           included: true,
         },
@@ -982,22 +982,22 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
     },
     {
       id: 'pro',
-      name: 'Pro',
+      name: L({ pt: 'Pro / Avançado', en: 'Pro / Advanced', fr: 'Pro / Avancé' }),
       description: L({
-        pt: 'Para quem procura máxima velocidade de preparação e domínio comprovado.',
-        en: 'For learners seeking peak preparation speed and verified mastery.',
+        pt: 'Para quem procura máxima velocidade de preparação, simulados e domínio comprovado.',
+        en: 'For learners seeking peak preparation speed, diagnostics, and verified mastery.',
         fr: 'Pour ceux qui visent une préparation rapide et une maîtrise prouvée.',
       }),
-      priceLabel: '10.000 Kz',
-      cadenceLabel: L({ pt: '/ mês', en: '/ month', fr: '/ mois' }),
+      priceLabel: '20.000 Kz',
+      cadenceLabel: L({ pt: '/ 30 dias', en: '/ 30 days', fr: '/ 30 jours' }),
       highlighted: true,
-      ctaLabel: L({ pt: 'Escolher Plano Pro', en: 'Choose Pro Plan', fr: 'Choisir le Plan Pro' }),
+      ctaLabel: L({ pt: 'Escolher Pro / Avançado', en: 'Choose Pro / Advanced', fr: 'Choisir Pro / Avancé' }),
       features: [
         {
           text: L({
-            pt: 'Smart Library de até 100 documentos',
-            en: 'Smart Library up to 100 documents',
-            fr: 'Smart Library jusqu’à 100 documents',
+            pt: 'Smart Library de até 50 documentos',
+            en: 'Smart Library up to 50 documents',
+            fr: 'Smart Library jusqu’à 50 documents',
           }),
           included: true,
         },
@@ -1011,9 +1011,9 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
         },
         {
           text: L({
-            pt: 'Modo Ouvir com áudio síncrono e Kudu Voice',
-            en: 'Listen Mode with synced audio & Kudu Voice',
-            fr: 'Mode Écoute audio synchronisé & Kudu Voice',
+            pt: 'Modo Ouvir, Kudu Voice e Modo Exame completo',
+            en: 'Listen Mode, Kudu Voice & full Exam Mode',
+            fr: 'Mode Écoute, Kudu Voice & Mode Examen complet',
           }),
           included: true,
         },
@@ -1037,21 +1037,21 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
     },
     {
       id: 'premium',
-      name: 'Premium',
+      name: L({ pt: 'Premium / Profissional', en: 'Premium / Professional', fr: 'Premium / Professionnel' }),
       description: L({
-        pt: 'Para docentes, investigadores e equipas corporativas sem restrições.',
-        en: 'For faculty, researchers, and corporate teams with zero limits.',
-        fr: 'Pour les enseignants, chercheurs et équipes d’entreprise sans limites.',
+        pt: 'Para docentes, investigadores, executivos e equipas com uso intensivo.',
+        en: 'For faculty, researchers, executives, and intensive professional workflows.',
+        fr: 'Pour les enseignants, chercheurs, cadres et usages professionnels intensifs.',
       }),
-      priceLabel: '14.900 Kz',
-      cadenceLabel: L({ pt: '/ mês', en: '/ month', fr: '/ mois' }),
+      priceLabel: '30.000 Kz',
+      cadenceLabel: L({ pt: '/ 30 dias', en: '/ 30 days', fr: '/ 30 jours' }),
       ctaLabel: L({ pt: 'Escolher Premium', en: 'Choose Premium', fr: 'Choisir Premium' }),
       features: [
         {
           text: L({
-            pt: 'Documentos ilimitados e OCR avançado',
-            en: 'Unlimited documents and advanced OCR',
-            fr: 'Documents illimités et OCR avancé',
+            pt: 'Máxima capacidade documental e OCR avançado',
+            en: 'Maximum document capacity and advanced OCR',
+            fr: 'Capacité documentaire maximale et OCR avancé',
           }),
           included: true,
         },
@@ -1073,9 +1073,9 @@ export function getPricingPlans(locale: AppLocale): PricingPlan[] {
         },
         {
           text: L({
-            pt: 'Gestão de grupos de pesquisa e equipas',
-            en: 'Research group and team management',
-            fr: 'Gestion d’équipes et groupes de recherche',
+            pt: 'Kudu Voice alargado e análises aprofundadas',
+            en: 'Extended Kudu Voice and deep analyses',
+            fr: 'Kudu Voice étendu et analyses approfondies',
           }),
           included: true,
         },
@@ -1179,14 +1179,14 @@ export function getFaqItems(locale: AppLocale): FaqItem[] {
     {
       id: 8,
       question: L({
-        pt: '8. Posso cancelar ou mudar de plano quando quiser?',
-        en: '8. Can I cancel or change plans anytime?',
-        fr: '8. Puis-je annuler ou changer de forfait à tout moment ?',
+        pt: '8. O plano renova-se automaticamente ou gera dívida se eu não pagar?',
+        en: '8. Does my plan auto-renew or create debt if I don’t renew?',
+        fr: '8. Mon forfait se renouvelle-t-il automatiquement ou génère-t-il une dette ?',
       }),
       answer: L({
-        pt: 'Sim. Não existem contratos de fidelização. Pode alterar ou cancelar o plano a qualquer momento directamente nas definições da sua conta.',
-        en: 'Yes. There are no lock-in contracts. You can upgrade, switch, or cancel your plan anytime directly in your account settings.',
-        fr: 'Oui. Sans engagement. Vous pouvez modifier ou annuler votre forfait à tout moment depuis les paramètres de votre compte.',
+        pt: 'Não. Todos os planos da Kudula funcionam em modelo pré-pago (30 dias, ou 7 dias no Passe Modo Exame), sem fidelização e sem dívida acumulada. Quando o prazo termina e não renova, a sua conta volta automaticamente para o Plano Grátis e os seus documentos e histórico ficam sempre guardados.',
+        en: 'No. All Kudula plans work on a prepaid pass model (30 days, or 7 days for Exam Mode) with zero lock-in and zero accumulated debt. When the period ends without renewal, your account returns automatically to the Free plan while keeping all your documents and history safe.',
+        fr: 'Non. Tous les forfaits Kudula sont prépayés (30 jours, ou 7 jours pour le Mode Examen), sans engagement et sans dette. À la fin de la période, votre compte repasse automatiquement au plan Gratuit en conservant tous vos documents et votre historique.',
       }),
     },
     {

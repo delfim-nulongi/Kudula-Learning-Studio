@@ -211,8 +211,8 @@ export async function issueVoiceSessionTicket(params: {
           : 'Minutos de Kudu Voice esgotados no plano atual',
       detail:
         voiceAllowance.planCode === 'free'
-          ? 'Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para desbloquear 20 minutos de Kudu Voice ou escolhe um plano mensal.'
-          : 'Faz upgrade de plano para continuar as tuas sessões de voz com o Tutor Kudu.',
+          ? 'Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para desbloquear 20 minutos de Kudu Voice ou escolhe um plano pré-pago de 30 dias.'
+          : 'Renova ou escolhe um plano pré-pago superior para continuar as tuas sessões de voz com o Tutor Kudu.',
     });
   }
 

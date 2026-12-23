@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { ExamModeQuickCards } from '@/src/features/dashboard/ExamModeQuickCards';
 import { KuiDashboardCard } from '@/src/features/kui/KuiDashboardCard';
+import { useCommercial } from '@/src/lib/commercial/commercialContext';
+import { formatPrepaidExpiryDatePt } from '@/src/lib/commercial/planCatalog';
 import {
   formatNumber,
   formatRelativeTime as formatLocalizedRelativeTime,
@@ -27,6 +29,7 @@ import {
   type AppLocale,
 } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
+import type { PaidMonetizationPlanId } from '@/src/types/contracts';
 
 function formatHeroDate(locale: AppLocale): string {
   try {
@@ -80,8 +83,34 @@ export function DashboardShellView() {
     onboardingBannerDismissed,
     dismissOnboardingBanner,
   } = useApp();
+  const { currentPlan, billingStatus, openCheckoutModal, openSubscriptionArea } = useCommercial();
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
+
+  const planCode = billingStatus?.planCode ?? currentPlan.code;
+  const isPaidPlan = planCode !== 'free';
+  const isUnlimitedPlan = Boolean(billingStatus?.isUnlimited);
+  const wasPreviouslyPaid = Boolean(billingStatus?.wasPreviouslyPaid && !isPaidPlan);
+  const formattedPlanExpiry = formatPrepaidExpiryDatePt(billingStatus?.expiresAt);
+
+  const handlePlanQuickAction = () => {
+    if (isPaidPlan) {
+      openCheckoutModal({ planId: planCode as PaidMonetizationPlanId });
+      return;
+    }
+    const lastTier = billingStatus?.lastPaidPlanTier;
+    const suggested: PaidMonetizationPlanId | undefined =
+      lastTier === 'exam_mode'
+        ? 'exam_pass_7d'
+        : lastTier === 'academic'
+          ? 'essential'
+          : lastTier === 'pro'
+            ? 'pro'
+            : lastTier === 'premium'
+              ? 'premium'
+              : undefined;
+    openCheckoutModal(suggested ? { planId: suggested } : undefined);
+  };
 
   const onboardingCompleted = Boolean(
     user?.onboardingCompleted || user?.onboarding?.status === 'completed',
@@ -373,6 +402,55 @@ export function DashboardShellView() {
                   })
                 : ''}
             </p>
+
+            {/* Compact Prepaid Plan Validity Bar */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => openSubscriptionArea('my-plan')}
+                  className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-action-primary)] transition-colors cursor-pointer"
+                >
+                  {billingStatus?.planName || currentPlan.name}
+                </button>
+                <span className="text-[var(--color-border-strong)]">·</span>
+                <span className="text-[var(--color-text-secondary)] tabular-nums">
+                  {isUnlimitedPlan
+                    ? L({ pt: 'Acesso vitalício', en: 'Lifetime access', fr: 'Accès illimité' })
+                    : isPaidPlan && formattedPlanExpiry
+                      ? `Válido até ${formattedPlanExpiry}`
+                      : wasPreviouslyPaid
+                        ? L({
+                            pt: 'Ciclo anterior concluído · Sem dívida acumulada',
+                            en: 'Previous pass ended · Zero debt',
+                            fr: 'Cycle précédent terminé · Sans dette',
+                          })
+                        : L({
+                            pt: 'Acesso pré-pago • Sem fidelização • Sem dívida acumulada',
+                            en: 'Prepaid access · No lock-in · Zero debt',
+                            fr: 'Accès prépayé · Sans engagement · Sans dette',
+                          })}
+                </span>
+              </div>
+
+              {!isUnlimitedPlan && (
+                <button
+                  type="button"
+                  disabled={billingStatus?.status === 'pending_verification'}
+                  onClick={handlePlanQuickAction}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-action-primary)] px-3 py-1 text-[11px] font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <span>
+                    {isPaidPlan
+                      ? L({ pt: 'Renovar', en: 'Renew', fr: 'Renouveler' })
+                      : wasPreviouslyPaid
+                        ? L({ pt: 'Reativar Plano', en: 'Reactivate Plan', fr: 'Réactiver le Plan' })
+                        : L({ pt: 'Ver Planos', en: 'View Plans', fr: 'Voir les Plans' })}
+                  </span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* 3 Compact Metric Cards */}

@@ -304,6 +304,17 @@ export async function initializeDatabaseSchema(): Promise<{
       await activePool.query(onboardingSql);
     }
 
+    // 9. Execute Prepaid Plan Cycles & Zero-Debt Auto-Downgrade migration (008_prepaid_plan_cycles.sql)
+    const prepaidCyclesMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '008_prepaid_plan_cycles.sql',
+    );
+    if (fs.existsSync(prepaidCyclesMigrationPath)) {
+      const prepaidCyclesSql = fs.readFileSync(prepaidCyclesMigrationPath, 'utf8');
+      await activePool.query(prepaidCyclesSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

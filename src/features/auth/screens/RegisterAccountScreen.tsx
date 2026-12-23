@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { ErrorState } from '@/src/components/ui/States';
+import { ENABLE_BASIC_EDUCATION } from '@/src/config/features';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { pickLocale } from '@/src/lib/i18n';
 import {
@@ -70,8 +71,14 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
       emailPlaceholder: string;
       icon: React.ReactNode;
     }>
-  >(
-    () => [
+  >(() => {
+    const cards: Array<{
+      id: AccountProfileType;
+      title: string;
+      subtitle: string;
+      emailPlaceholder: string;
+      icon: React.ReactNode;
+    }> = [
       {
         id: 'general_education',
         title: L({ pt: 'Ensino Geral', en: 'Secondary School', fr: 'Enseignement Général' }),
@@ -120,9 +127,9 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
         }),
         icon: <Lightbulb className="h-4 w-4" />,
       },
-    ],
-    [locale],
-  );
+    ];
+    return cards.filter((card) => ENABLE_BASIC_EDUCATION || card.id !== 'general_education');
+  }, [locale]);
 
   const fourPillars = useMemo(
     () => [
@@ -182,7 +189,9 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
     [locale],
   );
 
-  const [profileType, setProfileType] = useState<AccountProfileType>('general_education');
+  const [profileType, setProfileType] = useState<AccountProfileType>(
+    ENABLE_BASIC_EDUCATION ? 'general_education' : 'university',
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -493,7 +502,9 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               })}
             </span>
             <div
-              className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+              className={`grid grid-cols-1 gap-2.5 ${
+                profileCards.length === 3 ? 'sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
+              }`}
               role="radiogroup"
               aria-label={L({ pt: 'Perfil de conta', en: 'Account profile', fr: 'Profil de compte' })}
             >

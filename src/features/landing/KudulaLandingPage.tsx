@@ -15,6 +15,10 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { BrandLogo } from '@/src/components/ui/BrandLogo';
 import { LanguageConfirmPicker } from '@/src/components/ui/LanguageConfirmPicker';
+import {
+  PREPAID_BADGE_COPY,
+  PREPAID_EXPIRY_NOTE_COPY,
+} from '@/src/lib/commercial/planCatalog';
 import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
 import { HeroFlipShowcase } from './HeroFlipShowcase';
@@ -718,6 +722,65 @@ export function KudulaLandingPage({
               </p>
             </RevealSection>
 
+            {/* Featured Short-Duration Pass: Passe Modo Exame (5.000 Kz / 7 dias) */}
+            <RevealSection className="mb-6">
+              <div className="rounded-2xl border-2 border-[var(--color-action-primary)]/60 bg-[var(--color-bg-surface)] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-sm">
+                <div className="space-y-2 max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--color-action-primary)]">
+                      {L({
+                        pt: 'Passe Modo Exame · Curta Duração',
+                        en: 'Exam Mode Pass · Short Duration',
+                        fr: 'Pass Mode Examen · Courte Durée',
+                      })}
+                    </span>
+                    <span className="text-[11px] font-medium text-[var(--color-text-muted)]">
+                      · {PREPAID_BADGE_COPY}
+                    </span>
+                  </div>
+                  <h3 className="text-lg sm:text-xl font-bold text-[var(--color-text-primary)]">
+                    {L({
+                      pt: 'Passe Modo Exame — 7 Dias',
+                      en: 'Exam Mode Pass — 7 Days',
+                      fr: 'Pass Mode Examen — 7 Jours',
+                    })}
+                  </h3>
+                  <p className="text-xs sm:text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                    {L({
+                      pt: 'Acesso intensivo focado em simulados diagnósticos, revisão rápida de véspera, resolução de enunciados anteriores e descarga de PDF Leve (Modo Bolso).',
+                      en: 'Intensive 7-day access focused on diagnostic mock exams, fast revision, past exam paper solving, and Pocket PDF downloads.',
+                      fr: 'Accès intensif de 7 jours axé sur les examens blancs diagnostiques, la révision rapide et les téléchargements PDF Poche.',
+                    })}
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end justify-between gap-3 shrink-0 border-t lg:border-t-0 lg:border-l border-[var(--color-border-default)] pt-4 lg:pt-0 lg:pl-6">
+                  <div className="lg:text-right">
+                    <span className="font-mono text-3xl font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
+                      5.000 Kz
+                    </span>
+                    <span className="ml-1.5 text-xs text-[var(--color-text-muted)]">
+                      {L({ pt: '/ 7 dias', en: '/ 7 days', fr: '/ 7 jours' })}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onGoRegister}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--color-action-primary)] hover:bg-[var(--color-action-hover)] px-5 py-2.5 text-xs sm:text-sm font-semibold text-[var(--color-action-text)] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>
+                      {L({
+                        pt: 'Ativar Passe 7 Dias',
+                        en: 'Activate 7-Day Pass',
+                        fr: 'Activer le Pass 7 Jours',
+                      })}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </RevealSection>
+
             <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
               {pricingPlans.map((plan) => (
                 <StaggerItem key={plan.id}>
@@ -740,11 +803,24 @@ export function KudulaLandingPage({
                       <p className={`text-xs leading-relaxed ${plan.highlighted ? 'text-[#CBD5E1]' : 'text-[var(--color-text-secondary)]'}`}>
                         {plan.description}
                       </p>
-                      <div className="pt-1">
-                        <span className="font-mono text-3xl font-bold tracking-tight tabular-nums">{plan.priceLabel}</span>
-                        <span className={`ml-1.5 text-xs ${plan.highlighted ? 'text-[#94A3B8]' : 'text-[var(--color-text-muted)]'}`}>
-                          {plan.cadenceLabel}
-                        </span>
+                      <div className="pt-1 space-y-1">
+                        <div>
+                          <span className="font-mono text-3xl font-bold tracking-tight tabular-nums">{plan.priceLabel}</span>
+                          <span className={`ml-1.5 text-xs ${plan.highlighted ? 'text-[#94A3B8]' : 'text-[var(--color-text-muted)]'}`}>
+                            {plan.cadenceLabel}
+                          </span>
+                        </div>
+                        {plan.id !== 'free' && (
+                          <p
+                            className={`text-[11px] font-medium leading-snug ${
+                              plan.highlighted
+                                ? 'text-[#7DD3FC]'
+                                : 'text-[var(--color-action-primary)]'
+                            }`}
+                          >
+                            {PREPAID_BADGE_COPY}
+                          </p>
+                        )}
                       </div>
                       <ul className="space-y-2.5 pt-2 border-t border-current/10">
                         {plan.features.map((feat) => (
@@ -789,13 +865,9 @@ export function KudulaLandingPage({
               ))}
             </StaggerGrid>
 
-            <p className="mt-6 text-center text-xs text-[var(--color-text-muted)]">
-              {L({
-                pt: 'Preços de referência em Kwanzas (AOA) · Cancelamento a qualquer momento · Plano Free sem cartão de crédito.',
-                en: 'Reference pricing in Angolan Kwanzas (AOA) · Cancel anytime · Free plan requires no credit card.',
-                fr: 'Tarifs de référence en Kwanzas (AOA) · Annulation à tout moment · Plan Free sans carte bancaire.',
-              })}
-            </p>
+            <div className="mt-8 mx-auto max-w-3xl rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-4 py-3 text-center text-xs sm:text-sm leading-relaxed text-[var(--color-text-secondary)]">
+              <p>{PREPAID_EXPIRY_NOTE_COPY}</p>
+            </div>
           </div>
         </section>
 

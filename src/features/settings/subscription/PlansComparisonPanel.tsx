@@ -4,6 +4,8 @@ import {
   COMMERCIAL_FEATURE_META,
   FEATURE_DISPLAY_ORDER,
   formatPlanPriceKz,
+  PREPAID_BADGE_COPY,
+  PREPAID_EXPIRY_NOTE_COPY,
 } from '@/src/lib/commercial/planCatalog';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import type { Plan, PlanCode } from '@/src/lib/commercial/types';
@@ -69,14 +71,14 @@ export function PlansComparisonPanel() {
         </h3>
         <p className="max-w-3xl text-xs leading-relaxed text-[var(--color-text-secondary)]">
           {L({
-            pt: 'Escolhe entre o Passe Rápido de Exame de 7 dias (pagamento avulso) ou os quatro planos originais da Kudula. Activação imediata via Multicaixa Express ou Transferência Bancária.',
-            en: 'Choose between the standalone 7-Day Exam Pass or Kudula’s four core plans. Immediate activation via Multicaixa Express or Bank Transfer.',
-            fr: 'Choisissez entre le Pass Examen 7 jours (paiement unique) ou les quatre plans principaux de Kudula. Activation immédiate via Multicaixa Express ou Virement Bancaire.',
+            pt: 'Todos os planos funcionam em regime pré-pago (30 dias, ou 7 dias no Passe Modo Exame), sem fidelização e sem dívida acumulada. Activação via Multicaixa Express ou Transferência Bancária.',
+            en: 'All plans work on a prepaid pass model (30 days, or 7 days for Exam Mode) with no lock-in and no accumulated debt. Activation via Multicaixa Express or Bank Transfer.',
+            fr: 'Tous les forfaits sont prépayés (30 jours, ou 7 jours pour le Mode Examen), sans engagement et sans dette. Activation via Multicaixa Express ou Virement Bancaire.',
           })}
         </p>
       </div>
 
-      {/* Isolated Featured Option: Passe Rápido de Exame — 7 Dias (1.500 Kz) */}
+      {/* Isolated Featured Option: Passe Modo Exame — 7 Dias (5.000 Kz) */}
       <section className="rounded-2xl border-2 border-[var(--color-action-primary)] bg-[var(--color-bg-surface)] p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div className="space-y-3 max-w-2xl">
@@ -84,18 +86,14 @@ export function PlansComparisonPanel() {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-action-primary)] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--color-action-text)]">
                 <Zap className="h-3 w-3" />
                 {L({
-                  pt: 'Mais Escolhido em Época de Provas',
-                  en: 'Most Popular During Exam Season',
-                  fr: 'Le Plus Choisi en Période d’Examens',
+                  pt: 'Passe Modo Exame · Curta Duração',
+                  en: 'Exam Mode Pass · Short Duration',
+                  fr: 'Pass Mode Examen · Courte Durée',
                 })}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-bg-subtle)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-text-secondary)]">
                 <Clock className="h-3 w-3" />
-                {L({
-                  pt: 'Pagamento único · 7 dias corridos · Sem renovação automática',
-                  en: 'One-time · 7 consecutive days · No auto-renewal',
-                  fr: 'Paiement unique · 7 jours consécutifs · Sans renouvellement auto',
-                })}
+                {PREPAID_BADGE_COPY}
               </span>
             </div>
 
@@ -128,9 +126,9 @@ export function PlansComparisonPanel() {
               </p>
               <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
                 {L({
-                  pt: 'Avulso · Válido por 7 dias (168h)',
-                  en: 'Standalone · Valid for 7 days (168h)',
-                  fr: 'Forfait unique · Valable 7 jours (168h)',
+                  pt: '/ 7 dias · Acesso pré-pago (168h)',
+                  en: '/ 7 days · Prepaid access (168h)',
+                  fr: '/ 7 jours · Accès prépayé (168h)',
                 })}
               </p>
             </div>
@@ -172,7 +170,7 @@ export function PlansComparisonPanel() {
         </div>
       </section>
 
-      {/* 4 Original Plan Cards (Free 0 Kz, Essential 5.000 Kz, Pro 10.000 Kz, Premium 14.900 Kz) */}
+      {/* 4 Prepaid Plan Cards (Free 0 Kz, Base/Académico 15.000 Kz, Pro/Avançado 20.000 Kz, Premium/Profissional 30.000 Kz) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {plans.map((plan) => {
           const active = isCurrent(plan.code);
@@ -206,9 +204,9 @@ export function PlansComparisonPanel() {
                                 fr: 'Forfait gratuit',
                               })
                             : L({
-                                pt: 'Plano mensal · 30 dias',
-                                en: 'Monthly plan · 30 days',
-                                fr: 'Plan mensuel · 30 jours',
+                                pt: 'Pré-pago · 30 dias',
+                                en: 'Prepaid · 30 days',
+                                fr: 'Prépayé · 30 jours',
                               })}
                     </span>
                     {isPro && (
@@ -219,7 +217,9 @@ export function PlansComparisonPanel() {
                   <h4 className="text-lg font-bold text-[var(--color-text-primary)]">
                     {plan.name}
                   </h4>
-                  <p className="text-xs text-[var(--color-text-secondary)]">{L(plan.audience)}</p>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {plan.code === 'free' ? L(plan.audience) : PREPAID_BADGE_COPY}
+                  </p>
                 </div>
 
                 {/* Price */}
@@ -230,14 +230,14 @@ export function PlansComparisonPanel() {
                   <p className="text-[11px] text-[var(--color-text-muted)]">
                     {plan.monthlyPrice === 0
                       ? L({
-                          pt: 'Por mês · Sem custos',
-                          en: 'Per month · No charge',
-                          fr: 'Par mois · Gratuit',
+                          pt: 'Acesso base gratuito · Sem custos',
+                          en: 'Core free access · No charge',
+                          fr: 'Accès de base gratuit · Sans frais',
                         })
                       : L({
-                          pt: 'Por mês · Multicaixa Express / IBAN',
-                          en: 'Per month · Multicaixa Express / IBAN',
-                          fr: 'Par mois · Multicaixa Express / IBAN',
+                          pt: '/ 30 dias · Pagamento pré-pago via Express / IBAN',
+                          en: '/ 30 days · Prepaid via Express / IBAN',
+                          fr: '/ 30 jours · Prépayé via Express / IBAN',
                         })}
                   </p>
                 </div>
@@ -384,13 +384,10 @@ export function PlansComparisonPanel() {
         </div>
       </section>
 
-      <p className="text-[11px] text-[var(--color-text-muted)]">
-        {L({
-          pt: 'Nota: Os valores e limites acima constituem a configuração comercial inicial de referência da Kudula e poderão ser ajustados antes do lançamento da facturação.',
-          en: 'Note: The prices and limits above are Kudula’s initial commercial reference configuration and may be refined prior to billing launch.',
-          fr: 'Note : Les tarifs et limites ci-dessus constituent la configuration commerciale initiale de référence de Kudula et pourront être ajustés avant le lancement de la facturation.',
-        })}
-      </p>
+      <div className="flex items-start gap-2.5 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-4 py-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
+        <p>{PREPAID_EXPIRY_NOTE_COPY}</p>
+      </div>
     </div>
   );
 }

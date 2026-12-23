@@ -196,7 +196,7 @@ export function ExamGeneratedMaterialView({
       openCheckoutModal({
         planId: 'exam_pass_7d',
         reason:
-          'O download do PDF Leve (Modo Bolso) está disponível a partir do Passe Rápido de Exame — 7 Dias (1.500 Kz) e nos planos mensais. No Plano Grátis a leitura é apenas no ecrã.',
+          'O download do PDF Leve (Modo Bolso) está disponível a partir do Passe Modo Exame — 7 Dias (5.000 Kz) e nos planos pré-pagos de 30 dias. No Plano Grátis a leitura é apenas no ecrã.',
       });
       return;
     }
@@ -570,7 +570,7 @@ export function ExamGeneratedMaterialView({
                       </p>
                       <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">
                         {currentMaterial.previewNote ??
-                          'Ativa o Passe Rápido de Exame — 7 Dias (1.500 Kz) para gerar as 20 perguntas completas, resolver enunciados inteiros e descarregar o PDF Leve.'}
+                          'Ativa o Passe Modo Exame — 7 Dias (5.000 Kz) para gerar as 20 perguntas completas, resolver enunciados inteiros e descarregar o PDF Leve.'}
                       </p>
                     </div>
                   </div>
@@ -592,8 +592,8 @@ export function ExamGeneratedMaterialView({
                     <Zap className="h-3.5 w-3.5" />
                     <span>
                       {currentMaterial.mode === 'qa_20'
-                        ? 'Desbloquear 20 Perguntas Completas — 1.500 Kz'
-                        : 'Desbloquear Modo Exame Completo — 1.500 Kz'}
+                        ? 'Desbloquear 20 Perguntas Completas — 5.000 Kz'
+                        : 'Desbloquear Modo Exame Completo — 5.000 Kz'}
                     </span>
                   </Button>
                 </div>

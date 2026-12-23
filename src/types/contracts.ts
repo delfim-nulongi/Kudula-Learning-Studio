@@ -2454,6 +2454,7 @@ export interface ExamModeGeneratedMaterial {
 
 export type MonetizationPlanId = 'free' | 'exam_pass_7d' | 'essential' | 'pro' | 'premium';
 export type PaidMonetizationPlanId = 'exam_pass_7d' | 'essential' | 'pro' | 'premium';
+export type PrepaidPlanTier = 'free' | 'exam_mode' | 'academic' | 'pro' | 'premium';
 export type PaymentProofStatus = 'pending_verification' | 'approved' | 'rejected';
 export type UserBillingStatus =
   | 'free'
@@ -2510,13 +2511,19 @@ export interface AdminPaymentProofRecord extends PaymentProofRecord {
 
 export interface BillingStatusSnapshot {
   planCode: MonetizationPlanId;
+  planTier: PrepaidPlanTier;
   planName: string;
   status: UserBillingStatus;
   startedAt: string | null;
   expiresAt: string | null;
+  autoRenew: false;
   remainingHours: number | null;
   remainingDays: number | null;
   isUnlimited?: boolean;
+  wasPreviouslyPaid?: boolean;
+  lastPaidPlanTier?: PrepaidPlanTier | null;
+  lastExpiredAt?: string | null;
+  downgradedToFreeNow?: boolean;
   isAdmin: boolean;
   limits: BillingPlanLimits;
   usage: BillingUsageSummary;

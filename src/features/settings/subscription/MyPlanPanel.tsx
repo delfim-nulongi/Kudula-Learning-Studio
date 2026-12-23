@@ -5,18 +5,23 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Info,
+  Clock,
   RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   COMMERCIAL_FEATURE_META,
   FEATURE_DISPLAY_ORDER,
   formatPlanPriceKz,
+  formatPrepaidExpiryDatePt,
+  PREPAID_BADGE_COPY,
+  PREPAID_EXPIRY_NOTE_COPY,
 } from '@/src/lib/commercial/planCatalog';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import type { SubscriptionSubTab } from '@/src/lib/commercial/types';
 import { pickLocale } from '@/src/lib/i18n';
 import { useApp } from '@/src/stores/appContext';
+import type { PaidMonetizationPlanId } from '@/src/types/contracts';
 
 interface MyPlanPanelProps {
   onSelectSubTab: (tab: SubscriptionSubTab) => void;
@@ -37,32 +42,93 @@ function formatDateByLocale(iso: string | null | undefined, locale: string): str
 
 export function MyPlanPanel({ onSelectSubTab }: MyPlanPanelProps) {
   const { locale } = useApp();
-  const { currentPlan, subscription, entitlements, loadingUsage, refreshUsage } = useCommercial();
+  const {
+    currentPlan,
+    subscription,
+    billingStatus,
+    entitlements,
+    loadingUsage,
+    refreshUsage,
+    openCheckoutModal,
+  } = useCommercial();
 
-  const [showChangeNotice, setShowChangeNotice] = useState(false);
   const [showIncludedFeatures, setShowIncludedFeatures] = useState(false);
 
   const L = <T,>(map: { pt: T; ptPT?: T; en: T; fr: T }) => pickLocale(locale, map);
 
-  const statusLabel =
-    subscription?.status === 'free'
-      ? L({
-          pt: 'Free · Activo gratuitamente',
-          ptPT: 'Free · Ativo gratuitamente',
-          en: 'Free · Active at no cost',
-          fr: 'Free · Actif gratuitement',
-        })
-      : subscription?.status ?? 'free';
+  const isFree = currentPlan.code === 'free';
+  const isUnlimited = Boolean(billingStatus?.isUnlimited);
+  const isPending = billingStatus?.status === 'pending_verification';
+  const wasPreviouslyPaid = Boolean(billingStatus?.wasPreviouslyPaid && isFree);
+  const expiresAtIso = billingStatus?.expiresAt ?? subscription?.currentPeriodEnd ?? null;
+  const formattedExpiryPt = formatPrepaidExpiryDatePt(expiresAtIso);
 
-  const renewalLabel =
-    subscription?.currentPeriodEnd
-      ? formatDateByLocale(subscription.currentPeriodEnd, locale)
+  const statusLabel = isUnlimited
+    ? L({
+        pt: 'Activo · Acesso Ilimitado (Vitalício)',
+        en: 'Active · Unlimited Access',
+        fr: 'Actif · Accès Illimité',
+      })
+    : isPending
+      ? L({
+          pt: 'Em verificação · Acesso provisório 24h',
+          en: 'Pending review · 24h provisional access',
+          fr: 'En vérification · Accès provisoire 24h',
+        })
+      : !isFree
+        ? L({
+            pt: formattedExpiryPt ? `Pré-pago activo · Válido até ${formattedExpiryPt}` : 'Pré-pago activo',
+            en: formattedExpiryPt ? `Prepaid active · Valid until ${formattedExpiryPt}` : 'Prepaid active',
+            fr: formattedExpiryPt ? `Prépayé actif · Valable jusqu’au ${formattedExpiryPt}` : 'Prépayé actif',
+          })
+        : wasPreviouslyPaid
+          ? L({
+              pt: 'Plano Grátis · Ciclo anterior concluído (sem dívida)',
+              en: 'Free Plan · Previous pass ended (zero debt)',
+              fr: 'Plan Gratuit · Cycle précédent terminé (sans dette)',
+            })
+          : L({
+              pt: 'Plano Grátis · Activo sem custos',
+              ptPT: 'Plano Grátis · Ativo sem custos',
+              en: 'Free Plan · Active at no cost',
+              fr: 'Plan Gratuit · Actif sans frais',
+            });
+
+  const cycleUnitLabel =
+    currentPlan.code === 'exam_pass_7d'
+      ? L({ pt: '7 dias', en: '7 days', fr: '7 jours' })
+      : currentPlan.code === 'free'
+        ? L({ pt: 'acesso base', en: 'core access', fr: 'accès de base' })
+        : L({ pt: '30 dias', en: '30 days', fr: '30 jours' });
+
+  const validityDisplay = isUnlimited
+    ? L({ pt: 'Acesso vitalício (sem expiração)', en: 'Lifetime access (no expiry)', fr: 'Accès illimité (sans expiration)' })
+    : !isFree && formattedExpiryPt
+      ? `Válido até ${formattedExpiryPt}`
       : L({
-          pt: 'Sem renovação paga activa (plano gratuito)',
-          ptPT: 'Sem renovação paga ativa (plano gratuito)',
-          en: 'No paid renewal active (free plan)',
-          fr: 'Aucun renouvellement payant actif (plan gratuit)',
+          pt: 'Sem data de expiração (Plano Grátis)',
+          en: 'No expiration date (Free Plan)',
+          fr: 'Sans date d’expiration (Plan Gratuit)',
         });
+
+  const handlePrimaryRenewalAction = () => {
+    if (!isFree && currentPlan.code !== 'free') {
+      openCheckoutModal({ planId: currentPlan.code as PaidMonetizationPlanId });
+      return;
+    }
+    const lastTier = billingStatus?.lastPaidPlanTier;
+    const suggestedPlan: PaidMonetizationPlanId | undefined =
+      lastTier === 'exam_mode'
+        ? 'exam_pass_7d'
+        : lastTier === 'academic'
+          ? 'essential'
+          : lastTier === 'pro'
+            ? 'pro'
+            : lastTier === 'premium'
+              ? 'premium'
+              : undefined;
+    openCheckoutModal(suggestedPlan ? { planId: suggestedPlan } : undefined);
+  };
 
   return (
     <div className="space-y-6">
@@ -72,22 +138,31 @@ export function MyPlanPanel({ onSelectSubTab }: MyPlanPanelProps) {
           <div className="space-y-1.5 min-w-0">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
               {L({
-                pt: 'Plano actual · Subscrição pessoal',
-                ptPT: 'Plano atual · Subscrição pessoal',
-                en: 'Current plan · Personal subscription',
-                fr: 'Plan actuel · Abonnement personnel',
+                pt: 'Plano actual · Acesso pré-pago',
+                ptPT: 'Plano atual · Acesso pré-pago',
+                en: 'Current plan · Prepaid pass',
+                fr: 'Plan actuel · Accès prépayé',
               })}
             </p>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h3 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
-                {currentPlan.name}
+                {billingStatus?.planName || currentPlan.name}
               </h3>
-              <span className="text-sm font-medium text-[var(--color-status-success)]">
+              <span
+                className={`text-sm font-medium ${
+                  isPending
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-[var(--color-status-success)]'
+                }`}
+              >
                 {statusLabel}
               </span>
             </div>
             <p className="max-w-2xl text-sm text-[var(--color-text-secondary)]">
               {L(currentPlan.description)}
+            </p>
+            <p className="text-xs font-medium text-[var(--color-action-primary)]">
+              {PREPAID_BADGE_COPY}
             </p>
           </div>
 
@@ -96,64 +171,103 @@ export function MyPlanPanel({ onSelectSubTab }: MyPlanPanelProps) {
               {formatPlanPriceKz(currentPlan.monthlyPrice, locale)}
               <span className="text-xs font-normal text-[var(--color-text-muted)]">
                 {' '}
-                / {L({ pt: 'mês', en: 'month', fr: 'mois' })}
+                / {cycleUnitLabel}
               </span>
             </p>
             <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-              {L({
-                pt: 'Acesso gratuito na fase inicial',
-                en: 'Free access during early access',
-                fr: 'Accès gratuit en phase initiale',
-              })}
+              {isFree
+                ? L({
+                    pt: 'Sem renovação automática · 0 Kz',
+                    en: 'No auto-renewal · 0 Kz',
+                    fr: 'Sans renouvellement auto · 0 Kz',
+                  })
+                : L({
+                    pt: 'Pré-pago · Sem dívida acumulada',
+                    en: 'Prepaid · Zero accumulated debt',
+                    fr: 'Prépayé · Sans dette accumulée',
+                  })}
             </p>
           </div>
         </div>
+
+        {/* Calm Zero-Debt Banner when a previous paid pass expired */}
+        {wasPreviouslyPaid && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--color-action-primary)]/30 bg-[var(--color-bg-subtle)] p-4">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
+              <div className="space-y-0.5 text-xs">
+                <p className="font-semibold text-[var(--color-text-primary)]">
+                  O teu passe anterior terminou e a tua conta voltou automaticamente para o Plano Grátis.
+                </p>
+                <p className="text-[var(--color-text-secondary)]">
+                  Todos os teus documentos, conversas com o Tutor Kudu e histórico de simulados continuam guardados, sem qualquer dívida ou bloqueio.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handlePrimaryRenewalAction}
+              className="shrink-0 inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors cursor-pointer"
+            >
+              <span>Reativar Plano</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Subscription Key Metadata Row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5">
             <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
-              {L({ pt: 'Estado da subscrição', en: 'Subscription status', fr: 'Statut de l’abonnement' })}
+              {L({ pt: 'Modalidade', en: 'Billing model', fr: 'Modèle' })}
             </p>
             <p className="mt-1 text-sm font-semibold text-[var(--color-text-primary)]">
-              {L({ pt: 'Activo sem cobrança', ptPT: 'Ativo sem cobrança', en: 'Active · No billing', fr: 'Actif sans facturation' })}
+              {L({
+                pt: 'Pré-pago · Sem renovação automática',
+                en: 'Prepaid · No auto-renewal',
+                fr: 'Prépayé · Sans renouvellement auto',
+              })}
             </p>
           </div>
           <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5">
             <p className="text-[11px] font-medium text-[var(--color-text-muted)] flex items-center gap-1.5">
               <Calendar className="h-3 w-3" />
-              <span>{L({ pt: 'Data de início', en: 'Start date', fr: 'Date de début' })}</span>
+              <span>{L({ pt: 'Início do ciclo', en: 'Cycle start', fr: 'Début du cycle' })}</span>
             </p>
             <p className="mt-1 text-sm font-semibold text-[var(--color-text-primary)] tabular-nums">
-              {formatDateByLocale(subscription?.startedAt, locale)}
+              {formatDateByLocale(billingStatus?.startedAt ?? subscription?.startedAt, locale)}
             </p>
           </div>
           <div className="rounded-xl bg-[var(--color-bg-subtle)] p-3.5">
-            <p className="text-[11px] font-medium text-[var(--color-text-muted)]">
-              {L({ pt: 'Renovação', en: 'Renewal', fr: 'Renouvellement' })}
+            <p className="text-[11px] font-medium text-[var(--color-text-muted)] flex items-center gap-1.5">
+              <Clock className="h-3 w-3" />
+              <span>{L({ pt: 'Validade do acesso', en: 'Access validity', fr: 'Validité de l’accès' })}</span>
             </p>
-            <p className="mt-1 text-xs font-medium text-[var(--color-text-secondary)]">
-              {renewalLabel}
+            <p className="mt-1 text-sm font-semibold text-[var(--color-text-primary)] tabular-nums">
+              {validityDisplay}
             </p>
           </div>
         </div>
 
         {/* C. Gestão do Plano */}
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            onClick={() => onSelectSubTab('plans')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors cursor-pointer"
-          >
-            <span>
-              {L({
-                pt: 'Ver planos disponíveis',
-                en: 'View available plans',
-                fr: 'Voir les plans disponibles',
-              })}
-            </span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
+          {!isUnlimited && (
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={handlePrimaryRenewalAction}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:bg-[var(--color-action-hover)] transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <span>
+                {!isFree
+                  ? L({ pt: 'Renovar', en: 'Renew', fr: 'Renouveler' })
+                  : wasPreviouslyPaid
+                    ? L({ pt: 'Reativar Plano', en: 'Reactivate Plan', fr: 'Réactiver le Plan' })
+                    : L({ pt: 'Escolher Plano Pré-Pago', en: 'Choose Prepaid Plan', fr: 'Choisir un Plan Prépayé' })}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
@@ -162,16 +276,6 @@ export function MyPlanPanel({ onSelectSubTab }: MyPlanPanelProps) {
           >
             <span>
               {L({ pt: 'Comparar planos', en: 'Compare plans', fr: 'Comparer les plans' })}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowChangeNotice((prev) => !prev)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] px-3.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] transition-colors cursor-pointer"
-          >
-            <span>
-              {L({ pt: 'Mudar de plano', en: 'Change plan', fr: 'Changer de plan' })}
             </span>
           </button>
 
@@ -195,28 +299,9 @@ export function MyPlanPanel({ onSelectSubTab }: MyPlanPanelProps) {
           </button>
         </div>
 
-        {/* Calm Pre-Billing Notice when user selects "Mudar de plano" */}
-        {showChangeNotice && (
-          <div className="rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-subtle)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-action-primary)]" />
-              <p className="text-xs leading-relaxed text-[var(--color-text-primary)]">
-                {L({
-                  pt: 'Os planos pagos estarão disponíveis numa próxima fase. Neste momento, podes continuar a utilizar gratuitamente a Kudula.',
-                  en: 'Paid plans will be available in an upcoming phase. Right now, you can continue using Kudula free of charge.',
-                  fr: 'Les plans payants seront disponibles dans une prochaine phase. Pour le moment, vous pouvez continuer à utiliser Kudula gratuitement.',
-                })}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onSelectSubTab('plans')}
-              className="shrink-0 text-xs font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
-            >
-              {L({ pt: 'Explorar planos', en: 'Explore plans', fr: 'Explorer les plans' })}
-            </button>
-          </div>
-        )}
+        <p className="text-[11.5px] leading-relaxed text-[var(--color-text-muted)]">
+          {PREPAID_EXPIRY_NOTE_COPY}
+        </p>
 
         {/* Included Features Expandable Block */}
         {showIncludedFeatures && (
