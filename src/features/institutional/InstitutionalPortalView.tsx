@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   Building2,
   CheckCircle2,
   Clock,
@@ -10,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  UserCog,
   Users,
 } from 'lucide-react';
 import {
@@ -23,11 +25,19 @@ import {
   type InstitutionalTabId,
 } from '@/src/lib/institutional/useInstitutionalPortal';
 import { useApp } from '@/src/stores/appContext';
-import type { CreateMissionInput } from '@/src/types/contracts';
+import type {
+  AddOrganizationMemberInput,
+  ArchiveOfficialManualInput,
+  CreateDepartmentInput,
+  CreateMissionInput,
+  UploadOfficialManualInput,
+} from '@/src/types/contracts';
 import { CriticalAlertsScreen } from './CriticalAlertsScreen';
 import { DepartmentViewScreen } from './DepartmentViewScreen';
 import { ExecutiveOverviewScreen } from './ExecutiveOverviewScreen';
 import { NewMissionModal } from './NewMissionModal';
+import { OfficialLibraryScreen } from './OfficialLibraryScreen';
+import { TeamManagementScreen } from './TeamManagementScreen';
 
 function formatShortDate(iso: string | null): string {
   if (!iso) return '—';
@@ -57,6 +67,57 @@ export function InstitutionalPortalView() {
       description: `"${result.mission.title}" foi atribuída automaticamente a ${result.assignedMembersCount} ${
         result.assignedMembersCount === 1 ? 'membro activo' : 'membros activos'
       }.`,
+    });
+  };
+
+  const handleCreateDepartment = async (input: CreateDepartmentInput) => {
+    const result = await portal.createDepartment(input);
+    pushToast({
+      tone: 'success',
+      title: `${labels.unitSingular} criado`,
+      description: `"${result.department.name}" já está disponível para membros, manuais e missões.`,
+    });
+  };
+
+  const handleAddMember = async (input: AddOrganizationMemberInput) => {
+    const result = await portal.addMember(input);
+    pushToast({
+      tone: 'success',
+      title: result.createdNewUserAccount ? 'Membro adicionado e conta criada' : 'Membro adicionado',
+      description: `${result.member.name} (${getRoleDisplayLabel(orgType, result.member.role)}) foi vinculado à organização.`,
+    });
+  };
+
+  const handleToggleMemberStatus = async (membershipId: string, nextActive: boolean) => {
+    const result = await portal.toggleMemberStatus(membershipId, nextActive);
+    pushToast({
+      tone: nextActive ? 'success' : 'info',
+      title: nextActive ? 'Acesso reativado' : 'Acesso revogado',
+      description: nextActive
+        ? `${result.member.name} voltou a ter acesso activo ao painel institucional.`
+        : `${result.member.name} foi bloqueado imediatamente. O histórico de avaliações permanece intacto.`,
+    });
+  };
+
+  const handleUploadManual = async (input: UploadOfficialManualInput) => {
+    const result = await portal.uploadManual(input);
+    pushToast({
+      tone: 'success',
+      title: 'Manual oficial publicado',
+      description: `"${result.document.title}" (${result.document.versionLabel}) já está activo para novas missões.`,
+    });
+  };
+
+  const handleArchiveManual = async (docId: string, input?: ArchiveOfficialManualInput) => {
+    const result = await portal.archiveManual(docId, input);
+    pushToast({
+      tone: 'success',
+      title: result.replacementDocument
+        ? 'Manual arquivado e nova versão publicada'
+        : 'Manual arquivado',
+      description: result.replacementDocument
+        ? `"${result.archivedDocument.title}" passou a arquivado e "${result.replacementDocument.title}" (${result.replacementDocument.versionLabel}) ficou activo.`
+        : `"${result.archivedDocument.title}" foi arquivado sem afectar missões nem avaliações passadas.`,
     });
   };
 
@@ -160,6 +221,20 @@ export function InstitutionalPortalView() {
       id: 'alerts',
       label: labels.alertsScreenTitle,
       icon: <AlertTriangle className="h-3.5 w-3.5 shrink-0" />,
+    });
+  }
+  if (portal.context.canManageTeam) {
+    navTabs.push({
+      id: 'team',
+      label: labels.teamScreenTitle,
+      icon: <UserCog className="h-3.5 w-3.5 shrink-0" />,
+    });
+  }
+  if (portal.context.canManageLibrary) {
+    navTabs.push({
+      id: 'library',
+      label: labels.libraryScreenTitle,
+      icon: <BookOpen className="h-3.5 w-3.5 shrink-0" />,
     });
   }
 
@@ -417,6 +492,34 @@ export function InstitutionalPortalView() {
               accessibleDepartments={portal.context.accessibleDepartments}
               selectedDepartmentId={portal.alertDepartmentFilter}
               onSelectDepartmentFilter={portal.setAlertDepartmentFilter}
+              onRetry={() => void portal.refreshActiveView()}
+            />
+          )}
+
+          {/* Screen 5: Team, Departments & Access Control */}
+          {portal.activeTab === 'team' && portal.context.canManageTeam && (
+            <TeamManagementScreen
+              data={portal.teamData}
+              loading={portal.teamLoading}
+              error={portal.teamError}
+              onCreateDepartment={handleCreateDepartment}
+              onAddMember={handleAddMember}
+              onToggleMemberStatus={handleToggleMemberStatus}
+              onRetry={() => void portal.refreshActiveView()}
+            />
+          )}
+
+          {/* Screen 6: Official Library & Version Control */}
+          {portal.activeTab === 'library' && portal.context.canManageLibrary && (
+            <OfficialLibraryScreen
+              data={portal.libraryData}
+              loading={portal.libraryLoading}
+              error={portal.libraryError}
+              canFilterDepartments={portal.context.canViewExecutive}
+              selectedDepartmentId={portal.libraryDepartmentFilter}
+              onSelectDepartmentFilter={portal.setLibraryDepartmentFilter}
+              onUploadManual={handleUploadManual}
+              onArchiveManual={handleArchiveManual}
               onRetry={() => void portal.refreshActiveView()}
             />
           )}

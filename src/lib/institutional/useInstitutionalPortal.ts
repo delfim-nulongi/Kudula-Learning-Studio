@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import type {
+  AddOrganizationMemberInput,
+  AddOrganizationMemberResponse,
+  ArchiveOfficialManualInput,
+  ArchiveOfficialManualResponse,
+  CreateDepartmentInput,
+  CreateDepartmentResponse,
   CreateMissionInput,
   CreateMissionResponse,
   DepartmentDetailResponse,
   InstitutionalAlertsResponse,
   InstitutionalContextResponse,
   InstitutionalExecutiveOverview,
+  InstitutionalLibraryResponse,
+  InstitutionalTeamManagementResponse,
   MemberMissionsResponse,
   OfficialDocumentOption,
+  UpdateMemberStatusResponse,
+  UploadOfficialManualInput,
+  UploadOfficialManualResponse,
 } from '@/src/types/contracts';
 
-export type InstitutionalTabId = 'executive' | 'department' | 'alerts';
+export type InstitutionalTabId = 'executive' | 'department' | 'alerts' | 'team' | 'library';
 
 export interface UseInstitutionalPortalState {
   context: InstitutionalContextResponse | null;
@@ -22,6 +33,7 @@ export interface UseInstitutionalPortalState {
   activeTab: InstitutionalTabId;
   selectedDepartmentId: string | null;
   alertDepartmentFilter: string | null;
+  libraryDepartmentFilter: string | null;
   selectedMissionId: string | null;
 
   executiveData: InstitutionalExecutiveOverview | null;
@@ -36,6 +48,14 @@ export interface UseInstitutionalPortalState {
   alertsLoading: boolean;
   alertsError: string | null;
 
+  teamData: InstitutionalTeamManagementResponse | null;
+  teamLoading: boolean;
+  teamError: string | null;
+
+  libraryData: InstitutionalLibraryResponse | null;
+  libraryLoading: boolean;
+  libraryError: string | null;
+
   memberData: MemberMissionsResponse | null;
   memberLoading: boolean;
   memberError: string | null;
@@ -47,10 +67,22 @@ export interface UseInstitutionalPortalState {
   setActiveTab: (tab: InstitutionalTabId) => void;
   openDepartment: (deptId: string) => void;
   setAlertDepartmentFilter: (deptId: string | null) => void;
+  setLibraryDepartmentFilter: (deptId: string | null) => void;
   selectMission: (missionId: string) => void;
   refreshActiveView: () => Promise<void>;
   loadOfficialDocuments: (deptId?: string) => Promise<void>;
   createMission: (deptId: string, input: CreateMissionInput) => Promise<CreateMissionResponse>;
+  createDepartment: (input: CreateDepartmentInput) => Promise<CreateDepartmentResponse>;
+  addMember: (input: AddOrganizationMemberInput) => Promise<AddOrganizationMemberResponse>;
+  toggleMemberStatus: (
+    membershipId: string,
+    isActive: boolean,
+  ) => Promise<UpdateMemberStatusResponse>;
+  uploadManual: (input: UploadOfficialManualInput) => Promise<UploadOfficialManualResponse>;
+  archiveManual: (
+    docId: string,
+    input?: ArchiveOfficialManualInput,
+  ) => Promise<ArchiveOfficialManualResponse>;
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
@@ -70,6 +102,7 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
   const [activeTab, setActiveTabState] = useState<InstitutionalTabId>('executive');
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
   const [alertDepartmentFilter, setAlertDepartmentFilter] = useState<string | null>(null);
+  const [libraryDepartmentFilter, setLibraryDepartmentFilter] = useState<string | null>(null);
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(null);
 
   const [executiveData, setExecutiveData] = useState<InstitutionalExecutiveOverview | null>(null);
@@ -84,6 +117,14 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
   const [alertsLoading, setAlertsLoading] = useState(false);
   const [alertsError, setAlertsError] = useState<string | null>(null);
 
+  const [teamData, setTeamData] = useState<InstitutionalTeamManagementResponse | null>(null);
+  const [teamLoading, setTeamLoading] = useState(false);
+  const [teamError, setTeamError] = useState<string | null>(null);
+
+  const [libraryData, setLibraryData] = useState<InstitutionalLibraryResponse | null>(null);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+
   const [memberData, setMemberData] = useState<MemberMissionsResponse | null>(null);
   const [memberLoading, setMemberLoading] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
@@ -91,7 +132,7 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
   const [officialDocuments, setOfficialDocuments] = useState<OfficialDocumentOption[]>([]);
   const [officialDocumentsLoading, setOfficialDocumentsLoading] = useState(false);
 
-  const loadContext = useCallback(async (orgId?: string) => {
+  const loadContext = useCallback(async (orgId?: string, preserveTab?: InstitutionalTabId) => {
     setContextLoading(true);
     setContextError(null);
     try {
@@ -103,11 +144,20 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
 
       const defaultDeptId =
         ctx.activeMembership?.departmentId ?? ctx.accessibleDepartments[0]?.id ?? null;
-      setSelectedDepartmentId(defaultDeptId);
-      setAlertDepartmentFilter(ctx.canViewExecutive ? null : ctx.activeMembership?.departmentId ?? null);
+      setSelectedDepartmentId((prev) =>
+        prev && ctx.accessibleDepartments.some((d) => d.id === prev) ? prev : defaultDeptId,
+      );
+      setAlertDepartmentFilter(
+        ctx.canViewExecutive ? null : ctx.activeMembership?.departmentId ?? null,
+      );
+      setLibraryDepartmentFilter(
+        ctx.canViewExecutive ? null : ctx.activeMembership?.departmentId ?? null,
+      );
       setSelectedMissionId(null);
 
-      if (ctx.canViewExecutive) {
+      if (preserveTab) {
+        setActiveTabState(preserveTab);
+      } else if (ctx.canViewExecutive) {
         setActiveTabState('executive');
       } else {
         setActiveTabState('department');
@@ -182,6 +232,36 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     }
   }, []);
 
+  const fetchTeam = useCallback(async (orgId: string) => {
+    setTeamLoading(true);
+    setTeamError(null);
+    try {
+      const res = await kudulaApi.getInstitutionalTeam(orgId);
+      setTeamData(res.data);
+    } catch (err) {
+      setTeamError(
+        extractErrorMessage(err, 'Não foi possível carregar a equipa e os departamentos.'),
+      );
+    } finally {
+      setTeamLoading(false);
+    }
+  }, []);
+
+  const fetchLibrary = useCallback(async (orgId: string, deptId?: string | null) => {
+    setLibraryLoading(true);
+    setLibraryError(null);
+    try {
+      const res = await kudulaApi.getInstitutionalLibrary(orgId, deptId ?? undefined);
+      setLibraryData(res.data);
+    } catch (err) {
+      setLibraryError(
+        extractErrorMessage(err, 'Não foi possível carregar a Biblioteca Oficial.'),
+      );
+    } finally {
+      setLibraryLoading(false);
+    }
+  }, []);
+
   const fetchMemberMissions = useCallback(async (orgId: string) => {
     setMemberLoading(true);
     setMemberError(null);
@@ -203,7 +283,8 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
       setOfficialDocumentsLoading(true);
       try {
         const res = await kudulaApi.listInstitutionalOfficialDocuments(activeOrgId, deptId);
-        setOfficialDocuments(res.data);
+        // Belt-and-suspenders guard: strictly keep only active official documents (is_official = true)
+        setOfficialDocuments(res.data.filter((d) => d.isOfficial));
       } catch {
         setOfficialDocuments([]);
       } finally {
@@ -231,6 +312,13 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
         ? alertDepartmentFilter
         : context.activeMembership.departmentId;
       void fetchAlerts(activeOrgId, alertDeptScope);
+    } else if (activeTab === 'team' && context.canManageTeam) {
+      void fetchTeam(activeOrgId);
+    } else if (activeTab === 'library' && context.canManageLibrary) {
+      const libDeptScope = context.canViewExecutive
+        ? libraryDepartmentFilter
+        : context.activeMembership.departmentId;
+      void fetchLibrary(activeOrgId, libDeptScope);
     }
   }, [
     enabled,
@@ -239,10 +327,13 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     activeTab,
     selectedDepartmentId,
     alertDepartmentFilter,
+    libraryDepartmentFilter,
     selectedMissionId,
     fetchExecutive,
     fetchDepartment,
     fetchAlerts,
+    fetchTeam,
+    fetchLibrary,
     fetchMemberMissions,
   ]);
 
@@ -251,6 +342,8 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
       setExecutiveData(null);
       setDepartmentData(null);
       setAlertsData(null);
+      setTeamData(null);
+      setLibraryData(null);
       setMemberData(null);
       void loadContext(orgId);
     },
@@ -286,6 +379,13 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
         activeOrgId,
         context.canViewExecutive ? alertDepartmentFilter : context.activeMembership.departmentId,
       );
+    } else if (activeTab === 'team' && context.canManageTeam) {
+      await fetchTeam(activeOrgId);
+    } else if (activeTab === 'library' && context.canManageLibrary) {
+      await fetchLibrary(
+        activeOrgId,
+        context.canViewExecutive ? libraryDepartmentFilter : context.activeMembership.departmentId,
+      );
     }
   }, [
     activeOrgId,
@@ -293,10 +393,13 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     activeTab,
     selectedDepartmentId,
     alertDepartmentFilter,
+    libraryDepartmentFilter,
     selectedMissionId,
     fetchExecutive,
     fetchDepartment,
     fetchAlerts,
+    fetchTeam,
+    fetchLibrary,
     fetchMemberMissions,
   ]);
 
@@ -317,6 +420,100 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     [activeOrgId, context?.canViewExecutive, fetchDepartment, fetchExecutive],
   );
 
+  const createDepartment = useCallback(
+    async (input: CreateDepartmentInput): Promise<CreateDepartmentResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.createInstitutionalDepartment(activeOrgId, input);
+      await Promise.allSettled([
+        loadContext(activeOrgId, activeTab),
+        fetchTeam(activeOrgId),
+      ]);
+      return res.data;
+    },
+    [activeOrgId, activeTab, loadContext, fetchTeam],
+  );
+
+  const addMember = useCallback(
+    async (input: AddOrganizationMemberInput): Promise<AddOrganizationMemberResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.addInstitutionalMember(activeOrgId, input);
+      await Promise.allSettled([
+        fetchTeam(activeOrgId),
+        context?.canViewExecutive ? fetchExecutive(activeOrgId) : Promise.resolve(),
+      ]);
+      return res.data;
+    },
+    [activeOrgId, context?.canViewExecutive, fetchTeam, fetchExecutive],
+  );
+
+  const toggleMemberStatus = useCallback(
+    async (membershipId: string, isActive: boolean): Promise<UpdateMemberStatusResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.updateInstitutionalMemberStatus(
+        activeOrgId,
+        membershipId,
+        isActive,
+      );
+      await Promise.allSettled([
+        fetchTeam(activeOrgId),
+        context?.canViewExecutive ? fetchExecutive(activeOrgId) : Promise.resolve(),
+      ]);
+      return res.data;
+    },
+    [activeOrgId, context?.canViewExecutive, fetchTeam, fetchExecutive],
+  );
+
+  const uploadManual = useCallback(
+    async (input: UploadOfficialManualInput): Promise<UploadOfficialManualResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.uploadInstitutionalManual(activeOrgId, input);
+      const libDeptScope = context?.canViewExecutive
+        ? libraryDepartmentFilter
+        : context?.activeMembership?.departmentId ?? null;
+      await Promise.allSettled([
+        fetchLibrary(activeOrgId, libDeptScope),
+        loadOfficialDocuments(selectedDepartmentId ?? undefined),
+      ]);
+      return res.data;
+    },
+    [
+      activeOrgId,
+      context?.canViewExecutive,
+      context?.activeMembership?.departmentId,
+      libraryDepartmentFilter,
+      selectedDepartmentId,
+      fetchLibrary,
+      loadOfficialDocuments,
+    ],
+  );
+
+  const archiveManual = useCallback(
+    async (
+      docId: string,
+      input?: ArchiveOfficialManualInput,
+    ): Promise<ArchiveOfficialManualResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.archiveInstitutionalManual(activeOrgId, docId, input);
+      const libDeptScope = context?.canViewExecutive
+        ? libraryDepartmentFilter
+        : context?.activeMembership?.departmentId ?? null;
+      await Promise.allSettled([
+        fetchLibrary(activeOrgId, libDeptScope),
+        loadOfficialDocuments(selectedDepartmentId ?? undefined),
+      ]);
+      return res.data;
+    },
+    [
+      activeOrgId,
+      context?.canViewExecutive,
+      context?.activeMembership?.departmentId,
+      libraryDepartmentFilter,
+      selectedDepartmentId,
+      fetchLibrary,
+      loadOfficialDocuments,
+    ],
+  );
+
   return {
     context,
     contextLoading,
@@ -325,6 +522,7 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     activeTab,
     selectedDepartmentId,
     alertDepartmentFilter,
+    libraryDepartmentFilter,
     selectedMissionId,
     executiveData,
     executiveLoading,
@@ -335,6 +533,12 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     alertsData,
     alertsLoading,
     alertsError,
+    teamData,
+    teamLoading,
+    teamError,
+    libraryData,
+    libraryLoading,
+    libraryError,
     memberData,
     memberLoading,
     memberError,
@@ -344,9 +548,15 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     setActiveTab,
     openDepartment,
     setAlertDepartmentFilter,
+    setLibraryDepartmentFilter,
     selectMission,
     refreshActiveView,
     loadOfficialDocuments,
     createMission,
+    createDepartment,
+    addMember,
+    toggleMemberStatus,
+    uploadManual,
+    archiveManual,
   };
 }

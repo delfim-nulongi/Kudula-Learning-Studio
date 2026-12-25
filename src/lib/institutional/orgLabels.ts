@@ -21,7 +21,12 @@ export interface OrgVisualLabels {
   executiveSubtitle: string;
   departmentScreenTitle: string;
   alertsScreenTitle: string;
+  teamScreenTitle: string;
+  libraryScreenTitle: string;
   newMissionCta: string;
+  newUnitCta: string;
+  addMemberCta: string;
+  uploadManualCta: string;
   openUnitCta: string;
   roleLabels: Record<OrgMemberRole, string>;
 }
@@ -39,7 +44,12 @@ const ORG_LABELS_MAP: Record<OrgType, OrgVisualLabels> = {
     executiveSubtitle: 'Comparativo consolidado de prontidão, conclusão e desempenho por departamento.',
     departmentScreenTitle: 'Visão de Departamento',
     alertsScreenTitle: 'Alertas & Tópicos Críticos',
+    teamScreenTitle: 'Equipa & Departamentos',
+    libraryScreenTitle: 'Biblioteca Oficial',
     newMissionCta: 'Nova Missão',
+    newUnitCta: 'Novo Departamento',
+    addMemberCta: 'Adicionar Membro',
+    uploadManualCta: 'Carregar Manual Oficial',
     openUnitCta: 'Abrir Departamento',
     roleLabels: {
       owner: 'Proprietário / Admin',
@@ -62,7 +72,12 @@ const ORG_LABELS_MAP: Record<OrgType, OrgVisualLabels> = {
     executiveSubtitle: 'Comparativo consolidado de prontidão, conclusão no prazo e notas por curso.',
     departmentScreenTitle: 'Visão do Curso',
     alertsScreenTitle: 'Alertas & Tópicos Críticos',
+    teamScreenTitle: 'Equipa & Departamentos',
+    libraryScreenTitle: 'Biblioteca Oficial',
     newMissionCta: 'Nova Missão',
+    newUnitCta: 'Novo Curso',
+    addMemberCta: 'Adicionar Membro',
+    uploadManualCta: 'Carregar Manual Oficial',
     openUnitCta: 'Abrir Curso',
     roleLabels: {
       owner: 'Reitoria / Proprietário',
@@ -85,7 +100,12 @@ const ORG_LABELS_MAP: Record<OrgType, OrgVisualLabels> = {
     executiveSubtitle: 'Comparativo consolidado de prontidão, conclusão e aproveitamento por área.',
     departmentScreenTitle: 'Visão da Área',
     alertsScreenTitle: 'Alertas & Tópicos Críticos',
+    teamScreenTitle: 'Equipa & Departamentos',
+    libraryScreenTitle: 'Biblioteca Oficial',
     newMissionCta: 'Nova Missão',
+    newUnitCta: 'Nova Área',
+    addMemberCta: 'Adicionar Membro',
+    uploadManualCta: 'Carregar Manual Oficial',
     openUnitCta: 'Abrir Área',
     roleLabels: {
       owner: 'Direcção / Proprietário',

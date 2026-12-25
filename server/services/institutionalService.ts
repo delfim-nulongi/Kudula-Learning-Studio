@@ -14,6 +14,11 @@
  */
 import crypto from 'node:crypto';
 import type {
+  AddOrganizationMemberInput,
+  AddOrganizationMemberResponse,
+  ArchiveOfficialManualResponse,
+  CreateDepartmentInput,
+  CreateDepartmentResponse,
   CreateMissionInput,
   CreateMissionResponse,
   CriticalTopicStat,
@@ -23,9 +28,15 @@ import type {
   InstitutionalAlertsResponse,
   InstitutionalContextResponse,
   InstitutionalDepartmentOption,
+  InstitutionalDepartmentSummary,
   InstitutionalExecutiveOverview,
+  InstitutionalLibraryDocumentRow,
+  InstitutionalLibraryResponse,
   InstitutionalMembership,
   InstitutionalMissionSummary,
+  InstitutionalSupervisorOption,
+  InstitutionalTeamManagementResponse,
+  InstitutionalTeamMemberRow,
   MemberMissionItem,
   MemberMissionsResponse,
   MissionProgressStatus,
@@ -34,6 +45,8 @@ import type {
   OrgPlanTier,
   OrgType,
   RiskAlertItem,
+  UpdateMemberStatusResponse,
+  UploadOfficialManualResponse,
   UserProfile,
 } from '../../src/types/contracts.ts';
 import {
@@ -48,6 +61,7 @@ import {
   DEFAULT_USER_PREFERENCES,
   foundationStore,
 } from '../repositories/store.ts';
+import { putStorageObject } from './storageService.ts';
 import { getSupabaseServiceConfig } from './supabaseAccountPersistence.ts';
 
 // ----------------------------------------------------------------------------
@@ -236,9 +250,23 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         originalFilename: 'manual-fecho-contabilistico-v2.1.pdf',
         versionLabel: 'v2.1',
         discipline: 'Finanças',
+        organizationId: TW_TWINS_ORG_ID,
         departmentId: DEPT_FIN_ID,
         isOfficial: true,
+        createdAt: isoOffsetDays(-12),
         updatedAt: isoOffsetDays(-10),
+      },
+      {
+        id: 'doc_tw_fin_00',
+        title: 'Manual de Fecho Contabilístico e Conciliação Bancária',
+        originalFilename: 'manual-fecho-contabilistico-v1.0.pdf',
+        versionLabel: 'v1.0',
+        discipline: 'Finanças',
+        organizationId: TW_TWINS_ORG_ID,
+        departmentId: DEPT_FIN_ID,
+        isOfficial: false,
+        createdAt: isoOffsetDays(-65),
+        updatedAt: isoOffsetDays(-12),
       },
       {
         id: 'doc_tw_fin_02',
@@ -246,8 +274,10 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         originalFilename: 'politica-controlo-interno-agt-v1.4.pdf',
         versionLabel: 'v1.4',
         discipline: 'Finanças',
+        organizationId: TW_TWINS_ORG_ID,
         departmentId: DEPT_FIN_ID,
         isOfficial: true,
+        createdAt: isoOffsetDays(-15),
         updatedAt: isoOffsetDays(-8),
       },
       {
@@ -256,8 +286,10 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         originalFilename: 'codigo-conduta-lgt-v3.0.pdf',
         versionLabel: 'v3.0',
         discipline: 'RH',
+        organizationId: TW_TWINS_ORG_ID,
         departmentId: DEPT_RH_ID,
         isOfficial: true,
+        createdAt: isoOffsetDays(-20),
         updatedAt: isoOffsetDays(-14),
       },
       {
@@ -266,8 +298,10 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         originalFilename: 'playbook-comercial-b2b-v1.2.pdf',
         versionLabel: 'v1.2',
         discipline: 'Comercial',
+        organizationId: TW_TWINS_ORG_ID,
         departmentId: DEPT_COM_ID,
         isOfficial: true,
+        createdAt: isoOffsetDays(-14),
         updatedAt: isoOffsetDays(-6),
       },
       {
@@ -276,8 +310,10 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         originalFilename: 'guia-algoritmos-ed-v1.0.pdf',
         versionLabel: 'v1.0',
         discipline: 'Engenharia Informática',
+        organizationId: ISK_ORG_ID,
         departmentId: DEPT_ENG_ID,
         isOfficial: true,
+        createdAt: isoOffsetDays(-10),
         updatedAt: isoOffsetDays(-5),
       },
     ],
@@ -464,6 +500,31 @@ async function supabaseRestInsert<T>(table: string, payload: unknown): Promise<T
   }
 }
 
+async function supabaseRestPatch<T>(
+  tableAndQuery: string,
+  payload: unknown,
+): Promise<T[] | null> {
+  const cfg = getSupabaseServiceConfig();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/${tableAndQuery}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: cfg.serviceRoleKey,
+        Authorization: `Bearer ${cfg.serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as unknown;
+    return Array.isArray(json) ? (json as T[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
   if (!isDatabaseReady()) return null;
   try {
@@ -495,7 +556,7 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           supervisor_id: string | null;
           is_active: boolean;
           joined_at: string;
-        }>('SELECT id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at FROM public.organization_members WHERE is_active = TRUE'),
+        }>('SELECT id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at FROM public.organization_members ORDER BY joined_at ASC'),
         dbQuery<{
           id: string;
           organization_id: string;
@@ -537,10 +598,12 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           original_filename: string;
           version_label: string | null;
           discipline: string;
+          organization_id: string | null;
           department_id: string | null;
           is_official: boolean | null;
+          created_at: string;
           updated_at: string;
-        }>('SELECT id, title, original_filename, version_label, discipline, department_id, is_official, updated_at FROM public.documents WHERE is_official = TRUE ORDER BY updated_at DESC LIMIT 500'),
+        }>('SELECT id, title, original_filename, version_label, discipline, organization_id, department_id, is_official, created_at, updated_at FROM public.documents WHERE organization_id IS NOT NULL ORDER BY updated_at DESC LIMIT 500'),
         dbQuery<{ id: string; name: string; email: string }>(
           'SELECT id, name, email FROM public.users',
         ),
@@ -620,8 +683,10 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
         originalFilename: r.original_filename,
         versionLabel: r.version_label || 'v1.0',
         discipline: r.discipline || 'Geral',
+        organizationId: r.organization_id,
         departmentId: r.department_id,
-        isOfficial: Boolean(r.is_official ?? true),
+        isOfficial: Boolean(r.is_official ?? false),
+        createdAt: new Date(r.created_at).toISOString(),
         updatedAt: new Date(r.updated_at).toISOString(),
       })),
       usersById,
@@ -638,11 +703,13 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
   const [orgs, depts, members, missions, progress, events, docs, users] = await Promise.all([
     supabaseRestGet<Record<string, unknown>>('organizations?is_active=eq.true&order=created_at.asc'),
     supabaseRestGet<Record<string, unknown>>('departments?is_active=eq.true&order=name.asc'),
-    supabaseRestGet<Record<string, unknown>>('organization_members?is_active=eq.true'),
+    supabaseRestGet<Record<string, unknown>>('organization_members?order=joined_at.asc'),
     supabaseRestGet<Record<string, unknown>>('missions?is_active=eq.true&order=created_at.desc'),
     supabaseRestGet<Record<string, unknown>>('mission_progress'),
     supabaseRestGet<Record<string, unknown>>('department_learning_events?order=created_at.desc&limit=2000'),
-    supabaseRestGet<Record<string, unknown>>('documents?is_official=eq.true&order=updated_at.desc&limit=500'),
+    supabaseRestGet<Record<string, unknown>>(
+      'documents?organization_id=not.is.null&order=updated_at.desc&limit=500',
+    ),
     supabaseRestGet<Record<string, unknown>>('users?select=id,name,email'),
   ]);
 
@@ -728,8 +795,10 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
       originalFilename: String(r.original_filename ?? ''),
       versionLabel: String(r.version_label ?? 'v1.0'),
       discipline: String(r.discipline ?? 'Geral'),
+      organizationId: r.organization_id ? String(r.organization_id) : null,
       departmentId: r.department_id ? String(r.department_id) : null,
-      isOfficial: Boolean(r.is_official ?? true),
+      isOfficial: Boolean(r.is_official ?? false),
+      createdAt: String(r.created_at ?? r.updated_at ?? new Date().toISOString()),
       updatedAt: String(r.updated_at ?? new Date().toISOString()),
     })),
     usersById,
@@ -774,6 +843,23 @@ function canViewAlertsRole(role: OrgMemberRole): boolean {
     role === 'org_admin' ||
     role === 'owner' ||
     role === 'analyst' ||
+    role === 'dept_manager' ||
+    role === 'dept_supervisor'
+  );
+}
+
+function canManageTeamRole(role: OrgMemberRole): boolean {
+  return role === 'org_admin' || role === 'owner' || role === 'dept_manager';
+}
+
+function canCreateDepartmentsRole(role: OrgMemberRole): boolean {
+  return role === 'org_admin' || role === 'owner';
+}
+
+function canManageLibraryRole(role: OrgMemberRole): boolean {
+  return (
+    role === 'org_admin' ||
+    role === 'owner' ||
     role === 'dept_manager' ||
     role === 'dept_supervisor'
   );
@@ -920,6 +1006,9 @@ export async function getInstitutionalContextForUser(
       canViewExecutive: false,
       canManageMissions: false,
       canViewAlerts: false,
+      canManageTeam: false,
+      canCreateDepartments: false,
+      canManageLibrary: false,
     };
   }
 
@@ -946,6 +1035,9 @@ export async function getInstitutionalContextForUser(
     canViewExecutive: isExecutiveRole(activeMembership.role),
     canManageMissions: canCreateMissionRole(activeMembership.role),
     canViewAlerts: canViewAlertsRole(activeMembership.role),
+    canManageTeam: canManageTeamRole(activeMembership.role),
+    canCreateDepartments: canCreateDepartmentsRole(activeMembership.role),
+    canManageLibrary: canManageLibraryRole(activeMembership.role),
   };
 }
 
@@ -1408,10 +1500,15 @@ export async function listOfficialDocumentsForOrg(
   );
 
   return dataset.officialDocuments.filter((doc) => {
+    // Screen 4 (+ Nova Missão) & member docs MUST strictly show only active official docs
     if (!doc.isOfficial) return false;
+    if (doc.organizationId && doc.organizationId !== organizationId) return false;
+    if (!doc.organizationId && doc.departmentId && !orgDeptIds.has(doc.departmentId)) return false;
     if (doc.departmentId && !orgDeptIds.has(doc.departmentId)) return false;
-    if (departmentId && doc.departmentId && doc.departmentId !== departmentId) return false;
-    if (!isExecutiveRole(membership.role) && membership.departmentId && doc.departmentId) {
+    if (departmentId) {
+      return doc.departmentId === departmentId;
+    }
+    if (!isExecutiveRole(membership.role) && membership.departmentId) {
       return doc.departmentId === membership.departmentId;
     }
     return true;
@@ -1824,3 +1921,1249 @@ export async function createOrganizationForNewAdmin(input: {
     role: 'org_admin',
   };
 }
+
+// ============================================================================
+// PHASE 2: Governance — Screen 5 (Team & Departments) & Screen 6 (Official Library)
+// ============================================================================
+
+function buildSlugBase(name: string): string {
+  return (
+    name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'departamento'
+  );
+}
+
+function buildTeamMemberRow(
+  dataset: InstitutionalDataset,
+  member: MemberRecord,
+  viewerRole: OrgMemberRole,
+  viewerUserId: string,
+  activeAdminCount: number,
+  deptById: Map<string, DeptRecord>,
+): InstitutionalTeamMemberRow {
+  const u = resolveUserLite(dataset, member.userId);
+  const dept = member.departmentId ? deptById.get(member.departmentId) ?? null : null;
+  const supervisorName = member.supervisorId
+    ? resolveUserLite(dataset, member.supervisorId).name
+    : null;
+
+  const targetIsOrgAdmin = member.role === 'org_admin' || member.role === 'owner';
+  const isLastActiveAdmin = targetIsOrgAdmin && member.isActive && activeAdminCount <= 1;
+  const canToggleStatus =
+    !isLastActiveAdmin &&
+    (canCreateDepartmentsRole(viewerRole) ||
+      (viewerRole === 'dept_manager' &&
+        (member.role === 'dept_supervisor' || member.role === 'member') &&
+        member.userId !== viewerUserId));
+
+  return {
+    membershipId: member.id,
+    userId: member.userId,
+    name: u.name,
+    email: u.email,
+    role: member.role,
+    departmentId: member.departmentId,
+    departmentName: dept?.name ?? null,
+    supervisorId: member.supervisorId,
+    supervisorName,
+    isActive: member.isActive,
+    joinedAt: member.joinedAt,
+    canToggleStatus,
+  };
+}
+
+export async function getInstitutionalTeamManagement(
+  user: UserProfile,
+  organizationId: string,
+): Promise<InstitutionalTeamManagementResponse> {
+  const { dataset } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canManageTeamRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'TEAM_MANAGEMENT_FORBIDDEN',
+      title: 'Acesso restrito à gestão de equipa',
+      detail: 'Apenas administradores da organização e gestores de departamento podem aceder à gestão de equipa.',
+    });
+  }
+
+  const org = dataset.organizations.find((o) => o.id === organizationId && o.isActive);
+  if (!org) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'ORGANIZATION_NOT_FOUND',
+      title: 'Organização não encontrada',
+      detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const isOrgAdmin = canCreateDepartmentsRole(membership.role);
+  const orgDepts = dataset.departments.filter(
+    (d) => d.organizationId === organizationId && d.isActive,
+  );
+  const deptById = new Map(orgDepts.map((d) => [d.id, d]));
+
+  const allOrgMembers = dataset.members.filter((m) => m.organizationId === organizationId);
+  const activeCount = allOrgMembers.filter((m) => m.isActive).length;
+  const revokedCount = allOrgMembers.filter((m) => !m.isActive).length;
+  const activeAdminCount = allOrgMembers.filter(
+    (m) => m.isActive && (m.role === 'org_admin' || m.role === 'owner'),
+  ).length;
+
+  const visibleDepts = isOrgAdmin
+    ? orgDepts
+    : orgDepts.filter((d) => d.id === membership.departmentId);
+
+  const visibleMembers = isOrgAdmin
+    ? allOrgMembers
+    : allOrgMembers.filter((m) => m.departmentId === membership.departmentId);
+
+  const departments: InstitutionalDepartmentSummary[] = visibleDepts.map((dept) => {
+    const deptMembers = allOrgMembers.filter((m) => m.departmentId === dept.id);
+    const managerName = dept.managerUserId
+      ? resolveUserLite(dataset, dept.managerUserId).name
+      : deptMembers.find((m) => m.isActive && m.role === 'dept_manager')
+        ? resolveUserLite(
+            dataset,
+            deptMembers.find((m) => m.isActive && m.role === 'dept_manager')!.userId,
+          ).name
+        : null;
+    return {
+      id: dept.id,
+      name: dept.name,
+      slug: dept.slug,
+      managerUserId: dept.managerUserId,
+      managerName,
+      activeMembersCount: deptMembers.filter((m) => m.isActive).length,
+      revokedMembersCount: deptMembers.filter((m) => !m.isActive).length,
+    };
+  });
+
+  const supervisors: InstitutionalSupervisorOption[] = visibleMembers
+    .filter(
+      (m) =>
+        m.isActive &&
+        (m.role === 'dept_supervisor' || m.role === 'dept_manager' || m.role === 'org_admin' || m.role === 'owner'),
+    )
+    .map((m) => {
+      const u = resolveUserLite(dataset, m.userId);
+      return {
+        userId: m.userId,
+        name: u.name,
+        email: u.email,
+        role: m.role,
+        departmentId: m.departmentId,
+      };
+    });
+
+  const members: InstitutionalTeamMemberRow[] = visibleMembers
+    .map((m) =>
+      buildTeamMemberRow(dataset, m, membership.role, user.id, activeAdminCount, deptById),
+    )
+    .sort((a, b) => {
+      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+      return a.name.localeCompare(b.name, 'pt');
+    });
+
+  return {
+    organizationId: org.id,
+    organizationName: org.name,
+    orgType: org.orgType,
+    planTier: org.planTier,
+    viewerRole: membership.role,
+    viewerDepartmentId: membership.departmentId,
+    canCreateDepartments: isOrgAdmin,
+    assignableRoles: isOrgAdmin
+      ? ['org_admin', 'dept_manager', 'dept_supervisor', 'member']
+      : ['dept_supervisor', 'member'],
+    seats: {
+      activeCount,
+      revokedCount,
+      maxSeats: org.maxSeats,
+      availableSeats: Math.max(0, org.maxSeats - activeCount),
+    },
+    departments,
+    supervisors,
+    members,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export async function createInstitutionalDepartment(
+  user: UserProfile,
+  organizationId: string,
+  input: CreateDepartmentInput,
+): Promise<CreateDepartmentResponse> {
+  const { dataset, source } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canCreateDepartmentsRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'DEPARTMENT_CREATE_FORBIDDEN',
+      title: 'Apenas administradores podem criar departamentos',
+      detail: 'Apenas o administrador da organização pode criar novos departamentos.',
+    });
+  }
+
+  const cleanName = input.name.trim().slice(0, 100);
+  if (cleanName.length < 2) {
+    throw new ApiProblemError({
+      status: 422,
+      code: 'INVALID_DEPARTMENT_NAME',
+      title: 'Nome de departamento inválido',
+      detail: 'Indique um nome com pelo menos 2 caracteres.',
+      errors: [{ field: 'name', message: 'Nome do departamento obrigatório.' }],
+    });
+  }
+
+  const existingDepts = dataset.departments.filter(
+    (d) => d.organizationId === organizationId && d.isActive,
+  );
+  if (existingDepts.some((d) => d.name.toLowerCase() === cleanName.toLowerCase())) {
+    throw new ApiProblemError({
+      status: 409,
+      code: 'DEPARTMENT_ALREADY_EXISTS',
+      title: 'Departamento já existente',
+      detail: `Já existe um departamento com o nome "${cleanName}" nesta organização.`,
+    });
+  }
+
+  const baseSlug = buildSlugBase(cleanName);
+  const slugConflict = existingDepts.some((d) => d.slug === baseSlug);
+  const slug = slugConflict ? `${baseSlug}-${crypto.randomBytes(2).toString('hex')}` : baseSlug;
+  const deptId = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  if (source === 'postgres' && isDatabaseReady()) {
+    await dbQuery(
+      `INSERT INTO public.departments (id, organization_id, name, slug, manager_user_id, is_active, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, NULL, TRUE, $5::timestamptz, $5::timestamptz)`,
+      [deptId, organizationId, cleanName, slug, now],
+    );
+  } else if (source === 'supabase_rest') {
+    const inserted = await supabaseRestInsert('departments', {
+      id: deptId,
+      organization_id: organizationId,
+      name: cleanName,
+      slug,
+      manager_user_id: null,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+    });
+    if (!inserted) {
+      throw new ApiProblemError({
+        status: 500,
+        code: 'DEPARTMENT_PERSIST_FAILED',
+        title: 'Falha ao criar departamento',
+        detail: 'Não foi possível guardar o novo departamento no Supabase. Tente novamente.',
+      });
+    }
+  } else {
+    const mem = getMemoryDataset();
+    mem.departments.push({
+      id: deptId,
+      organizationId,
+      name: cleanName,
+      slug,
+      managerUserId: null,
+      isActive: true,
+    });
+  }
+
+  return {
+    department: {
+      id: deptId,
+      name: cleanName,
+      slug,
+      managerUserId: null,
+      managerName: null,
+      activeMembersCount: 0,
+      revokedMembersCount: 0,
+    },
+  };
+}
+
+export async function addInstitutionalMember(
+  user: UserProfile,
+  organizationId: string,
+  input: AddOrganizationMemberInput,
+): Promise<AddOrganizationMemberResponse> {
+  const { dataset, source } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canManageTeamRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'MEMBER_ADD_FORBIDDEN',
+      title: 'Sem permissão para adicionar membros',
+      detail: 'Apenas administradores e gestores de departamento podem adicionar membros.',
+    });
+  }
+
+  const org = dataset.organizations.find((o) => o.id === organizationId && o.isActive);
+  if (!org) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'ORGANIZATION_NOT_FOUND',
+      title: 'Organização não encontrada',
+      detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const isOrgAdmin = canCreateDepartmentsRole(membership.role);
+  const targetRole = input.role;
+
+  // Enforce strict role hierarchy for dept_manager
+  if (!isOrgAdmin && (targetRole === 'org_admin' || targetRole === 'dept_manager')) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'ROLE_ASSIGNMENT_FORBIDDEN',
+      title: 'Papel não autorizado',
+      detail: 'Gestores de departamento só podem adicionar supervisores ou membros no seu departamento.',
+    });
+  }
+
+  if (!isOrgAdmin && input.departmentId && input.departmentId !== membership.departmentId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      title: 'Acesso restrito ao seu departamento',
+      detail: 'Só pode adicionar membros ao departamento que gere.',
+    });
+  }
+
+  const resolvedDepartmentId = isOrgAdmin
+    ? input.departmentId || null
+    : membership.departmentId;
+
+  if (targetRole !== 'org_admin' && !resolvedDepartmentId) {
+    throw new ApiProblemError({
+      status: 422,
+      code: 'DEPARTMENT_REQUIRED',
+      title: 'Departamento obrigatório',
+      detail: 'Seleccione um departamento para este membro.',
+      errors: [{ field: 'departmentId', message: 'Seleccione um departamento.' }],
+    });
+  }
+
+  if (resolvedDepartmentId) {
+    const dept = dataset.departments.find(
+      (d) => d.id === resolvedDepartmentId && d.organizationId === organizationId && d.isActive,
+    );
+    if (!dept) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'DEPARTMENT_NOT_FOUND',
+        title: 'Departamento não encontrado',
+        detail: 'O departamento seleccionado não pertence a esta organização.',
+      });
+    }
+    if (!isOrgAdmin && resolvedDepartmentId !== membership.departmentId) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'CROSS_DEPARTMENT_FORBIDDEN',
+        title: 'Acesso restrito ao seu departamento',
+        detail: 'Só pode adicionar membros ao departamento que gere.',
+      });
+    }
+  }
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const cleanName = input.name.trim().slice(0, 120);
+
+  // Resolve supervisorId when role === 'member'
+  let resolvedSupervisorId: string | null = null;
+  if (targetRole === 'member' && input.supervisorId) {
+    const supMember = dataset.members.find(
+      (m) =>
+        m.organizationId === organizationId &&
+        m.userId === input.supervisorId &&
+        m.isActive &&
+        (m.role === 'dept_supervisor' || m.role === 'dept_manager' || m.role === 'org_admin' || m.role === 'owner'),
+    );
+    if (!supMember) {
+      throw new ApiProblemError({
+        status: 400,
+        code: 'INVALID_SUPERVISOR',
+        title: 'Supervisor inválido',
+        detail: 'O supervisor seleccionado não está activo nesta organização.',
+      });
+    }
+    resolvedSupervisorId = supMember.userId;
+  }
+
+  // Locate existing user by email (in dataset, PG, Supabase REST, or memory store)
+  let targetUserId: string | null = null;
+  let targetUserName = cleanName;
+  let createdNewUserAccount = false;
+
+  for (const u of dataset.usersById.values()) {
+    if (u.email.trim().toLowerCase() === normalizedEmail) {
+      targetUserId = u.id;
+      targetUserName = u.name || cleanName;
+      break;
+    }
+  }
+
+  if (!targetUserId) {
+    const storeUser = foundationStore.userRepo.findByEmail(normalizedEmail);
+    if (storeUser) {
+      targetUserId = storeUser.id;
+      targetUserName = storeUser.name || cleanName;
+    }
+  }
+
+  const now = new Date().toISOString();
+
+  // Check if already a member of this organization
+  const existingMembership = targetUserId
+    ? dataset.members.find(
+        (m) => m.organizationId === organizationId && m.userId === targetUserId,
+      )
+    : undefined;
+
+  const activeSeatsCount = dataset.members.filter(
+    (m) => m.organizationId === organizationId && m.isActive,
+  ).length;
+
+  const needsNewSeat = !existingMembership || !existingMembership.isActive;
+  if (needsNewSeat && activeSeatsCount >= org.maxSeats) {
+    throw new ApiProblemError({
+      status: 409,
+      code: 'SEAT_LIMIT_REACHED',
+      title: 'Limite de lugares atingido',
+      detail: `A organização atingiu o limite de ${org.maxSeats} lugares activos. Revogue um acesso inactivo ou solicite reforço de lugares.`,
+    });
+  }
+
+  if (existingMembership && existingMembership.isActive) {
+    throw new ApiProblemError({
+      status: 409,
+      code: 'MEMBER_ALREADY_ACTIVE',
+      title: 'Utilizador já é membro activo',
+      detail: `O e-mail ${normalizedEmail} já possui vínculo activo nesta organização.`,
+    });
+  }
+
+  if (!targetUserId) {
+    targetUserId = `usr_inst_${crypto.randomBytes(8).toString('hex')}`;
+    createdNewUserAccount = true;
+    const baseRole = targetRole === 'member' ? 'student' : 'researcher';
+
+    if (source === 'postgres' && isDatabaseReady()) {
+      await dbQuery(
+        `INSERT INTO public.users (
+          id, email, name, role, profile_type, institution, course_or_focus,
+          onboarding_completed, onboarding_step, onboarding_data, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, 'professional', $5, $6, TRUE, 5, '{"profileType":"professional","completed":true}'::jsonb, $7::timestamptz, $7::timestamptz)
+        ON CONFLICT (email) DO NOTHING`,
+        [
+          targetUserId,
+          normalizedEmail,
+          cleanName,
+          baseRole,
+          org.name,
+          resolvedDepartmentId
+            ? dataset.departments.find((d) => d.id === resolvedDepartmentId)?.name ?? org.name
+            : org.name,
+          now,
+        ],
+      );
+      const lookup = await dbQuery<{ id: string; name: string }>(
+        'SELECT id, name FROM public.users WHERE lower(email) = lower($1) LIMIT 1',
+        [normalizedEmail],
+      );
+      if (lookup.rows[0]) {
+        targetUserId = lookup.rows[0].id;
+        targetUserName = lookup.rows[0].name;
+      }
+    } else if (source === 'supabase_rest') {
+      const existingRest = await supabaseRestGet<{ id: string; name: string }>(
+        `users?email=eq.${encodeURIComponent(normalizedEmail)}&select=id,name&limit=1`,
+      );
+      if (existingRest && existingRest[0]) {
+        targetUserId = existingRest[0].id;
+        targetUserName = existingRest[0].name || cleanName;
+        createdNewUserAccount = false;
+      } else {
+        const userIns = await supabaseRestInsert('users', {
+          id: targetUserId,
+          email: normalizedEmail,
+          name: cleanName,
+          role: baseRole,
+          profile_type: 'professional',
+          institution: org.name,
+          onboarding_completed: true,
+          onboarding_step: 5,
+          onboarding_data: { profileType: 'professional', completed: true },
+          created_at: now,
+          updated_at: now,
+        });
+        if (!userIns) {
+          throw new ApiProblemError({
+            status: 500,
+            code: 'USER_PROVISION_FAILED',
+            title: 'Falha ao registar utilizador',
+            detail: 'Não foi possível criar o registo do utilizador no Supabase.',
+          });
+        }
+      }
+    } else {
+      const onboarding = createDefaultOnboardingState('professional');
+      onboarding.status = 'completed';
+      onboarding.currentStep = 5;
+      onboarding.completedAt = now;
+      foundationStore.userRepo.upsert({
+        id: targetUserId,
+        name: cleanName,
+        email: normalizedEmail,
+        role: baseRole,
+        profileType: 'professional',
+        institution: org.name,
+        preferences: { ...DEFAULT_USER_PREFERENCES },
+        safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
+        onboarding,
+        onboardingCompleted: true,
+        onboardingStep: 5,
+        onboardingData: onboarding,
+        welcomeCardSeen: true,
+        createdAt: now,
+      });
+      getMemoryDataset().usersById.set(targetUserId, {
+        id: targetUserId,
+        name: cleanName,
+        email: normalizedEmail,
+      });
+    }
+  }
+
+  const membershipId = existingMembership?.id ?? crypto.randomUUID();
+
+  if (source === 'postgres' && isDatabaseReady()) {
+    await dbQuery(
+      `INSERT INTO public.organization_members (
+         id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7::timestamptz, $7::timestamptz)
+       ON CONFLICT (organization_id, user_id)
+       DO UPDATE SET
+         department_id = EXCLUDED.department_id,
+         role = EXCLUDED.role,
+         supervisor_id = EXCLUDED.supervisor_id,
+         is_active = TRUE,
+         updated_at = EXCLUDED.updated_at`,
+      [
+        membershipId,
+        organizationId,
+        resolvedDepartmentId,
+        targetUserId,
+        targetRole,
+        resolvedSupervisorId,
+        now,
+      ],
+    );
+  } else if (source === 'supabase_rest') {
+    if (existingMembership) {
+      const patched = await supabaseRestPatch(
+        `organization_members?id=eq.${encodeURIComponent(membershipId)}&organization_id=eq.${encodeURIComponent(organizationId)}`,
+        {
+          department_id: resolvedDepartmentId,
+          role: targetRole,
+          supervisor_id: resolvedSupervisorId,
+          is_active: true,
+          updated_at: now,
+        },
+      );
+      if (!patched) {
+        throw new ApiProblemError({
+          status: 500,
+          code: 'MEMBER_PERSIST_FAILED',
+          title: 'Falha ao actualizar membro',
+          detail: 'Não foi possível reativar/actualizar o membro no Supabase.',
+        });
+      }
+    } else {
+      const inserted = await supabaseRestInsert('organization_members', {
+        id: membershipId,
+        organization_id: organizationId,
+        department_id: resolvedDepartmentId,
+        user_id: targetUserId,
+        role: targetRole,
+        supervisor_id: resolvedSupervisorId,
+        is_active: true,
+        joined_at: now,
+        updated_at: now,
+      });
+      if (!inserted) {
+        throw new ApiProblemError({
+          status: 500,
+          code: 'MEMBER_PERSIST_FAILED',
+          title: 'Falha ao adicionar membro',
+          detail: 'Não foi possível gravar o novo membro no Supabase.',
+        });
+      }
+    }
+  } else {
+    const mem = getMemoryDataset();
+    if (existingMembership) {
+      const idx = mem.members.findIndex((m) => m.id === existingMembership.id);
+      if (idx >= 0) {
+        mem.members[idx] = {
+          ...mem.members[idx],
+          departmentId: resolvedDepartmentId,
+          role: targetRole,
+          supervisorId: resolvedSupervisorId,
+          isActive: true,
+        };
+      }
+    } else {
+      mem.members.push({
+        id: membershipId,
+        organizationId,
+        departmentId: resolvedDepartmentId,
+        userId: targetUserId,
+        role: targetRole,
+        supervisorId: resolvedSupervisorId,
+        isActive: true,
+        joinedAt: now,
+      });
+    }
+    mem.usersById.set(targetUserId, {
+      id: targetUserId,
+      name: targetUserName,
+      email: normalizedEmail,
+    });
+  }
+
+  const deptById = new Map(
+    dataset.departments
+      .filter((d) => d.organizationId === organizationId)
+      .map((d) => [d.id, d]),
+  );
+  const newMemberRec: MemberRecord = {
+    id: membershipId,
+    organizationId,
+    departmentId: resolvedDepartmentId,
+    userId: targetUserId,
+    role: targetRole,
+    supervisorId: resolvedSupervisorId,
+    isActive: true,
+    joinedAt: existingMembership?.joinedAt ?? now,
+  };
+  dataset.usersById.set(targetUserId, {
+    id: targetUserId,
+    name: targetUserName,
+    email: normalizedEmail,
+  });
+
+  const activeAdminCount =
+    dataset.members.filter(
+      (m) => m.organizationId === organizationId && m.isActive && (m.role === 'org_admin' || m.role === 'owner'),
+    ).length + (targetRole === 'org_admin' ? 1 : 0);
+
+  return {
+    member: buildTeamMemberRow(
+      dataset,
+      newMemberRec,
+      membership.role,
+      user.id,
+      activeAdminCount,
+      deptById,
+    ),
+    createdNewUserAccount,
+    activeSeatsCount: activeSeatsCount + (needsNewSeat ? 1 : 0),
+    maxSeats: org.maxSeats,
+  };
+}
+
+export async function updateInstitutionalMemberStatus(
+  user: UserProfile,
+  organizationId: string,
+  membershipId: string,
+  isActive: boolean,
+): Promise<UpdateMemberStatusResponse> {
+  const { dataset, source } = await resolveDataset();
+  const actorMembership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canManageTeamRole(actorMembership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'MEMBER_STATUS_FORBIDDEN',
+      title: 'Sem permissão para alterar acessos',
+      detail: 'Apenas administradores e gestores de departamento podem revogar ou reativar acessos.',
+    });
+  }
+
+  const org = dataset.organizations.find((o) => o.id === organizationId && o.isActive);
+  if (!org) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'ORGANIZATION_NOT_FOUND',
+      title: 'Organização não encontrada',
+      detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const target = dataset.members.find(
+    (m) => m.id === membershipId && m.organizationId === organizationId,
+  );
+  if (!target) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'MEMBERSHIP_NOT_FOUND',
+      title: 'Membro não encontrado',
+      detail: 'O vínculo de membro solicitado não existe nesta organização.',
+    });
+  }
+
+  const isOrgAdmin = canCreateDepartmentsRole(actorMembership.role);
+  if (!isOrgAdmin) {
+    if (
+      target.departmentId !== actorMembership.departmentId ||
+      target.role === 'org_admin' ||
+      target.role === 'owner' ||
+      target.role === 'dept_manager'
+    ) {
+      throw new ApiProblemError({
+        status: 403,
+        code: 'MEMBER_SCOPE_FORBIDDEN',
+        title: 'Acção fora do seu departamento ou hierarquia',
+        detail: 'Gestores só podem revogar ou reativar supervisores e membros do seu departamento.',
+      });
+    }
+  }
+
+  const orgMembers = dataset.members.filter((m) => m.organizationId === organizationId);
+  const activeCount = orgMembers.filter((m) => m.isActive).length;
+  const activeAdmins = orgMembers.filter(
+    (m) => m.isActive && (m.role === 'org_admin' || m.role === 'owner'),
+  );
+
+  // Prevent locking out the organization by revoking the last active org_admin
+  if (
+    !isActive &&
+    target.isActive &&
+    (target.role === 'org_admin' || target.role === 'owner') &&
+    activeAdmins.length <= 1
+  ) {
+    throw new ApiProblemError({
+      status: 409,
+      code: 'LAST_ADMIN_LOCKOUT',
+      title: 'Não é possível revogar o último administrador activo',
+      detail: 'Atribua outro administrador activo antes de revogar este acesso.',
+    });
+  }
+
+  // Enforce seat cap on reactivation
+  if (isActive && !target.isActive && activeCount >= org.maxSeats) {
+    throw new ApiProblemError({
+      status: 409,
+      code: 'SEAT_LIMIT_REACHED',
+      title: 'Limite de lugares atingido',
+      detail: `Não há lugares livres (${activeCount}/${org.maxSeats}). Revogue outro membro antes de reativar este acesso.`,
+    });
+  }
+
+  const now = new Date().toISOString();
+
+  if (source === 'postgres' && isDatabaseReady()) {
+    await dbQuery(
+      `UPDATE public.organization_members
+       SET is_active = $1, updated_at = $2::timestamptz
+       WHERE id = $3 AND organization_id = $4`,
+      [isActive, now, membershipId, organizationId],
+    );
+  } else if (source === 'supabase_rest') {
+    const patched = await supabaseRestPatch(
+      `organization_members?id=eq.${encodeURIComponent(membershipId)}&organization_id=eq.${encodeURIComponent(organizationId)}`,
+      { is_active: isActive, updated_at: now },
+    );
+    if (!patched) {
+      throw new ApiProblemError({
+        status: 500,
+        code: 'MEMBER_STATUS_PERSIST_FAILED',
+        title: 'Falha ao actualizar estado do membro',
+        detail: 'Não foi possível actualizar o acesso no Supabase.',
+      });
+    }
+  } else {
+    const mem = getMemoryDataset();
+    const row = mem.members.find((m) => m.id === membershipId && m.organizationId === organizationId);
+    if (row) row.isActive = isActive;
+  }
+
+  const nextActiveCount =
+    target.isActive === isActive ? activeCount : activeCount + (isActive ? 1 : -1);
+  const nextActiveAdminCount =
+    target.role === 'org_admin' || target.role === 'owner'
+      ? activeAdmins.length + (target.isActive === isActive ? 0 : isActive ? 1 : -1)
+      : activeAdmins.length;
+
+  const deptById = new Map(
+    dataset.departments
+      .filter((d) => d.organizationId === organizationId)
+      .map((d) => [d.id, d]),
+  );
+
+  const updatedMemberRec: MemberRecord = { ...target, isActive };
+  return {
+    member: buildTeamMemberRow(
+      dataset,
+      updatedMemberRec,
+      actorMembership.role,
+      user.id,
+      nextActiveAdminCount,
+      deptById,
+    ),
+    activeSeatsCount: nextActiveCount,
+    maxSeats: org.maxSeats,
+  };
+}
+
+function buildLibraryDocumentRow(
+  doc: OfficialDocumentOption,
+  deptById: Map<string, DeptRecord>,
+  missionCountByDocId: Map<string, number>,
+): InstitutionalLibraryDocumentRow {
+  const deptName = doc.departmentId
+    ? deptById.get(doc.departmentId)?.name ?? doc.discipline ?? 'Geral'
+    : doc.discipline || 'Organização';
+  return {
+    id: doc.id,
+    title: doc.title,
+    originalFilename: doc.originalFilename,
+    departmentId: doc.departmentId,
+    departmentName: deptName,
+    versionLabel: doc.versionLabel || 'v1.0',
+    isOfficial: Boolean(doc.isOfficial),
+    associatedMissionsCount: missionCountByDocId.get(doc.id) ?? 0,
+    uploadedAt: doc.createdAt ?? doc.updatedAt,
+    updatedAt: doc.updatedAt,
+  };
+}
+
+export async function getInstitutionalLibrary(
+  user: UserProfile,
+  organizationId: string,
+  requestedDepartmentId?: string,
+): Promise<InstitutionalLibraryResponse> {
+  const { dataset } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canManageLibraryRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'LIBRARY_MANAGEMENT_FORBIDDEN',
+      title: 'Acesso restrito à Biblioteca Oficial',
+      detail: 'Apenas administradores, gestores e supervisores podem gerir a Biblioteca Oficial.',
+    });
+  }
+
+  const org = dataset.organizations.find((o) => o.id === organizationId && o.isActive);
+  if (!org) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'ORGANIZATION_NOT_FOUND',
+      title: 'Organização não encontrada',
+      detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const isOrgAdmin = isExecutiveRole(membership.role);
+  if (!isOrgAdmin && requestedDepartmentId && requestedDepartmentId !== membership.departmentId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      title: 'Acesso restrito ao seu departamento',
+      detail: 'Só pode consultar os manuais oficiais do seu departamento.',
+    });
+  }
+
+  const orgDepts = dataset.departments.filter(
+    (d) => d.organizationId === organizationId && d.isActive,
+  );
+  const deptById = new Map(orgDepts.map((d) => [d.id, d]));
+  const orgDeptIds = new Set(orgDepts.map((d) => d.id));
+
+  const accessibleDepartments: InstitutionalDepartmentOption[] = isOrgAdmin
+    ? orgDepts.map((d) => ({ id: d.id, name: d.name, slug: d.slug }))
+    : orgDepts
+        .filter((d) => d.id === membership.departmentId)
+        .map((d) => ({ id: d.id, name: d.name, slug: d.slug }));
+
+  const missionCountByDocId = new Map<string, number>();
+  for (const m of dataset.missions) {
+    if (m.organizationId !== organizationId) continue;
+    missionCountByDocId.set(m.documentId, (missionCountByDocId.get(m.documentId) ?? 0) + 1);
+  }
+
+  const effectiveDeptFilter = isOrgAdmin ? requestedDepartmentId ?? null : membership.departmentId;
+
+  const scopedDocs = dataset.officialDocuments.filter((doc) => {
+    const belongsToOrg =
+      doc.organizationId === organizationId ||
+      (!doc.organizationId && Boolean(doc.departmentId && orgDeptIds.has(doc.departmentId)));
+    if (!belongsToOrg) return false;
+    if (effectiveDeptFilter) {
+      return doc.departmentId === effectiveDeptFilter;
+    }
+    return true;
+  });
+
+  const documents = scopedDocs
+    .map((doc) => buildLibraryDocumentRow(doc, deptById, missionCountByDocId))
+    .sort((a, b) => {
+      if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
+      return new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime();
+    });
+
+  const officialCount = documents.filter((d) => d.isOfficial).length;
+  return {
+    organizationId: org.id,
+    organizationName: org.name,
+    orgType: org.orgType,
+    viewerRole: membership.role,
+    accessibleDepartments,
+    documents,
+    counts: {
+      total: documents.length,
+      official: officialCount,
+      archived: documents.length - officialCount,
+    },
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export async function uploadOfficialManual(
+  user: UserProfile,
+  organizationId: string,
+  input: {
+    title: string;
+    departmentId: string;
+    versionLabel: string;
+    originalFilename?: string;
+    fileBuffer?: Buffer;
+    mimeType?: string;
+    summaryText?: string;
+  },
+): Promise<UploadOfficialManualResponse> {
+  const { dataset, source } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canManageLibraryRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'MANUAL_UPLOAD_FORBIDDEN',
+      title: 'Sem permissão para carregar manuais oficiais',
+      detail: 'Apenas administradores, gestores e supervisores podem publicar manuais oficiais.',
+    });
+  }
+
+  const isOrgAdmin = isExecutiveRole(membership.role);
+  if (!isOrgAdmin && input.departmentId !== membership.departmentId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      title: 'Acesso restrito ao seu departamento',
+      detail: 'Só pode carregar manuais oficiais para o seu departamento.',
+    });
+  }
+
+  const dept = dataset.departments.find(
+    (d) => d.id === input.departmentId && d.organizationId === organizationId && d.isActive,
+  );
+  if (!dept) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'DEPARTMENT_NOT_FOUND',
+      title: 'Departamento não encontrado',
+      detail: 'O departamento seleccionado não existe nesta organização.',
+    });
+  }
+
+  const cleanTitle = input.title.trim().slice(0, 180);
+  const cleanVersion = input.versionLabel.trim().slice(0, 32) || 'v1.0';
+  if (cleanTitle.length < 3) {
+    throw new ApiProblemError({
+      status: 422,
+      code: 'INVALID_MANUAL_TITLE',
+      title: 'Título do manual inválido',
+      detail: 'Indique um título com pelo menos 3 caracteres.',
+    });
+  }
+
+  const docId = `doc_inst_${crypto.randomBytes(6).toString('hex')}`;
+  const slugTitle = buildSlugBase(cleanTitle);
+  const slugVer = cleanVersion.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+  const safeOriginalFilename =
+    input.originalFilename?.trim().replace(/[^a-zA-Z0-9._ -]/g, '').slice(0, 140) ||
+    `${slugTitle}-${slugVer}.pdf`;
+  const storageFilename = `official/${organizationId}/${docId}.pdf`;
+  const now = new Date().toISOString();
+
+  let sizeBytes = 128000;
+  let sha256Prefix = crypto
+    .createHash('sha256')
+    .update(`${organizationId}:${dept.id}:${cleanTitle}:${cleanVersion}:${now}`)
+    .digest('hex')
+    .slice(0, 16);
+
+  // If a real PDF file buffer was uploaded, verify PDF magic bytes and store securely
+  if (input.fileBuffer && input.fileBuffer.length > 0) {
+    const header = input.fileBuffer.subarray(0, 5).toString('ascii');
+    if (header !== '%PDF-') {
+      throw new ApiProblemError({
+        status: 422,
+        code: 'INVALID_PDF_FILE',
+        title: 'Ficheiro PDF inválido',
+        detail: 'Carregue um ficheiro PDF válido para a Biblioteca Oficial.',
+      });
+    }
+    sizeBytes = input.fileBuffer.length;
+    sha256Prefix = crypto
+      .createHash('sha256')
+      .update(input.fileBuffer)
+      .digest('hex')
+      .slice(0, 16);
+
+    await putStorageObject({
+      bucket: 'documents',
+      objectKey: storageFilename,
+      buffer: input.fileBuffer,
+      contentType: 'application/pdf',
+    });
+  }
+
+  const excerptText =
+    input.summaryText?.trim().slice(0, 600) ||
+    `Manual oficial (${cleanVersion}) do departamento ${dept.name}: ${cleanTitle}.`;
+
+  if (source === 'postgres' && isDatabaseReady()) {
+    await dbQuery(
+      `INSERT INTO public.documents (
+        id, owner_id, workspace_id, title, original_filename, format, mime_type,
+        size_bytes, discipline, status, progress, word_count, char_count,
+        excerpt, extracted_text, reading_progress, sha256_prefix, pipeline, storage_filename,
+        is_official, version_label, organization_id, department_id, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, 'pdf', 'application/pdf',
+        $6, $7, 'ready', 100, $8, $9,
+        $10, $10, 0, $11, '[]'::jsonb, $12,
+        TRUE, $13, $14, $15, $16::timestamptz, $16::timestamptz
+      )`,
+      [
+        docId,
+        user.id,
+        `ws_org_${organizationId.slice(0, 8)}`,
+        cleanTitle,
+        safeOriginalFilename,
+        sizeBytes,
+        dept.name,
+        excerptText.split(/\s+/).length,
+        excerptText.length,
+        excerptText,
+        sha256Prefix,
+        storageFilename,
+        cleanVersion,
+        organizationId,
+        dept.id,
+        now,
+      ],
+    );
+  } else if (source === 'supabase_rest') {
+    const inserted = await supabaseRestInsert('documents', {
+      id: docId,
+      owner_id: user.id,
+      workspace_id: `ws_org_${organizationId.slice(0, 8)}`,
+      title: cleanTitle,
+      original_filename: safeOriginalFilename,
+      format: 'pdf',
+      mime_type: 'application/pdf',
+      size_bytes: sizeBytes,
+      discipline: dept.name,
+      status: 'ready',
+      progress: 100,
+      word_count: excerptText.split(/\s+/).length,
+      char_count: excerptText.length,
+      excerpt: excerptText,
+      extracted_text: excerptText,
+      reading_progress: 0,
+      sha256_prefix: sha256Prefix,
+      pipeline: [],
+      storage_filename: storageFilename,
+      is_official: true,
+      version_label: cleanVersion,
+      organization_id: organizationId,
+      department_id: dept.id,
+      created_at: now,
+      updated_at: now,
+    });
+    if (!inserted) {
+      throw new ApiProblemError({
+        status: 500,
+        code: 'MANUAL_PERSIST_FAILED',
+        title: 'Falha ao guardar manual oficial',
+        detail: 'Não foi possível publicar o manual oficial no Supabase.',
+      });
+    }
+  } else {
+    const mem = getMemoryDataset();
+    mem.officialDocuments.unshift({
+      id: docId,
+      title: cleanTitle,
+      originalFilename: safeOriginalFilename,
+      versionLabel: cleanVersion,
+      discipline: dept.name,
+      organizationId,
+      departmentId: dept.id,
+      isOfficial: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  return {
+    document: {
+      id: docId,
+      title: cleanTitle,
+      originalFilename: safeOriginalFilename,
+      departmentId: dept.id,
+      departmentName: dept.name,
+      versionLabel: cleanVersion,
+      isOfficial: true,
+      associatedMissionsCount: 0,
+      uploadedAt: now,
+      updatedAt: now,
+    },
+  };
+}
+
+export async function archiveOfficialManual(
+  user: UserProfile,
+  organizationId: string,
+  docId: string,
+  replacement?: {
+    title?: string;
+    versionLabel?: string;
+    originalFilename?: string;
+    fileBuffer?: Buffer;
+    mimeType?: string;
+  },
+): Promise<ArchiveOfficialManualResponse> {
+  const { dataset, source } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canManageLibraryRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'MANUAL_ARCHIVE_FORBIDDEN',
+      title: 'Sem permissão para arquivar manuais',
+      detail: 'Apenas administradores, gestores e supervisores podem arquivar ou substituir manuais oficiais.',
+    });
+  }
+
+  const orgDepts = dataset.departments.filter(
+    (d) => d.organizationId === organizationId && d.isActive,
+  );
+  const deptById = new Map(orgDepts.map((d) => [d.id, d]));
+  const orgDeptIds = new Set(orgDepts.map((d) => d.id));
+
+  const targetDoc = dataset.officialDocuments.find(
+    (d) =>
+      d.id === docId &&
+      (d.organizationId === organizationId ||
+        (!d.organizationId && Boolean(d.departmentId && orgDeptIds.has(d.departmentId)))),
+  );
+  if (!targetDoc) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'OFFICIAL_DOCUMENT_NOT_FOUND',
+      title: 'Manual oficial não encontrado',
+      detail: 'O documento solicitado não pertence a esta organização.',
+    });
+  }
+
+  const isOrgAdmin = isExecutiveRole(membership.role);
+  if (!isOrgAdmin && targetDoc.departmentId !== membership.departmentId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      title: 'Acesso restrito ao seu departamento',
+      detail: 'Só pode arquivar ou substituir manuais oficiais do seu departamento.',
+    });
+  }
+
+  const now = new Date().toISOString();
+
+  if (source === 'postgres' && isDatabaseReady()) {
+    await dbQuery(
+      `UPDATE public.documents
+       SET is_official = FALSE, updated_at = $1::timestamptz
+       WHERE id = $2 AND organization_id = $3`,
+      [now, docId, organizationId],
+    );
+  } else if (source === 'supabase_rest') {
+    const patched = await supabaseRestPatch(
+      `documents?id=eq.${encodeURIComponent(docId)}&organization_id=eq.${encodeURIComponent(organizationId)}`,
+      { is_official: false, updated_at: now },
+    );
+    if (!patched) {
+      throw new ApiProblemError({
+        status: 500,
+        code: 'MANUAL_ARCHIVE_FAILED',
+        title: 'Falha ao arquivar manual',
+        detail: 'Não foi possível actualizar o estado do documento no Supabase.',
+      });
+    }
+  } else {
+    const mem = getMemoryDataset();
+    const row = mem.officialDocuments.find((d) => d.id === docId);
+    if (row) {
+      row.isOfficial = false;
+      row.updatedAt = now;
+    }
+  }
+
+  let replacementDocument: InstitutionalLibraryDocumentRow | null = null;
+  if (replacement?.versionLabel?.trim() && targetDoc.departmentId) {
+    const uploaded = await uploadOfficialManual(user, organizationId, {
+      title: replacement.title?.trim() || targetDoc.title,
+      departmentId: targetDoc.departmentId,
+      versionLabel: replacement.versionLabel.trim(),
+      originalFilename: replacement.originalFilename,
+      fileBuffer: replacement.fileBuffer,
+      mimeType: replacement.mimeType,
+    });
+    replacementDocument = uploaded.document;
+  }
+
+  const associatedMissionsCount = dataset.missions.filter(
+    (m) => m.organizationId === organizationId && m.documentId === docId,
+  ).length;
+
+  return {
+    archivedDocument: {
+      id: targetDoc.id,
+      title: targetDoc.title,
+      originalFilename: targetDoc.originalFilename,
+      departmentId: targetDoc.departmentId,
+      departmentName: targetDoc.departmentId
+        ? deptById.get(targetDoc.departmentId)?.name ?? targetDoc.discipline
+        : targetDoc.discipline,
+      versionLabel: targetDoc.versionLabel,
+      isOfficial: false,
+      associatedMissionsCount,
+      uploadedAt: targetDoc.createdAt ?? targetDoc.updatedAt,
+      updatedAt: now,
+    },
+    replacementDocument,
+  };
+}
+

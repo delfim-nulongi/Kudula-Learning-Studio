@@ -125,14 +125,21 @@ import {
   updateAdminUserRole,
 } from '../services/adminService.ts';
 import {
+  addInstitutionalMember,
+  archiveOfficialManual,
   createDepartmentMission,
+  createInstitutionalDepartment,
   ensureInstitutionalPilotAccountsSeeded,
   getDepartmentDetailForUser,
   getInstitutionalAlertsForUser,
   getInstitutionalContextForUser,
   getInstitutionalExecutiveOverview,
+  getInstitutionalLibrary,
+  getInstitutionalTeamManagement,
   getMemberOwnMissions,
   listOfficialDocumentsForOrg,
+  updateInstitutionalMemberStatus,
+  uploadOfficialManual,
 } from '../services/institutionalService.ts';
 import {
   generateAnalysisSynthesis,
@@ -4067,6 +4074,236 @@ export function createV1Router(): Router {
         const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
         const own = await getMemberOwnMissions(req.authUser!, orgId);
         sendEnvelope(res, 200, own);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // --- Painel Institucional — FASE 2 (Equipa, Departamentos & Biblioteca Oficial) ---
+
+  router.get(
+    '/institutional/organizations/:orgId/team',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const team = await getInstitutionalTeamManagement(req.authUser!, orgId);
+        sendEnvelope(res, 200, team);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/departments',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const bodySchema = z.object({
+          name: z
+            .string()
+            .trim()
+            .min(2, 'Indique o nome do departamento (mínimo 2 caracteres).')
+            .max(100),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const created = await createInstitutionalDepartment(req.authUser!, orgId, {
+          name: parsed.name,
+        });
+        sendEnvelope(res, 201, created);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/members',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const bodySchema = z.object({
+          name: z.string().trim().min(2, 'Indique o nome completo do membro.').max(120),
+          email: z.string().trim().email('Introduza um endereço de e-mail válido.').max(160),
+          role: z.enum(['org_admin', 'dept_manager', 'dept_supervisor', 'member']),
+          departmentId: z.string().uuid().nullable().optional(),
+          supervisorId: z.string().trim().max(120).nullable().optional(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const created = await addInstitutionalMember(req.authUser!, orgId, {
+          name: parsed.name,
+          email: parsed.email,
+          role: parsed.role,
+          departmentId: parsed.departmentId ?? null,
+          supervisorId: parsed.supervisorId?.trim() || null,
+        });
+        sendEnvelope(res, 201, created);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/institutional/organizations/:orgId/members/:membershipId/status',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const membershipId = uuidParamSchema.parse(String(req.params.membershipId || '').trim());
+        const bodySchema = z.object({
+          isActive: z.boolean(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const updated = await updateInstitutionalMemberStatus(
+          req.authUser!,
+          orgId,
+          membershipId,
+          parsed.isActive,
+        );
+        sendEnvelope(res, 200, updated);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/institutional/organizations/:orgId/library',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId =
+          typeof req.query.departmentId === 'string' && req.query.departmentId.trim()
+            ? uuidParamSchema.parse(req.query.departmentId.trim())
+            : undefined;
+        const library = await getInstitutionalLibrary(req.authUser!, orgId, deptId);
+        sendEnvelope(res, 200, library);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/library',
+    requireAuth,
+    uploadRateLimit,
+    (req, res, next) => {
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      if (!contentType.includes('multipart/form-data')) {
+        next();
+        return;
+      }
+      uploadMiddleware.single('file')(req, res, (err) => {
+        if (!err) {
+          next();
+          return;
+        }
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          next(
+            new ApiProblemError({
+              status: 413,
+              code: 'MANUAL_FILE_TOO_LARGE',
+              title: 'Ficheiro demasiado grande',
+              detail: 'O manual oficial em PDF excede o limite máximo permitido.',
+            }),
+          );
+          return;
+        }
+        next(err);
+      });
+    },
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const bodySchema = z.object({
+          title: z.string().trim().min(3, 'Indique o título do manual oficial.').max(180),
+          departmentId: uuidParamSchema,
+          versionLabel: z
+            .string()
+            .trim()
+            .min(1, 'Indique a versão (ex.: v1.0, v2.0).')
+            .max(32),
+          summaryText: z.string().trim().max(600).optional(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const uploadedFile = req.file;
+        const created = await uploadOfficialManual(req.authUser!, orgId, {
+          title: parsed.title,
+          departmentId: parsed.departmentId,
+          versionLabel: parsed.versionLabel,
+          summaryText: parsed.summaryText,
+          originalFilename: uploadedFile?.originalname,
+          fileBuffer: uploadedFile?.buffer,
+          mimeType: uploadedFile?.mimetype,
+        });
+        sendEnvelope(res, 201, created);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/institutional/organizations/:orgId/library/:docId/archive',
+    requireAuth,
+    uploadRateLimit,
+    (req, res, next) => {
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      if (!contentType.includes('multipart/form-data')) {
+        next();
+        return;
+      }
+      uploadMiddleware.single('file')(req, res, (err) => {
+        if (!err) {
+          next();
+          return;
+        }
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          next(
+            new ApiProblemError({
+              status: 413,
+              code: 'MANUAL_FILE_TOO_LARGE',
+              title: 'Ficheiro demasiado grande',
+              detail: 'O novo manual em PDF excede o limite máximo permitido.',
+            }),
+          );
+          return;
+        }
+        next(err);
+      });
+    },
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const docId = z.string().trim().min(2).max(160).parse(String(req.params.docId || '').trim());
+        const bodySchema = z.object({
+          replacementTitle: z.string().trim().max(180).optional(),
+          replacementVersionLabel: z.string().trim().max(32).optional(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const uploadedFile = req.file;
+        const result = await archiveOfficialManual(
+          req.authUser!,
+          orgId,
+          docId,
+          parsed.replacementVersionLabel
+            ? {
+                title: parsed.replacementTitle,
+                versionLabel: parsed.replacementVersionLabel,
+                originalFilename: uploadedFile?.originalname,
+                fileBuffer: uploadedFile?.buffer,
+                mimeType: uploadedFile?.mimetype,
+              }
+            : undefined,
+        );
+        sendEnvelope(res, 200, result);
       } catch (err) {
         next(err);
       }

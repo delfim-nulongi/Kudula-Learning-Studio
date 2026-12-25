@@ -29,6 +29,12 @@ import {
   CourseDetail,
   CourseProgressOverviewResponse,
   CourseSummary,
+  AddOrganizationMemberInput,
+  AddOrganizationMemberResponse,
+  ArchiveOfficialManualInput,
+  ArchiveOfficialManualResponse,
+  CreateDepartmentInput,
+  CreateDepartmentResponse,
   CreateMissionInput,
   CreateMissionResponse,
   DepartmentDetailResponse,
@@ -38,12 +44,17 @@ import {
   InstitutionalAlertsResponse,
   InstitutionalContextResponse,
   InstitutionalExecutiveOverview,
+  InstitutionalLibraryResponse,
+  InstitutionalTeamManagementResponse,
   MemberMissionsResponse,
   OfficialDocumentOption,
   OrgType,
   PaidMonetizationPlanId,
   PaymentProofRecord,
   PaymentProofStatus,
+  UpdateMemberStatusResponse,
+  UploadOfficialManualInput,
+  UploadOfficialManualResponse,
   GenerateCourseRequest,
   GenerateCourseResponse,
   GenerateFlashcardsRequest,
@@ -2095,6 +2106,147 @@ export const kudulaApi = {
     request<MemberMissionsResponse>(
       `/institutional/organizations/${encodeURIComponent(orgId)}/my-missions`,
     ),
+
+  // --- Painel Institucional / Corporativo (/institucional — Fase 2) ---
+  getInstitutionalTeam: (orgId: string) =>
+    request<InstitutionalTeamManagementResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/team`,
+    ),
+
+  createInstitutionalDepartment: (orgId: string, input: CreateDepartmentInput) =>
+    request<CreateDepartmentResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/departments`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  addInstitutionalMember: (orgId: string, input: AddOrganizationMemberInput) =>
+    request<AddOrganizationMemberResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/members`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  updateInstitutionalMemberStatus: (orgId: string, membershipId: string, isActive: boolean) =>
+    request<UpdateMemberStatusResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/members/${encodeURIComponent(membershipId)}/status`,
+      {
+        method: 'PATCH',
+        body: { isActive },
+      },
+    ),
+
+  getInstitutionalLibrary: (orgId: string, departmentId?: string) => {
+    const qs = departmentId ? `?departmentId=${encodeURIComponent(departmentId)}` : '';
+    return request<InstitutionalLibraryResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/library${qs}`,
+    );
+  },
+
+  uploadInstitutionalManual: async (
+    orgId: string,
+    input: UploadOfficialManualInput,
+  ): Promise<ApiEnvelope<UploadOfficialManualResponse>> => {
+    if (!input.file) {
+      return request<UploadOfficialManualResponse>(
+        `/institutional/organizations/${encodeURIComponent(orgId)}/library`,
+        {
+          method: 'POST',
+          body: {
+            title: input.title,
+            departmentId: input.departmentId,
+            versionLabel: input.versionLabel,
+            summaryText: input.summaryText,
+          },
+        },
+      );
+    }
+
+    const requestId = generateClientId('req');
+    const formData = new FormData();
+    formData.append('title', input.title);
+    formData.append('departmentId', input.departmentId);
+    formData.append('versionLabel', input.versionLabel);
+    if (input.summaryText) formData.append('summaryText', input.summaryText);
+    formData.append('file', input.file, input.file.name);
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+      'X-Requested-With': 'KudulaSPA',
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+
+    const endpoint = `/api/v1/institutional/organizations/${encodeURIComponent(orgId)}/library`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response, endpoint, requestId);
+    }
+    return (await response.json()) as ApiEnvelope<UploadOfficialManualResponse>;
+  },
+
+  archiveInstitutionalManual: async (
+    orgId: string,
+    docId: string,
+    input?: ArchiveOfficialManualInput,
+  ): Promise<ApiEnvelope<ArchiveOfficialManualResponse>> => {
+    if (!input?.replacementFile) {
+      return request<ArchiveOfficialManualResponse>(
+        `/institutional/organizations/${encodeURIComponent(orgId)}/library/${encodeURIComponent(docId)}/archive`,
+        {
+          method: 'PATCH',
+          body: {
+            replacementTitle: input?.replacementTitle,
+            replacementVersionLabel: input?.replacementVersionLabel,
+          },
+        },
+      );
+    }
+
+    const requestId = generateClientId('req');
+    const formData = new FormData();
+    if (input.replacementTitle) formData.append('replacementTitle', input.replacementTitle);
+    if (input.replacementVersionLabel) {
+      formData.append('replacementVersionLabel', input.replacementVersionLabel);
+    }
+    formData.append('file', input.replacementFile, input.replacementFile.name);
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+      'X-Requested-With': 'KudulaSPA',
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+
+    const endpoint = `/api/v1/institutional/organizations/${encodeURIComponent(orgId)}/library/${encodeURIComponent(docId)}/archive`;
+    const response = await fetch(endpoint, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response, endpoint, requestId);
+    }
+    return (await response.json()) as ApiEnvelope<ArchiveOfficialManualResponse>;
+  },
 
   triggerSampleError: () => request<never>('/diagnostics/error-sample'),
 };

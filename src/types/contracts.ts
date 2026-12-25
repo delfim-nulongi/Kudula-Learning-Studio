@@ -2703,6 +2703,9 @@ export interface InstitutionalContextResponse {
   canViewExecutive: boolean;
   canManageMissions: boolean;
   canViewAlerts: boolean;
+  canManageTeam: boolean;
+  canCreateDepartments: boolean;
+  canManageLibrary: boolean;
 }
 
 export interface DepartmentComparativeRow {
@@ -2826,8 +2829,10 @@ export interface OfficialDocumentOption {
   originalFilename: string;
   versionLabel: string;
   discipline: string;
+  organizationId?: string | null;
   departmentId: string | null;
   isOfficial: boolean;
+  createdAt?: string;
   updatedAt: string;
 }
 
@@ -2871,6 +2876,143 @@ export interface MemberMissionsResponse {
   officialDocuments: OfficialDocumentOption[];
   generatedAt: string;
 }
+
+// --- Phase 2: Governance, Team & Departments, Official Library ---
+
+export interface InstitutionalDepartmentSummary {
+  id: string;
+  name: string;
+  slug: string;
+  managerUserId: string | null;
+  managerName: string | null;
+  activeMembersCount: number;
+  revokedMembersCount: number;
+}
+
+export interface InstitutionalTeamMemberRow {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string;
+  role: OrgMemberRole;
+  departmentId: string | null;
+  departmentName: string | null;
+  supervisorId: string | null;
+  supervisorName: string | null;
+  isActive: boolean;
+  joinedAt: string;
+  canToggleStatus: boolean;
+}
+
+export interface InstitutionalSupervisorOption {
+  userId: string;
+  name: string;
+  email: string;
+  role: OrgMemberRole;
+  departmentId: string | null;
+}
+
+export interface InstitutionalTeamManagementResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  planTier: OrgPlanTier;
+  viewerRole: OrgMemberRole;
+  viewerDepartmentId: string | null;
+  canCreateDepartments: boolean;
+  assignableRoles: OrgMemberRole[];
+  seats: {
+    activeCount: number;
+    revokedCount: number;
+    maxSeats: number;
+    availableSeats: number;
+  };
+  departments: InstitutionalDepartmentSummary[];
+  supervisors: InstitutionalSupervisorOption[];
+  members: InstitutionalTeamMemberRow[];
+  generatedAt: string;
+}
+
+export interface CreateDepartmentInput {
+  name: string;
+}
+
+export interface CreateDepartmentResponse {
+  department: InstitutionalDepartmentSummary;
+}
+
+export interface AddOrganizationMemberInput {
+  name: string;
+  email: string;
+  role: 'org_admin' | 'dept_manager' | 'dept_supervisor' | 'member';
+  departmentId?: string | null;
+  supervisorId?: string | null;
+}
+
+export interface AddOrganizationMemberResponse {
+  member: InstitutionalTeamMemberRow;
+  createdNewUserAccount: boolean;
+  activeSeatsCount: number;
+  maxSeats: number;
+}
+
+export interface UpdateMemberStatusResponse {
+  member: InstitutionalTeamMemberRow;
+  activeSeatsCount: number;
+  maxSeats: number;
+}
+
+export interface InstitutionalLibraryDocumentRow {
+  id: string;
+  title: string;
+  originalFilename: string;
+  departmentId: string | null;
+  departmentName: string;
+  versionLabel: string;
+  isOfficial: boolean;
+  associatedMissionsCount: number;
+  uploadedAt: string;
+  updatedAt: string;
+}
+
+export interface InstitutionalLibraryResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  viewerRole: OrgMemberRole;
+  accessibleDepartments: InstitutionalDepartmentOption[];
+  documents: InstitutionalLibraryDocumentRow[];
+  counts: {
+    total: number;
+    official: number;
+    archived: number;
+  };
+  generatedAt: string;
+}
+
+export interface UploadOfficialManualInput {
+  title: string;
+  departmentId: string;
+  versionLabel: string;
+  file?: File | null;
+  summaryText?: string;
+}
+
+export interface UploadOfficialManualResponse {
+  document: InstitutionalLibraryDocumentRow;
+}
+
+export interface ArchiveOfficialManualInput {
+  replacementTitle?: string;
+  replacementVersionLabel?: string;
+  replacementFile?: File | null;
+}
+
+export interface ArchiveOfficialManualResponse {
+  archivedDocument: InstitutionalLibraryDocumentRow;
+  replacementDocument: InstitutionalLibraryDocumentRow | null;
+}
+
 
 
 

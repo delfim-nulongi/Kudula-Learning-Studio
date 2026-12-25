@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FileText, Loader2, Plus, X } from 'lucide-react';
 import { getOrgVisualLabels } from '@/src/lib/institutional/orgLabels';
 import type {
@@ -64,14 +64,26 @@ export function NewMissionModal({
     void onLoadDocuments(resolvedDept || undefined);
   }, [open, defaultDepartmentId, accessibleDepartments, onLoadDocuments]);
 
+  // Security filter: strictly display only active official manuals (is_official = true) for the selected department
+  const selectableOfficialDocuments = useMemo(
+    () =>
+      officialDocuments.filter(
+        (doc) => doc.isOfficial === true && (!departmentId || doc.departmentId === departmentId),
+      ),
+    [officialDocuments, departmentId],
+  );
+
   useEffect(() => {
     if (!open) return;
-    if (officialDocuments.length > 0 && !officialDocuments.some((d) => d.id === documentId)) {
-      setDocumentId(officialDocuments[0].id);
-    } else if (officialDocuments.length === 0) {
+    if (
+      selectableOfficialDocuments.length > 0 &&
+      !selectableOfficialDocuments.some((d) => d.id === documentId)
+    ) {
+      setDocumentId(selectableOfficialDocuments[0].id);
+    } else if (selectableOfficialDocuments.length === 0) {
       setDocumentId('');
     }
-  }, [open, officialDocuments, documentId]);
+  }, [open, selectableOfficialDocuments, documentId]);
 
   if (!open) return null;
 
@@ -92,8 +104,8 @@ export function NewMissionModal({
       setErrorMessage('Indique um título de missão com pelo menos 3 caracteres.');
       return;
     }
-    if (!documentId) {
-      setErrorMessage('Seleccione um documento PDF oficial para vincular à missão.');
+    if (!documentId || !selectableOfficialDocuments.some((d) => d.id === documentId)) {
+      setErrorMessage('Seleccione um documento PDF oficial activo para vincular à missão.');
       return;
     }
     if (!dueDate) {
@@ -231,9 +243,10 @@ export function NewMissionModal({
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 <span>A carregar documentos oficiais...</span>
               </div>
-            ) : officialDocuments.length === 0 ? (
+            ) : selectableOfficialDocuments.length === 0 ? (
               <div className="mt-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-300">
-                Nenhum PDF oficial encontrado para este {labels.unitSingular.toLowerCase()}.
+                Nenhum PDF oficial activo encontrado para este {labels.unitSingular.toLowerCase()}.
+                Carregue ou publique um manual oficial na aba Biblioteca Oficial.
               </div>
             ) : (
               <div className="relative mt-1.5">
@@ -244,7 +257,7 @@ export function NewMissionModal({
                   onChange={(e) => setDocumentId(e.target.value)}
                   className="h-10 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] pl-9 pr-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
                 >
-                  {officialDocuments.map((doc) => (
+                  {selectableOfficialDocuments.map((doc) => (
                     <option key={doc.id} value={doc.id}>
                       {doc.title} ({doc.versionLabel})
                     </option>
@@ -316,7 +329,7 @@ export function NewMissionModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || officialDocuments.length === 0}
+              disabled={submitting || selectableOfficialDocuments.length === 0}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
               {submitting ? (
