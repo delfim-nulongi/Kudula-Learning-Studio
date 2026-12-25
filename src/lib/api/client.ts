@@ -29,9 +29,18 @@ import {
   CourseDetail,
   CourseProgressOverviewResponse,
   CourseSummary,
+  CreateMissionInput,
+  CreateMissionResponse,
+  DepartmentDetailResponse,
   DocumentChunk,
   ExamModeGeneratedMaterial,
   ExamModeGenerateRequest,
+  InstitutionalAlertsResponse,
+  InstitutionalContextResponse,
+  InstitutionalExecutiveOverview,
+  MemberMissionsResponse,
+  OfficialDocumentOption,
+  OrgType,
   PaidMonetizationPlanId,
   PaymentProofRecord,
   PaymentProofStatus,
@@ -821,6 +830,9 @@ export const kudulaApi = {
     termsAccepted: boolean;
     termsVersion?: string;
     ref?: string;
+    createOrganization?: boolean;
+    organizationName?: string;
+    organizationType?: OrgType;
   }) =>
     request<AuthSession>('/auth/register', {
       method: 'POST',
@@ -2037,6 +2049,52 @@ export const kudulaApi = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+
+  // --- Painel Institucional / Corporativo (/institucional — Fase 1) ---
+  getInstitutionalContext: (organizationId?: string) => {
+    const qs = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+    return request<InstitutionalContextResponse>(`/institutional/context${qs}`);
+  },
+
+  getInstitutionalExecutive: (orgId: string) =>
+    request<InstitutionalExecutiveOverview>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/executive`,
+    ),
+
+  getInstitutionalDepartment: (orgId: string, deptId: string, missionId?: string) => {
+    const qs = missionId ? `?missionId=${encodeURIComponent(missionId)}` : '';
+    return request<DepartmentDetailResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/departments/${encodeURIComponent(deptId)}${qs}`,
+    );
+  },
+
+  getInstitutionalAlerts: (orgId: string, departmentId?: string) => {
+    const qs = departmentId ? `?departmentId=${encodeURIComponent(departmentId)}` : '';
+    return request<InstitutionalAlertsResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/alerts${qs}`,
+    );
+  },
+
+  listInstitutionalOfficialDocuments: (orgId: string, departmentId?: string) => {
+    const qs = departmentId ? `?departmentId=${encodeURIComponent(departmentId)}` : '';
+    return request<OfficialDocumentOption[]>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/official-documents${qs}`,
+    );
+  },
+
+  createInstitutionalMission: (orgId: string, deptId: string, input: CreateMissionInput) =>
+    request<CreateMissionResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/departments/${encodeURIComponent(deptId)}/missions`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  getInstitutionalMemberMissions: (orgId: string) =>
+    request<MemberMissionsResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/my-missions`,
+    ),
 
   triggerSampleError: () => request<never>('/diagnostics/error-sample'),
 };

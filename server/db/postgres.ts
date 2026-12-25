@@ -315,6 +315,17 @@ export async function initializeDatabaseSchema(): Promise<{
       await activePool.query(prepaidCyclesSql);
     }
 
+    // 10. Execute Institutional / Corporate Panel Phase 1 migration (009_institutional_panel_phase1.sql)
+    const institutionalMigrationPath = path.resolve(
+      __dirname,
+      'migrations',
+      '009_institutional_panel_phase1.sql',
+    );
+    if (fs.existsSync(institutionalMigrationPath)) {
+      const institutionalSql = fs.readFileSync(institutionalMigrationPath, 'utf8');
+      await activePool.query(institutionalSql);
+    }
+
     databaseReady = true;
     lastInitError = null;
     console.log('[Kudula PostgreSQL] Ligação Supabase/PostgreSQL activa, extensão pgvector habilitada e schema unificado aplicado.');

@@ -6,6 +6,7 @@ import { AdminConsoleView } from '@/src/features/admin/AdminConsoleView';
 import { AuthFlowRouter } from '@/src/features/auth/AuthFlowRouter';
 import { CareerHubView } from '@/src/features/career/CareerHubView';
 import { DashboardShellView } from '@/src/features/dashboard/DashboardShellView';
+import { InstitutionalPortalView } from '@/src/features/institutional/InstitutionalPortalView';
 import { DocumentReaderModal } from '@/src/features/library/DocumentReaderModal';
 import { ImportSourceView } from '@/src/features/library/ImportSourceView';
 import { LegalCenterView } from '@/src/features/legal/LegalCenterView';
@@ -111,6 +112,7 @@ function KudulaWorkspaceRouter() {
       {activeRoute === 'career' && <CareerHubView />}
       {activeRoute === 'settings' && <SettingsView />}
       {activeRoute === 'admin' && isVerifiedAdmin && <AdminConsoleView />}
+      {activeRoute === 'institutional' && <InstitutionalPortalView />}
       {activeRoute === 'theme-validator' && <ThemeComparatorView />}
       <DocumentReaderModal />
     </AppShell>

@@ -15,6 +15,7 @@ export type RouteId =
   | 'career' // Career Hub — Base Arquitectural (Lançamento integral F7)
   | 'settings' // SCR-94 Configurações
   | 'admin' // Console de Administração (/admin)
+  | 'institutional' // Painel Institucional / Corporativo (/institucional)
   | 'theme-validator'; // SCR-210 Validação Light/Dark
 
 export type AuthScreenId =
@@ -2647,5 +2648,229 @@ export interface AdminTelemetryOverview {
   recentEvents: AdminTelemetryEventRow[];
   generatedAt: string;
 }
+
+// ============================================================================
+// Painel Institucional / Corporativo — FASE 1 (MVP Piloto, Multi-Org Nativo)
+// ============================================================================
+
+export type OrgType = 'corporate' | 'university' | 'academy';
+
+export type OrgPlanTier = 'pilot' | 'institutional' | 'enterprise';
+
+/**
+ * 4 níveis hierárquicos da Fase 1 + extensível na base para 'owner' e 'analyst'.
+ */
+export type OrgMemberRole =
+  | 'org_admin'
+  | 'dept_manager'
+  | 'dept_supervisor'
+  | 'member'
+  | 'owner'
+  | 'analyst';
+
+export type MissionProgressStatus = 'pending' | 'in_progress' | 'completed' | 'overdue';
+
+export type ReadinessStatus = 'apto' | 'at_risk' | 'in_progress';
+
+export type DepartmentLearningEventType = 'question' | 'quiz_error';
+
+export interface InstitutionalMembership {
+  membershipId: string;
+  organizationId: string;
+  organizationName: string;
+  organizationSlug: string;
+  orgType: OrgType;
+  planTier: OrgPlanTier;
+  maxSeats: number;
+  departmentId: string | null;
+  departmentName: string | null;
+  role: OrgMemberRole;
+  supervisorId: string | null;
+  isActive: boolean;
+  joinedAt: string;
+}
+
+export interface InstitutionalDepartmentOption {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface InstitutionalContextResponse {
+  memberships: InstitutionalMembership[];
+  activeMembership: InstitutionalMembership | null;
+  accessibleDepartments: InstitutionalDepartmentOption[];
+  canViewExecutive: boolean;
+  canManageMissions: boolean;
+  canViewAlerts: boolean;
+}
+
+export interface DepartmentComparativeRow {
+  departmentId: string;
+  departmentName: string;
+  leadName: string;
+  leadRoleLabel: string;
+  activeMembersCount: number;
+  completionRatePercent: number;
+  averageScore: number | null;
+  atRiskCount: number;
+}
+
+export interface InstitutionalExecutiveOverview {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  planTier: OrgPlanTier;
+  maxSeats: number;
+  kpis: {
+    totalDepartments: number;
+    activeMembers: number;
+    globalOnTimeCompletionPercent: number;
+    overallAverageScore: number | null;
+  };
+  departments: DepartmentComparativeRow[];
+  generatedAt: string;
+}
+
+export interface InstitutionalMissionSummary {
+  id: string;
+  organizationId: string;
+  departmentId: string;
+  documentId: string;
+  documentTitle: string;
+  documentVersionLabel: string;
+  title: string;
+  description?: string | null;
+  minScore: number;
+  dueAt: string;
+  createdBy: string;
+  createdAt: string;
+  isActive: boolean;
+}
+
+export interface DepartmentMemberProgressRow {
+  userId: string;
+  memberName: string;
+  memberEmail: string;
+  role: OrgMemberRole;
+  supervisorId: string | null;
+  supervisorName: string | null;
+  missionId: string | null;
+  missionTitle: string | null;
+  minScore: number;
+  status: MissionProgressStatus | null;
+  bestScore: number;
+  attempts: number;
+  readiness: ReadinessStatus;
+  lastAccessAt: string | null;
+  daysInactive: number | null;
+  completedAt: string | null;
+}
+
+export interface DepartmentDetailResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  departmentId: string;
+  departmentName: string;
+  viewerRole: OrgMemberRole;
+  scopedToSupervisorTeam: boolean;
+  kpis: {
+    activeMembers: number;
+    currentMissionCompletionPercent: number;
+    averageScore: number | null;
+  };
+  activeMission: InstitutionalMissionSummary | null;
+  missions: InstitutionalMissionSummary[];
+  members: DepartmentMemberProgressRow[];
+  generatedAt: string;
+}
+
+export interface CriticalTopicStat {
+  topic: string;
+  errorCount: number;
+  affectedMembers: number;
+  departmentName: string | null;
+}
+
+export interface RiskAlertItem {
+  userId: string;
+  memberName: string;
+  memberEmail: string;
+  departmentId: string;
+  departmentName: string;
+  missionTitle: string | null;
+  reasons: Array<'inactive_5d' | 'low_score_attempts'>;
+  daysInactive: number | null;
+  bestScore: number;
+  minScore: number;
+  attempts: number;
+  lastAccessAt: string | null;
+}
+
+export interface InstitutionalAlertsResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  departmentId: string | null;
+  departmentName: string | null;
+  topErrorTopics: CriticalTopicStat[];
+  riskAlerts: RiskAlertItem[];
+  tutorKuduQuestionsCount: number;
+  generatedAt: string;
+}
+
+export interface OfficialDocumentOption {
+  id: string;
+  title: string;
+  originalFilename: string;
+  versionLabel: string;
+  discipline: string;
+  departmentId: string | null;
+  isOfficial: boolean;
+  updatedAt: string;
+}
+
+export interface CreateMissionInput {
+  title: string;
+  description?: string;
+  documentId: string;
+  minScore: number;
+  dueAt: string;
+}
+
+export interface CreateMissionResponse {
+  mission: InstitutionalMissionSummary;
+  assignedMembersCount: number;
+}
+
+export interface MemberMissionItem {
+  missionId: string;
+  title: string;
+  description?: string | null;
+  departmentName: string;
+  documentId: string;
+  documentTitle: string;
+  documentVersionLabel: string;
+  minScore: number;
+  dueAt: string;
+  status: MissionProgressStatus;
+  bestScore: number;
+  attempts: number;
+  readiness: ReadinessStatus;
+  lastAccessAt: string | null;
+  completedAt: string | null;
+}
+
+export interface MemberMissionsResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  departmentName: string | null;
+  missions: MemberMissionItem[];
+  officialDocuments: OfficialDocumentOption[];
+  generatedAt: string;
+}
+
 
 

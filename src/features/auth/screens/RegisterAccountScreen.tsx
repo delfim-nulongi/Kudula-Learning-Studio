@@ -32,6 +32,7 @@ import {
   CURRENT_TERMS_VERSION,
   type AccountProfileType,
   type AgeBand,
+  type OrgType,
   type ProblemDetails,
 } from '@/src/types/contracts';
 import { AuthSplitShell } from '../components/AuthSplitShell';
@@ -43,6 +44,8 @@ import {
 interface RegisterAccountScreenProps {
   onGoLogin: () => void;
 }
+
+type RegistrationCardId = AccountProfileType | 'institutional_org';
 
 const SCHOOL_GRADES_CYCLE_1 = ['7.ª Classe', '8.ª Classe', '9.ª Classe'];
 const SCHOOL_GRADES_CYCLE_2 = ['10.ª Classe', '11.ª Classe', '12.ª Classe', '13.ª Classe'];
@@ -65,7 +68,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
 
   const profileCards = useMemo<
     Array<{
-      id: AccountProfileType;
+      id: RegistrationCardId;
       title: string;
       subtitle: string;
       emailPlaceholder: string;
@@ -73,7 +76,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
     }>
   >(() => {
     const cards: Array<{
-      id: AccountProfileType;
+      id: RegistrationCardId;
       title: string;
       subtitle: string;
       emailPlaceholder: string;
@@ -126,6 +129,25 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
           fr: 'votre.nom@gmail.com',
         }),
         icon: <Lightbulb className="h-4 w-4" />,
+      },
+      {
+        id: 'institutional_org',
+        title: L({
+          pt: 'Instituição / Empresa',
+          en: 'Institution / Company',
+          fr: 'Institution / Entreprise',
+        }),
+        subtitle: L({
+          pt: 'Painel Institucional',
+          en: 'Institutional Panel',
+          fr: 'Portail Institutionnel',
+        }),
+        emailPlaceholder: L({
+          pt: 'gestor@empresa.ao',
+          en: 'manager@company.com',
+          fr: 'gestionnaire@entreprise.com',
+        }),
+        icon: <Building2 className="h-4 w-4" />,
       },
     ];
     return cards.filter((card) => ENABLE_BASIC_EDUCATION || card.id !== 'general_education');
@@ -189,9 +211,12 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
     [locale],
   );
 
-  const [profileType, setProfileType] = useState<AccountProfileType>(
+  const [selectedCardId, setSelectedCardId] = useState<RegistrationCardId>(
     ENABLE_BASIC_EDUCATION ? 'general_education' : 'university',
   );
+  const isInstitutionalSignup = selectedCardId === 'institutional_org';
+  const profileType: AccountProfileType =
+    selectedCardId === 'institutional_org' ? 'professional' : selectedCardId;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -202,6 +227,8 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
   const [guardianContactEmail, setGuardianContactEmail] = useState('');
   const [customInstitution, setCustomInstitution] = useState('');
   const [studyFocus, setStudyFocus] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
+  const [organizationType, setOrganizationType] = useState<OrgType>('corporate');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -212,7 +239,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
   const [clientError, setClientError] = useState<string | null>(null);
   const pendingReferralCode = useMemo(() => getPendingReferralCode(), []);
 
-  const selectedCard = profileCards.find((c) => c.id === profileType) ?? profileCards[0];
+  const selectedCard = profileCards.find((c) => c.id === selectedCardId) ?? profileCards[0];
   const policy = evaluatePasswordPolicy(password, 'register', locale);
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
@@ -264,6 +291,17 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
       return;
     }
 
+    if (isInstitutionalSignup && organizationName.trim().length < 2) {
+      setClientError(
+        L({
+          pt: 'Indique o Nome da Organização (mínimo 2 caracteres).',
+          en: 'Please enter the Organization Name (at least 2 characters).',
+          fr: "Veuillez indiquer le nom de l'organisation (minimum 2 caractères).",
+        }),
+      );
+      return;
+    }
+
     const trimmedGuardian = guardianContactEmail.trim();
     if (
       profileType === 'general_education' &&
@@ -287,8 +325,9 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
       fr: 'Autre Établissement Supérieur',
     });
 
-    const resolvedInstitution =
-      profileType === 'general_education'
+    const resolvedInstitution = isInstitutionalSignup
+      ? organizationName.trim()
+      : profileType === 'general_education'
         ? schoolName.trim() || L({ pt: 'Ensino Secundário / Médio', en: 'Secondary School', fr: 'Enseignement Secondaire' })
         : profileType === 'university'
           ? institution === 'other'
@@ -324,21 +363,43 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
         termsAccepted: true,
         termsVersion: CURRENT_TERMS_VERSION,
         ref: pendingReferralCode ?? undefined,
+        ...(isInstitutionalSignup
+          ? {
+              createOrganization: true,
+              organizationName: organizationName.trim(),
+              organizationType,
+            }
+          : {}),
       });
       clearPendingReferralCode();
-      await adoptAuthSession(res.data, { fromRegistration: true });
+      await adoptAuthSession(res.data, {
+        fromRegistration: true,
+        redirectTo: isInstitutionalSignup ? 'institutional' : undefined,
+      });
       pushToast({
         tone: 'success',
-        title: L({
-          pt: 'Conta Kudula criada com sucesso',
-          en: 'Kudula account created successfully',
-          fr: 'Compte Kudula créé avec succès',
-        }),
-        description: L({
-          pt: `Bem-vindo, ${res.data.user.name}. Vamos configurar o teu espaço de estudo.`,
-          en: `Welcome, ${res.data.user.name}. Let's set up your study workspace.`,
-          fr: `Bienvenue, ${res.data.user.name}. Configurons votre espace d'étude.`,
-        }),
+        title: isInstitutionalSignup
+          ? L({
+              pt: 'Organização e conta criadas com sucesso',
+              en: 'Organization and account created successfully',
+              fr: 'Organisation et compte créés avec succès',
+            })
+          : L({
+              pt: 'Conta Kudula criada com sucesso',
+              en: 'Kudula account created successfully',
+              fr: 'Compte Kudula créé avec succès',
+            }),
+        description: isInstitutionalSignup
+          ? L({
+              pt: `Bem-vindo, ${res.data.user.name}. O Painel Institucional de ${organizationName.trim()} está pronto.`,
+              en: `Welcome, ${res.data.user.name}. The Institutional Panel for ${organizationName.trim()} is ready.`,
+              fr: `Bienvenue, ${res.data.user.name}. Le portail institutionnel de ${organizationName.trim()} est prêt.`,
+            })
+          : L({
+              pt: `Bem-vindo, ${res.data.user.name}. Vamos configurar o teu espaço de estudo.`,
+              en: `Welcome, ${res.data.user.name}. Let's set up your study workspace.`,
+              fr: `Bienvenue, ${res.data.user.name}. Configurons votre espace d'étude.`,
+            }),
       });
     } catch (err) {
       if (err instanceof KudulaApiError) {
@@ -361,23 +422,29 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
     <AuthSplitShell
       ratio="asymmetric"
       screenCode={
-        profileType === 'autodidact'
+        isInstitutionalSignup
           ? L({
-              pt: 'SCR-03 / SCR-110 · Conta Autodidata',
-              en: 'SCR-03 / SCR-110 · Self-Learner Account',
-              fr: 'SCR-03 / SCR-110 · Compte Autodidacte',
+              pt: 'SCR-03 · Registo Institucional / Empresa',
+              en: 'SCR-03 · Institutional / Company Sign-Up',
+              fr: 'SCR-03 · Inscription Institution / Entreprise',
             })
-          : profileType === 'general_education'
+          : profileType === 'autodidact'
             ? L({
-                pt: 'SCR-03 · Estudante Ensino Geral (7.ª–13.ª)',
-                en: 'SCR-03 · Secondary Student (Grades 7–13)',
-                fr: 'SCR-03 · Élève Enseignement Général (7e–13e)',
+                pt: 'SCR-03 / SCR-110 · Conta Autodidata',
+                en: 'SCR-03 / SCR-110 · Self-Learner Account',
+                fr: 'SCR-03 / SCR-110 · Compte Autodidacte',
               })
-            : L({
-                pt: 'SCR-03 · Registo Multi-Institucional',
-                en: 'SCR-03 · Multi-Institutional Sign-Up',
-                fr: 'SCR-03 · Inscription Multi-Institutionnelle',
-              })
+            : profileType === 'general_education'
+              ? L({
+                  pt: 'SCR-03 · Estudante Ensino Geral (7.ª–13.ª)',
+                  en: 'SCR-03 · Secondary Student (Grades 7–13)',
+                  fr: 'SCR-03 · Élève Enseignement Général (7e–13e)',
+                })
+              : L({
+                  pt: 'SCR-03 · Registo Multi-Institucional',
+                  en: 'SCR-03 · Multi-Institutional Sign-Up',
+                  fr: 'SCR-03 · Inscription Multi-Institutionnelle',
+                })
       }
       leftHeaderBadge={L({
         pt: 'Acesso Multi-Institucional',
@@ -502,21 +569,23 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               })}
             </span>
             <div
-              className={`grid grid-cols-1 gap-2.5 ${
-                profileCards.length === 3 ? 'sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
+              className={`grid gap-2.5 ${
+                profileCards.length <= 3
+                  ? 'grid-cols-1 sm:grid-cols-3'
+                  : 'grid-cols-2 sm:grid-cols-4'
               }`}
               role="radiogroup"
               aria-label={L({ pt: 'Perfil de conta', en: 'Account profile', fr: 'Profil de compte' })}
             >
               {profileCards.map((card) => {
-                const selected = profileType === card.id;
+                const selected = selectedCardId === card.id;
                 return (
                   <button
                     key={card.id}
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setProfileType(card.id)}
+                    onClick={() => setSelectedCardId(card.id)}
                     className={`flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
                       selected
                         ? 'border-[var(--color-action-primary)] bg-[#131B2E] text-white dark:bg-[var(--color-action-primary)]/18 dark:text-[var(--color-text-primary)]'
@@ -778,7 +847,86 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               </div>
             )}
 
-            {profileType === 'professional' && (
+            {isInstitutionalSignup && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 p-3.5">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="reg-org-name"
+                    className="block text-xs font-medium text-[var(--color-text-primary)]"
+                  >
+                    {L({
+                      pt: 'Nome da Organização',
+                      en: 'Organization Name',
+                      fr: "Nom de l'Organisation",
+                    })}
+                  </label>
+                  <div className="relative">
+                    <Building2
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="reg-org-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={organizationName}
+                      onChange={(e) => setOrganizationName(e.target.value)}
+                      placeholder={L({
+                        pt: 'Ex.: TW.TWINS ou Mundo da Tecnologia',
+                        en: 'e.g. TW.TWINS or Mundo da Tecnologia',
+                        fr: 'Ex. : TW.TWINS ou Mundo da Tecnologia',
+                      })}
+                      className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="reg-org-type"
+                    className="block text-xs font-medium text-[var(--color-text-primary)]"
+                  >
+                    {L({
+                      pt: 'Tipo de Organização',
+                      en: 'Organization Type',
+                      fr: "Type d'Organisation",
+                    })}
+                  </label>
+                  <select
+                    id="reg-org-type"
+                    value={organizationType}
+                    onChange={(e) => setOrganizationType(e.target.value as OrgType)}
+                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  >
+                    <option value="corporate">
+                      {L({
+                        pt: 'Empresa / Corporativo',
+                        en: 'Company / Corporate',
+                        fr: 'Entreprise / Corporate',
+                      })}
+                    </option>
+                    <option value="university">
+                      {L({
+                        pt: 'Universidade',
+                        en: 'University',
+                        fr: 'Université',
+                      })}
+                    </option>
+                    <option value="academy">
+                      {L({
+                        pt: 'Centro de Formação',
+                        en: 'Training Center',
+                        fr: 'Centre de Formation',
+                      })}
+                    </option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {!isInstitutionalSignup && profileType === 'professional' && (
               <div className="space-y-1">
                 <label
                   htmlFor="reg-org"
@@ -805,7 +953,7 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
               </div>
             )}
 
-            {profileType === 'autodidact' && (
+            {!isInstitutionalSignup && profileType === 'autodidact' && (
               <div className="space-y-1">
                 <label
                   htmlFor="reg-focus"

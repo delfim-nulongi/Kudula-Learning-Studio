@@ -101,6 +101,7 @@ export function AppHeader() {
     career: { section: 'Kudula Learning Studio', page: t('nav.career') },
     settings: { section: 'Kudula Learning Studio', page: t('nav.settings') },
     admin: { section: 'Kudula Learning Studio', page: 'Admin Console' },
+    institutional: { section: 'Kudula Learning Studio', page: 'Painel Institucional' },
     'theme-validator': {
       section: L({ pt: 'Design System', en: 'Design System', fr: 'Design System' }),
       page: t('nav.themeValidator'),
@@ -700,6 +701,22 @@ export function AppHeader() {
                         </span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        navigate('institutional');
+                      }}
+                      className="mt-1 flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Building2 className="h-3.5 w-3.5 shrink-0 text-[var(--color-action-primary)]" />
+                        <span>Painel Institucional</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                        /institucional
+                      </span>
+                    </button>
                   </div>
 
                   <div className="pt-1.5 space-y-0.5">

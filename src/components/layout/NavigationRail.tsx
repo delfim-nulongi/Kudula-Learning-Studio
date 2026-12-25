@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BookOpen,
+  Building2,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -155,6 +156,40 @@ function NavList({ expanded }: { expanded: boolean }) {
           </button>
         );
       })}
+      <button
+        type="button"
+        title={!expanded ? 'Painel Institucional' : undefined}
+        aria-current={activeRoute === 'institutional' ? 'page' : undefined}
+        onClick={() => navigate('institutional')}
+        className={`group flex w-full items-center rounded-xl transition-all duration-150 cursor-pointer ${
+          expanded
+            ? 'justify-between gap-2.5 px-3 py-2.5 text-left'
+            : 'flex-col justify-center gap-1 px-1 py-2'
+        } ${
+          activeRoute === 'institutional'
+            ? 'bg-[var(--color-bg-container)] text-[var(--color-text-primary)] font-semibold shadow-xs'
+            : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] font-medium'
+        }`}
+      >
+        <span className={`flex items-center ${expanded ? 'gap-3 min-w-0' : 'flex-col gap-1'}`}>
+          <span
+            className={
+              activeRoute === 'institutional'
+                ? 'text-[var(--color-action-primary)]'
+                : 'text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]'
+            }
+          >
+            <Building2 className="h-[18px] w-[18px] shrink-0" />
+          </span>
+          {expanded ? (
+            <span className="truncate text-sm">Institucional</span>
+          ) : (
+            <span className="text-[10px] leading-none tracking-tight truncate max-w-[60px]">
+              Instit.
+            </span>
+          )}
+        </span>
+      </button>
     </nav>
   );
 }

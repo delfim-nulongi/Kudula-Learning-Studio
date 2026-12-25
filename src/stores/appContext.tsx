@@ -100,7 +100,7 @@ interface AppContextValue {
   isAuthenticated: boolean;
   adoptAuthSession: (
     session: AuthSession,
-    options?: { fromRegistration?: boolean },
+    options?: { fromRegistration?: boolean; redirectTo?: RouteId },
   ) => Promise<void>;
   signInFoundation: (input?: {
     name?: string;
@@ -271,12 +271,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const path = window.location.pathname;
     if (parseLegalDocFromPathname(path) !== null) return false;
     if (/^\/admin(\/|$)/i.test(path)) return false;
+    if (/^\/institucional(\/|$)/i.test(path)) return false;
     return true;
   });
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('landing');
   const [activeRoute, setActiveRoute] = useState<RouteId>(() => {
     if (typeof window !== 'undefined' && /^\/admin(\/|$)/i.test(window.location.pathname)) {
       return 'admin';
+    }
+    if (typeof window !== 'undefined' && /^\/institucional(\/|$)/i.test(window.location.pathname)) {
+      return 'institutional';
     }
     return 'home';
   });
@@ -380,8 +384,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (/^\/admin(\/|$)/i.test(window.location.pathname)) {
         setShowSplash(false);
         setActiveRoute('admin');
+      } else if (/^\/institucional(\/|$)/i.test(window.location.pathname)) {
+        setShowSplash(false);
+        setActiveRoute('institutional');
       } else {
-        setActiveRoute((curr) => (curr === 'admin' ? 'home' : curr));
+        setActiveRoute((curr) => (curr === 'admin' || curr === 'institutional' ? 'home' : curr));
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -544,7 +551,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!/^\/admin(\/|$)/i.test(window.location.pathname)) {
           window.history.pushState({ route: 'admin' }, '', '/admin');
         }
-      } else if (/^\/admin(\/|$)/i.test(window.location.pathname)) {
+      } else if (route === 'institutional') {
+        if (!/^\/institucional(\/|$)/i.test(window.location.pathname)) {
+          window.history.pushState({ route: 'institutional' }, '', '/institucional');
+        }
+      } else if (/^\/(admin|institucional)(\/|$)/i.test(window.location.pathname)) {
         window.history.pushState({ route }, '', '/');
       } else if (hadDocId) {
         window.history.replaceState({ route }, '', `${url.pathname}${url.search}${url.hash}`);
@@ -638,7 +649,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const url = new URL(window.location.href);
         url.searchParams.set('docId', docId);
-        if (/^\/admin(\/|$)/i.test(url.pathname)) {
+        if (/^\/(admin|institucional)(\/|$)/i.test(url.pathname)) {
           url.pathname = '/';
         }
         window.history.replaceState({ route: 'studio', docId }, '', `${url.pathname}${url.search}${url.hash}`);
@@ -732,7 +743,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const adoptAuthSession = useCallback(
-    async (session: AuthSession, options?: { fromRegistration?: boolean }) => {
+    async (
+      session: AuthSession,
+      options?: { fromRegistration?: boolean; redirectTo?: RouteId },
+    ) => {
       activeUserIdRef.current = session.user.id;
       documentsHydratedForUserRef.current = null;
       setApiAuthToken(session.token);
@@ -790,6 +804,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const onAdminPath =
         typeof window !== 'undefined' && /^\/admin(\/|$)/i.test(window.location.pathname);
+      const onInstitutionalPath =
+        typeof window !== 'undefined' && /^\/institucional(\/|$)/i.test(window.location.pathname);
       const urlDocId = (() => {
         if (typeof window === 'undefined') return null;
         try {
@@ -799,13 +815,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       })();
 
-      if (shouldStartOnboarding) {
+      if (options?.redirectTo === 'institutional') {
+        setOnboardingInitialStep(null);
+        setActiveRoute('institutional');
+        try {
+          if (typeof window !== 'undefined' && !/^\/institucional(\/|$)/i.test(window.location.pathname)) {
+            window.history.pushState({ route: 'institutional' }, '', '/institucional');
+          }
+        } catch {
+          // Ignore history errors in restricted frames
+        }
+      } else if (shouldStartOnboarding) {
         setOnboardingInitialStep(Math.max(1, Math.min(5, Math.trunc(resumeStep))));
         setOnboardingLaunchNonce((n) => n + 1);
         setActiveRoute('onboarding');
       } else if (onAdminPath && session.user.role === 'admin') {
         setOnboardingInitialStep(null);
         setActiveRoute('admin');
+      } else if (onInstitutionalPath) {
+        setOnboardingInitialStep(null);
+        setActiveRoute('institutional');
       } else if (urlDocId) {
         setOnboardingInitialStep(null);
         setStudioTargetDocId(urlDocId);

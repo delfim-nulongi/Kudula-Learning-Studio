@@ -8,6 +8,7 @@ import {
   type AppLocale,
   type AuthSession,
   type OnboardingUpdatePayload,
+  type OrgType,
   type RecoveryChannel,
   type RecoveryRequestResponse,
   type RecoveryVerifyResponse,
@@ -36,6 +37,7 @@ import { deleteUserAvatarFileByUrl } from './avatarService.ts';
 import { purgeAllUserDocumentFiles } from './documentService.ts';
 import { sendPasswordRecoveryEmail, sendWelcomeMemberPassEmail } from './emailService.ts';
 import { structuredLogger } from './logger.ts';
+import { createOrganizationForNewAdmin } from './institutionalService.ts';
 import { ensurePrepaidPlanNotExpired } from './monetizationService.ts';
 import {
   deleteSessionFromSupabaseOrPostgres,
@@ -288,6 +290,9 @@ export async function registerAccount(input: {
   termsVersion?: string;
   ref?: string;
   appBaseUrl?: string;
+  createOrganization?: boolean;
+  organizationName?: string;
+  organizationType?: OrgType;
 }): Promise<AuthSession> {
   if (input.termsAccepted !== true) {
     throw new ApiProblemError({
@@ -318,8 +323,11 @@ export async function registerAccount(input: {
   }
 
   const now = new Date().toISOString();
-  const defaultInstitution =
-    input.profileType === 'general_education'
+  const isInstitutionalSignup =
+    input.createOrganization === true && Boolean(input.organizationName?.trim());
+  const defaultInstitution = isInstitutionalSignup
+    ? input.organizationName!.trim()
+    : input.profileType === 'general_education'
       ? input.institution?.trim() || 'Ensino Secundário / Médio'
       : input.profileType === 'autodidact'
         ? 'Percurso Autodidata'
@@ -367,8 +375,9 @@ export async function registerAccount(input: {
       : undefined;
 
   const initialOnboarding = createDefaultOnboardingState(input.profileType, {
-    status: 'not_started',
-    currentStep: 1,
+    status: isInstitutionalSignup ? 'completed' : 'not_started',
+    currentStep: isInstitutionalSignup ? 5 : 1,
+    ...(isInstitutionalSignup ? { completedAt: now } : {}),
     profileType: input.profileType,
     ...(extractedFocus && extractedFocus.length > 0 ? { focusDomains: extractedFocus } : {}),
     ...(input.profileType === 'general_education'
@@ -402,8 +411,8 @@ export async function registerAccount(input: {
     },
     safetyProfile,
     onboarding: initialOnboarding,
-    onboardingCompleted: false,
-    onboardingStep: 1,
+    onboardingCompleted: isInstitutionalSignup,
+    onboardingStep: isInstitutionalSignup ? 5 : 1,
     onboardingData: initialOnboarding,
     termsAcceptedAt: now,
     termsVersion: (input.termsVersion?.trim() || CURRENT_TERMS_VERSION).slice(0, 20),
@@ -474,6 +483,23 @@ export async function registerAccount(input: {
       memberNumber: savedUser.memberNumber,
     },
   });
+
+  if (isInstitutionalSignup) {
+    const createdOrg = await createOrganizationForNewAdmin({
+      userId: savedUser.id,
+      userName: savedUser.name,
+      userEmail: savedUser.email,
+      organizationName: input.organizationName!.trim(),
+      orgType: input.organizationType ?? 'corporate',
+    });
+    structuredLogger.info('institutional.org.created_on_register', {
+      userId: savedUser.id,
+      meta: {
+        organizationId: createdOrg.organizationId,
+        orgType: createdOrg.orgType,
+      },
+    });
+  }
 
   if (validReferrer) {
     foundationStore.userRepo.incrementReferralsCount(validReferrer.id);
@@ -768,6 +794,8 @@ export async function loginWithPassword(input: {
   let credential: StoredCredential | undefined;
   let hydratedWorkspaces: import('../../src/types/contracts.ts').WorkspaceContext[] | undefined;
 
+  let isLocalPilotPreviewFallback = false;
+
   if (hasRemoteDb) {
     // Always query Supabase/PostgreSQL directly so Render restarts never lose accounts
     // and live role updates (e.g. promotion to 'admin') or password resets are reflected immediately.
@@ -776,6 +804,16 @@ export async function loginWithPassword(input: {
       user = live.user;
       credential = live.credential ?? undefined;
       hydratedWorkspaces = live.workspaces;
+    } else if (
+      process.env.NODE_ENV !== 'production' ||
+      process.env.KUDULA_ENABLE_INSTITUTIONAL_DEMO === 'true'
+    ) {
+      const localCandidate = foundationStore.userRepo.findByIdentifier(input.identifier);
+      if (localCandidate && localCandidate.id.startsWith('usr_tw_')) {
+        user = localCandidate;
+        credential = foundationStore.credentialRepo.findByUserId(localCandidate.id);
+        isLocalPilotPreviewFallback = true;
+      }
     }
   } else {
     // Offline / CI test mode fallback when neither Supabase nor PostgreSQL is configured
@@ -805,7 +843,7 @@ export async function loginWithPassword(input: {
     expiresAt: new Date(Date.now() + ttlMs).toISOString(),
   };
 
-  if (hasRemoteDb) {
+  if (hasRemoteDb && !isLocalPilotPreviewFallback) {
     await persistSessionToSupabaseOrPostgres(sessionRecord);
     const cachedUser = foundationStore.cacheHydratedAuthState({
       user,

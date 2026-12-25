@@ -125,6 +125,16 @@ import {
   updateAdminUserRole,
 } from '../services/adminService.ts';
 import {
+  createDepartmentMission,
+  ensureInstitutionalPilotAccountsSeeded,
+  getDepartmentDetailForUser,
+  getInstitutionalAlertsForUser,
+  getInstitutionalContextForUser,
+  getInstitutionalExecutiveOverview,
+  getMemberOwnMissions,
+  listOfficialDocumentsForOrg,
+} from '../services/institutionalService.ts';
+import {
   generateAnalysisSynthesis,
   generateComparisonMatrix,
   generateLayeredSummary,
@@ -250,6 +260,20 @@ const registerSchema = z.object({
     ),
   termsVersion: z.string().trim().min(1).max(20).optional().default(CURRENT_TERMS_VERSION),
   ref: z.string().trim().max(24).optional(),
+  createOrganization: z.boolean().optional(),
+  organizationName: z.string().trim().max(120).optional(),
+  organizationType: z.enum(['corporate', 'university', 'academy']).optional(),
+}).superRefine((data, ctx) => {
+  if (data.createOrganization) {
+    const orgName = data.organizationName?.trim() ?? '';
+    if (orgName.length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['organizationName'],
+        message: 'Indique o nome da organização (mínimo 2 caracteres).',
+      });
+    }
+  }
 });
 
 const deleteAccountSchema = z.object({
@@ -663,6 +687,9 @@ export function createV1Router(): Router {
         termsVersion: parsed.termsVersion,
         ref: parsed.ref,
         appBaseUrl: derivedBaseUrl,
+        createOrganization: parsed.createOrganization,
+        organizationName: parsed.organizationName,
+        organizationType: parsed.organizationType,
       });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
@@ -3913,6 +3940,138 @@ export function createV1Router(): Router {
       next(err);
     }
   });
+
+  // --------------------------------------------------------------------------
+  // Painel Institucional / Corporativo — FASE 1 (MVP Piloto, Multi-Org Nativo)
+  // --------------------------------------------------------------------------
+  ensureInstitutionalPilotAccountsSeeded();
+
+  const uuidParamSchema = z.string().uuid('Identificador institucional inválido.');
+
+  router.get('/institutional/context', requireAuth, async (req, res, next) => {
+    try {
+      const requestedOrgId =
+        typeof req.query.organizationId === 'string' && req.query.organizationId.trim()
+          ? uuidParamSchema.parse(req.query.organizationId.trim())
+          : undefined;
+      const context = await getInstitutionalContextForUser(req.authUser!, requestedOrgId);
+      sendEnvelope(res, 200, context);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get(
+    '/institutional/organizations/:orgId/executive',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const overview = await getInstitutionalExecutiveOverview(req.authUser!, orgId);
+        sendEnvelope(res, 200, overview);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/institutional/organizations/:orgId/departments/:deptId',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId = uuidParamSchema.parse(String(req.params.deptId || '').trim());
+        const missionId =
+          typeof req.query.missionId === 'string' && req.query.missionId.trim()
+            ? uuidParamSchema.parse(req.query.missionId.trim())
+            : undefined;
+        const detail = await getDepartmentDetailForUser(req.authUser!, orgId, deptId, missionId);
+        sendEnvelope(res, 200, detail);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/institutional/organizations/:orgId/alerts',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId =
+          typeof req.query.departmentId === 'string' && req.query.departmentId.trim()
+            ? uuidParamSchema.parse(req.query.departmentId.trim())
+            : undefined;
+        const alerts = await getInstitutionalAlertsForUser(req.authUser!, orgId, deptId);
+        sendEnvelope(res, 200, alerts);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/institutional/organizations/:orgId/official-documents',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId =
+          typeof req.query.departmentId === 'string' && req.query.departmentId.trim()
+            ? uuidParamSchema.parse(req.query.departmentId.trim())
+            : undefined;
+        const docs = await listOfficialDocumentsForOrg(req.authUser!, orgId, deptId);
+        sendEnvelope(res, 200, docs);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/departments/:deptId/missions',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId = uuidParamSchema.parse(String(req.params.deptId || '').trim());
+        const bodySchema = z.object({
+          title: z.string().trim().min(3, 'Indique um título com pelo menos 3 caracteres.').max(180),
+          description: z.string().trim().max(1200).optional(),
+          documentId: z.string().trim().min(2, 'Seleccione um documento PDF oficial.').max(160),
+          minScore: z.coerce.number().int().min(0).max(100).default(75),
+          dueAt: z.string().trim().min(8, 'Indique um prazo válido.'),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const created = await createDepartmentMission(req.authUser!, orgId, deptId, {
+          title: parsed.title,
+          description: parsed.description,
+          documentId: parsed.documentId,
+          minScore: parsed.minScore,
+          dueAt: parsed.dueAt,
+        });
+        sendEnvelope(res, 201, created);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get(
+    '/institutional/organizations/:orgId/my-missions',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const own = await getMemberOwnMissions(req.authUser!, orgId);
+        sendEnvelope(res, 200, own);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.get('/diagnostics/error-sample', requireAuth, (_req, _res, next) => {
     if (process.env.NODE_ENV === 'production') {
