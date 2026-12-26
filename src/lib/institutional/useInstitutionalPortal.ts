@@ -147,7 +147,10 @@ function extractErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortalState {
+export function useInstitutionalPortal(
+  enabled: boolean,
+  initialOrgId?: string | null,
+): UseInstitutionalPortalState {
   const [context, setContext] = useState<InstitutionalContextResponse | null>(null);
   const [contextLoading, setContextLoading] = useState(true);
   const [contextError, setContextError] = useState<string | null>(null);
@@ -250,8 +253,8 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
       setContextLoading(false);
       return;
     }
-    void loadContext();
-  }, [enabled, loadContext]);
+    void loadContext(initialOrgId ?? undefined);
+  }, [enabled, initialOrgId, loadContext]);
 
   const fetchExecutive = useCallback(async (orgId: string) => {
     setExecutiveLoading(true);

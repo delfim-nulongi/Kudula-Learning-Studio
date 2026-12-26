@@ -100,6 +100,9 @@ interface AppContextValue {
   isAuthenticated: boolean;
   hasInstitutionalAccess: boolean;
   refreshInstitutionalAccess: () => Promise<boolean>;
+  adminSupportOrg: { id: string; name: string } | null;
+  enterAdminSupportMode: (org: { id: string; name: string }) => void;
+  exitAdminSupportMode: () => void;
   adoptAuthSession: (
     session: AuthSession,
     options?: { fromRegistration?: boolean; redirectTo?: RouteId },
@@ -580,8 +583,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const [adminSupportOrg, setAdminSupportOrg] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+
   const navigate = useCallback((route: RouteId) => {
     setStudioTargetDocId(null);
+    if (route !== 'institutional') {
+      setAdminSupportOrg(null);
+    }
     setActiveRoute((current) => {
       if (current !== 'theme-validator' && route === 'theme-validator') {
         setPreviousRoute(current);
@@ -612,6 +622,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // Ignore history errors in restricted frames
     }
   }, []);
+
+  const enterAdminSupportMode = useCallback(
+    (org: { id: string; name: string }) => {
+      setAdminSupportOrg(org);
+      navigate('institutional');
+    },
+    [navigate],
+  );
+
+  const exitAdminSupportMode = useCallback(() => {
+    setAdminSupportOrg(null);
+    navigate('admin');
+  }, [navigate]);
 
   const openThemeValidator = useCallback(() => {
     navigate('theme-validator');
@@ -1285,6 +1308,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(user && sessionId),
       hasInstitutionalAccess,
       refreshInstitutionalAccess,
+      adminSupportOrg,
+      enterAdminSupportMode,
+      exitAdminSupportMode,
       adoptAuthSession,
       signInFoundation,
       signOut,
@@ -1379,6 +1405,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       sessionId,
       hasInstitutionalAccess,
       refreshInstitutionalAccess,
+      adminSupportOrg,
+      enterAdminSupportMode,
+      exitAdminSupportMode,
       adoptAuthSession,
       signInFoundation,
       signOut,

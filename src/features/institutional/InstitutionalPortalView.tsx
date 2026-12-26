@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   UserCog,
   Users,
 } from 'lucide-react';
@@ -69,16 +70,22 @@ function formatShortDate(iso: string | null): string {
 }
 
 export function InstitutionalPortalView() {
-  const { isAuthenticated, user, navigate, pushToast } = useApp();
-  const portal = useInstitutionalPortal(isAuthenticated);
+  const {
+    isAuthenticated,
+    user,
+    navigate,
+    pushToast,
+    adminSupportOrg,
+    exitAdminSupportMode,
+  } = useApp();
+  const portal = useInstitutionalPortal(isAuthenticated, adminSupportOrg?.id ?? null);
   const [missionModalOpen, setMissionModalOpen] = useState(false);
-  const [academyExtensionsEnabled, setAcademyExtensionsEnabled] = useState(true);
 
   const activeMembership = portal.context?.activeMembership ?? null;
   const orgType = activeMembership?.orgType ?? 'corporate';
   const labels = getOrgVisualLabels(orgType);
-  const universityModuleEnabled =
-    orgType === 'university' || (orgType === 'academy' && academyExtensionsEnabled);
+  const universityModuleEnabled = Boolean(portal.context?.canUseUniversityModule);
+  const isAdminSupportMode = Boolean(adminSupportOrg && user?.role === 'admin');
   const isPilotPlan = activeMembership?.planTier === 'pilot';
   const isPilotReadOnly = Boolean(
     portal.context?.isPilotReadOnly || (isPilotPlan && activeMembership?.isPilotExpired),
@@ -347,6 +354,34 @@ export function InstitutionalPortalView() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-8">
+      {/* Block 2: Discreet Admin Support Mode ("Entrar Como") Top Bar */}
+      {isAdminSupportMode && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-[#0B1120] px-4 py-2.5 text-slate-100 shadow-sm print:hidden"
+        >
+          <div className="flex items-center gap-2.5 text-xs">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-amber-400" />
+            <span className="font-semibold text-amber-300">Modo Suporte Admin</span>
+            <span className="text-slate-400">—</span>
+            <span className="text-slate-100">
+              A visualizar{' '}
+              <strong className="font-semibold text-white">
+                {activeMembership.organizationName}
+              </strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={exitAdminSupportMode}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Voltar ao Admin</span>
+          </button>
+        </div>
+      )}
+
       {/* Top Institutional Header Bar */}
       <header className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 sm:p-5 print:hidden">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -422,24 +457,6 @@ export function InstitutionalPortalView() {
                     </option>
                   ))}
                 </select>
-              </label>
-            )}
-
-            {orgType === 'academy' && !isMemberOnly && (
-              <label className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-medium text-[var(--color-text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={academyExtensionsEnabled}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setAcademyExtensionsEnabled(checked);
-                    if (!checked && portal.activeTab === 'thesis') {
-                      portal.setActiveTab(portal.context?.canViewExecutive ? 'executive' : 'department');
-                    }
-                  }}
-                  className="h-3.5 w-3.5 accent-[var(--color-action-primary)]"
-                />
-                <span>Módulo Académico (B2B2C)</span>
               </label>
             )}
 

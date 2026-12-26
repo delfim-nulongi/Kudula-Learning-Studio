@@ -2674,6 +2674,12 @@ export type ReadinessStatus = 'apto' | 'at_risk' | 'in_progress';
 
 export type DepartmentLearningEventType = 'question' | 'quiz_error';
 
+export interface OrgEnabledModules {
+  join_code: boolean;
+  vouchers: boolean;
+  thesis_audit: boolean;
+}
+
 export interface InstitutionalMembership {
   membershipId: string;
   organizationId: string;
@@ -2686,6 +2692,7 @@ export interface InstitutionalMembership {
   pilotExpiresAt: string | null;
   pilotDaysRemaining: number | null;
   isPilotExpired: boolean;
+  enabledModules: OrgEnabledModules;
   departmentId: string | null;
   departmentName: string | null;
   role: OrgMemberRole;
@@ -3375,6 +3382,7 @@ export interface AdminOrganizationRecord {
   pilotExpiresAt: string | null;
   pilotDaysRemaining: number | null;
   isPilotExpired: boolean;
+  enabledModules: OrgEnabledModules;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -3389,7 +3397,126 @@ export interface UpdateAdminOrganizationInput {
   maxSeats?: number;
   planTier?: OrgPlanTier;
   pilotExpiresAt?: string | null;
+  enabledModules?: Partial<OrgEnabledModules>;
   isActive?: boolean;
+}
+
+export interface CreateAdminOrganizationInput {
+  name: string;
+  orgType: OrgType;
+  planTier: OrgPlanTier;
+  maxSeats: number;
+  pilotExpiresAt?: string | null;
+  adminEmail: string;
+  adminName?: string;
+}
+
+export interface CreateAdminOrganizationResponse {
+  organization: AdminOrganizationRecord;
+  adminMember: {
+    membershipId: string;
+    userId: string;
+    name: string;
+    email: string;
+    createdNewUserAccount: boolean;
+  };
+}
+
+export interface AdminOrgStructureDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  joinCode: string | null;
+  joinCodeActive: boolean;
+  activeMembersCount: number;
+  revokedMembersCount: number;
+}
+
+export interface AdminOrgStructureMember {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string;
+  role: OrgMemberRole;
+  departmentId: string | null;
+  departmentName: string | null;
+  isActive: boolean;
+  joinedAt: string;
+}
+
+export interface AdminOrgStructureResponse {
+  organization: AdminOrganizationRecord;
+  departments: AdminOrgStructureDepartment[];
+  orgAdmins: AdminOrgStructureMember[];
+  members: AdminOrgStructureMember[];
+  generatedAt: string;
+}
+
+export interface AdminOrgMemberOverrideInput {
+  email: string;
+  name?: string;
+  role?: OrgMemberRole;
+  departmentId?: string | null;
+}
+
+export interface AdminGlobalVoucherRecord {
+  id: string;
+  code: string;
+  organizationId: string;
+  organizationName: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  planTier: PlanTier;
+  durationDays: VoucherDurationDays;
+  maxUses: number;
+  usedCount: number;
+  expiresAt: string;
+  isActive: boolean;
+  isExpired: boolean;
+  createdAt: string;
+}
+
+export interface AdminGlobalVouchersResponse {
+  vouchers: AdminGlobalVoucherRecord[];
+  summary: {
+    totalVouchers: number;
+    activeVouchers: number;
+    totalRedemptions: number;
+    totalCapacity: number;
+  };
+  generatedAt: string;
+}
+
+export interface AdminAuditLogRecord {
+  id: string;
+  actorUserId: string;
+  actorEmail: string;
+  actorName: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  organizationId: string | null;
+  organizationName: string | null;
+  summary: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminB2bHealthResponse {
+  kpis: {
+    totalActiveOrganizations: number;
+    totalOrganizations: number;
+    pilotOrganizationsCount: number;
+    pilotExpiringSoonCount: number;
+    pilotExpiredCount: number;
+    pausedOrganizationsCount: number;
+    totalActiveB2bUsers: number;
+    missionsCreatedLast30d: number;
+    tutorQuestionsLast30d: number;
+    thesisAuditsLast30d: number;
+  };
+  auditLogs: AdminAuditLogRecord[];
+  generatedAt: string;
 }
 
 

@@ -717,7 +717,7 @@ export function AdminConsoleView() {
       count: overview?.pendingProofsCount ?? 0,
     },
     { id: 'users', label: 'Utilizadores & Roles', icon: <Users className="h-4 w-4" /> },
-    { id: 'organizations', label: 'Organizações / Pilotos', icon: <Building2 className="h-4 w-4" /> },
+    { id: 'organizations', label: 'Organizações & B2B', icon: <Building2 className="h-4 w-4" /> },
     { id: 'telemetry', label: 'Telemetria Académica', icon: <Activity className="h-4 w-4" /> },
   ];
 

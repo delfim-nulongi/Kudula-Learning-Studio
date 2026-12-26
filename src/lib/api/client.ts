@@ -3,7 +3,12 @@ import {
   type AccountDeletionResponse,
   type AccountProfileType,
   AgeBand,
+  AdminB2bHealthResponse,
+  AdminGlobalVoucherRecord,
+  AdminGlobalVouchersResponse,
   AdminManageSubscriptionInput,
+  AdminOrgMemberOverrideInput,
+  AdminOrgStructureResponse,
   AdminOrganizationRecord,
   AdminOrganizationsListResponse,
   AdminOverviewMetrics,
@@ -11,6 +16,8 @@ import {
   AdminTelemetryOverview,
   AdminUserRecord,
   AdminUsersListResponse,
+  CreateAdminOrganizationInput,
+  CreateAdminOrganizationResponse,
   UpdateAdminOrganizationInput,
   AIHealthCheckResult,
   AIModelSpec,
@@ -2048,11 +2055,54 @@ export const kudulaApi = {
   listAdminOrganizations: () =>
     request<AdminOrganizationsListResponse>('/admin/organizations'),
 
+  createAdminOrganization: (input: CreateAdminOrganizationInput) =>
+    request<CreateAdminOrganizationResponse>('/admin/organizations', {
+      method: 'POST',
+      body: input,
+    }),
+
   updateAdminOrganization: (orgId: string, input: UpdateAdminOrganizationInput) =>
     request<AdminOrganizationRecord>(`/admin/organizations/${encodeURIComponent(orgId)}`, {
       method: 'PATCH',
       body: input,
     }),
+
+  getAdminOrganizationStructure: (orgId: string) =>
+    request<AdminOrgStructureResponse>(
+      `/admin/organizations/${encodeURIComponent(orgId)}/structure`,
+    ),
+
+  addOrPromoteAdminOrgMember: (orgId: string, input: AdminOrgMemberOverrideInput) =>
+    request<AdminOrgStructureResponse>(
+      `/admin/organizations/${encodeURIComponent(orgId)}/members`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  toggleAdminOrgMemberStatus: (orgId: string, membershipId: string, isActive: boolean) =>
+    request<AdminOrgStructureResponse>(
+      `/admin/organizations/${encodeURIComponent(orgId)}/members/${encodeURIComponent(membershipId)}`,
+      {
+        method: 'PATCH',
+        body: { isActive },
+      },
+    ),
+
+  listGlobalAdminVouchers: () =>
+    request<AdminGlobalVouchersResponse>('/admin/vouchers'),
+
+  deactivateGlobalAdminVoucher: (voucherId: string) =>
+    request<AdminGlobalVoucherRecord>(
+      `/admin/vouchers/${encodeURIComponent(voucherId)}/deactivate`,
+      {
+        method: 'PATCH',
+      },
+    ),
+
+  getAdminB2bHealth: () =>
+    request<AdminB2bHealthResponse>('/admin/b2b-health'),
 
   downloadAdminTelemetryCsv: async (includeTest = false): Promise<void> => {
     const requestId = generateClientId('csv');

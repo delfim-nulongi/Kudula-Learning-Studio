@@ -2732,3 +2732,11 @@ export async function submitPreDefenseAnswers(
     updatedAt: now,
   };
 }
+
+// ----------------------------------------------------------------------------
+// Internal exports for adminB2bCommandService.ts
+// ----------------------------------------------------------------------------
+
+export const getMemoryVouchersInternal = getMemoryVouchers;
+export const getMemoryThesisAuditsInternal = getMemoryThesisAudits;
+

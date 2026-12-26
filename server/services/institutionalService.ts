@@ -53,6 +53,7 @@ import type {
   MemberMissionsResponse,
   MissionProgressStatus,
   OfficialDocumentOption,
+  OrgEnabledModules,
   OrgMemberRole,
   OrgPlanTier,
   OrgType,
@@ -90,9 +91,35 @@ export interface OrgRecord {
   planTier: OrgPlanTier;
   maxSeats: number;
   pilotExpiresAt: string | null;
+  enabledModules: OrgEnabledModules;
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export function defaultEnabledModulesForOrgType(orgType: OrgType): OrgEnabledModules {
+  const isUniversity = orgType === 'university';
+  return {
+    join_code: isUniversity,
+    vouchers: isUniversity,
+    thesis_audit: isUniversity,
+  };
+}
+
+export function normalizeEnabledModules(
+  raw: unknown,
+  orgType: OrgType,
+): OrgEnabledModules {
+  const fallback = defaultEnabledModulesForOrgType(orgType);
+  if (!raw || typeof raw !== 'object') {
+    return fallback;
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    join_code: typeof obj.join_code === 'boolean' ? obj.join_code : fallback.join_code,
+    vouchers: typeof obj.vouchers === 'boolean' ? obj.vouchers : fallback.vouchers,
+    thesis_audit: typeof obj.thesis_audit === 'boolean' ? obj.thesis_audit : fallback.thesis_audit,
+  };
 }
 
 export interface DeptRecord {
@@ -238,6 +265,7 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         planTier: 'pilot',
         maxSeats: 30,
         pilotExpiresAt: isoOffsetDays(5),
+        enabledModules: { join_code: false, vouchers: false, thesis_audit: false },
         isActive: true,
         createdAt: isoOffsetDays(-25),
         updatedAt: isoOffsetDays(-1),
@@ -250,6 +278,7 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         planTier: 'pilot',
         maxSeats: 30,
         pilotExpiresAt: isoOffsetDays(22),
+        enabledModules: { join_code: true, vouchers: true, thesis_audit: true },
         isActive: true,
         createdAt: isoOffsetDays(-8),
         updatedAt: isoOffsetDays(-1),
@@ -262,6 +291,7 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         planTier: 'institutional',
         maxSeats: 250,
         pilotExpiresAt: null,
+        enabledModules: { join_code: true, vouchers: true, thesis_audit: true },
         isActive: true,
         createdAt: isoOffsetDays(-30),
         updatedAt: isoOffsetDays(-1),
@@ -628,11 +658,12 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           plan_tier: OrgPlanTier;
           max_seats: number;
           pilot_expires_at?: string | null;
+          enabled_modules?: unknown;
           is_active: boolean;
           created_at?: string | null;
           updated_at?: string | null;
         }>(
-          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
         ).catch(() =>
           dbQuery<{
             id: string;
@@ -641,11 +672,26 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
             org_type: OrgType;
             plan_tier: OrgPlanTier;
             max_seats: number;
+            pilot_expires_at?: string | null;
             is_active: boolean;
             created_at?: string | null;
             updated_at?: string | null;
           }>(
-            'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+            'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+          ).catch(() =>
+            dbQuery<{
+              id: string;
+              name: string;
+              slug: string;
+              org_type: OrgType;
+              plan_tier: OrgPlanTier;
+              max_seats: number;
+              is_active: boolean;
+              created_at?: string | null;
+              updated_at?: string | null;
+            }>(
+              'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+            ),
           ),
         ),
         dbQuery<{
@@ -750,6 +796,10 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           'pilot_expires_at' in r && r.pilot_expires_at
             ? new Date(r.pilot_expires_at).toISOString()
             : null,
+        enabledModules: normalizeEnabledModules(
+          'enabled_modules' in r ? r.enabled_modules : undefined,
+          r.org_type,
+        ),
         isActive: Boolean(r.is_active),
         createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined,
         updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
@@ -859,21 +909,25 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
   }
 
   return {
-    organizations: orgs.map((r) => ({
-      id: String(r.id),
-      name: String(r.name),
-      slug: String(r.slug),
-      orgType: (r.org_type as OrgType) || 'corporate',
-      planTier: (r.plan_tier as OrgPlanTier) || 'pilot',
-      maxSeats: Number(r.max_seats ?? 30),
-      pilotExpiresAt:
-        typeof r.pilot_expires_at === 'string' && r.pilot_expires_at.trim()
-          ? new Date(r.pilot_expires_at).toISOString()
-          : null,
-      isActive: Boolean(r.is_active ?? true),
-      createdAt: typeof r.created_at === 'string' ? r.created_at : undefined,
-      updatedAt: typeof r.updated_at === 'string' ? r.updated_at : undefined,
-    })),
+    organizations: orgs.map((r) => {
+      const orgType = (r.org_type as OrgType) || 'corporate';
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        slug: String(r.slug),
+        orgType,
+        planTier: (r.plan_tier as OrgPlanTier) || 'pilot',
+        maxSeats: Number(r.max_seats ?? 30),
+        pilotExpiresAt:
+          typeof r.pilot_expires_at === 'string' && r.pilot_expires_at.trim()
+            ? new Date(r.pilot_expires_at).toISOString()
+            : null,
+        enabledModules: normalizeEnabledModules(r.enabled_modules, orgType),
+        isActive: Boolean(r.is_active ?? true),
+        createdAt: typeof r.created_at === 'string' ? r.created_at : undefined,
+        updatedAt: typeof r.updated_at === 'string' ? r.updated_at : undefined,
+      };
+    }),
     departments: depts.map((r) => ({
       id: String(r.id),
       organizationId: String(r.organization_id),
@@ -1092,13 +1146,15 @@ function getEffectiveMembershipsForUser(
     (m) => m.isActive && m.userId === user.id && orgById.has(m.organizationId),
   );
 
-  // If the authenticated user is a platform-level super admin without explicit org_members rows,
-  // expose active organizations in org_admin mode so the platform owner can inspect pilot tenants.
-  if (rows.length === 0 && user.role === 'admin' && dataset.organizations.length > 0) {
+  // Platform-level global admins always receive org_admin support access across all active
+  // organizations so "Entrar Como" (Modo Suporte Admin) works for every tenant seamlessly.
+  if (user.role === 'admin' && dataset.organizations.length > 0) {
+    const explicitByOrgId = new Map(rows.map((m) => [m.organizationId, m]));
     return dataset.organizations.map((org) => {
+      const explicit = explicitByOrgId.get(org.id);
       const pilot = computePilotState(org);
       return {
-        membershipId: `platform_admin_${org.id}`,
+        membershipId: explicit?.id ?? `platform_admin_${org.id}`,
         organizationId: org.id,
         organizationName: org.name,
         organizationSlug: org.slug,
@@ -1109,12 +1165,13 @@ function getEffectiveMembershipsForUser(
         pilotExpiresAt: pilot.pilotExpiresAt,
         pilotDaysRemaining: pilot.pilotDaysRemaining,
         isPilotExpired: pilot.isPilotExpired,
+        enabledModules: org.enabledModules,
         departmentId: null,
         departmentName: null,
         role: 'org_admin' as OrgMemberRole,
         supervisorId: null,
         isActive: true,
-        joinedAt: user.createdAt,
+        joinedAt: explicit?.joinedAt ?? user.createdAt,
       };
     });
   }
@@ -1135,6 +1192,7 @@ function getEffectiveMembershipsForUser(
       pilotExpiresAt: pilot.pilotExpiresAt,
       pilotDaysRemaining: pilot.pilotDaysRemaining,
       isPilotExpired: pilot.isPilotExpired,
+      enabledModules: org.enabledModules,
       departmentId: dept?.id ?? m.departmentId,
       departmentName: dept?.name ?? null,
       role: m.role,
@@ -1255,13 +1313,14 @@ export async function getInstitutionalContextForUser(
         .filter((d) => d.id === activeMembership.departmentId)
         .map((d) => ({ id: d.id, name: d.name, slug: d.slug }));
 
+  const modules = activeMembership.enabledModules;
   const canUseUniversityModule =
-    activeMembership.orgType === 'university' || activeMembership.orgType === 'academy';
+    modules.join_code || modules.vouchers || modules.thesis_audit;
   const canManageJoinCodes =
-    canUseUniversityModule && canCreateMissionRole(activeMembership.role);
+    modules.join_code && canCreateMissionRole(activeMembership.role);
   const canManageVouchers =
-    canUseUniversityModule && canManageTeamRole(activeMembership.role);
-  const canViewThesisAudits = canUseUniversityModule;
+    modules.vouchers && canManageTeamRole(activeMembership.role);
+  const canViewThesisAudits = modules.thesis_audit;
   const isPilotReadOnly =
     activeMembership.planTier === 'pilot' && activeMembership.isPilotExpired;
 
@@ -2163,6 +2222,7 @@ export async function createOrganizationForNewAdmin(input: {
   const nowDate = new Date();
   const now = nowDate.toISOString();
   const pilotExpiresAt = new Date(nowDate.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const enabledModules = defaultEnabledModulesForOrgType(orgType);
 
   let persistedRemotely = false;
 
@@ -2170,16 +2230,24 @@ export async function createOrganizationForNewAdmin(input: {
     await withDbTransaction(async (client) => {
       try {
         await client.query(
-          `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, 'pilot', 30, $5::timestamptz, TRUE, $6::timestamptz, $6::timestamptz)`,
-          [organizationId, cleanName, slug, orgType, pilotExpiresAt, now],
+          `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, 'pilot', 30, $5::timestamptz, $6::jsonb, TRUE, $7::timestamptz, $7::timestamptz)`,
+          [organizationId, cleanName, slug, orgType, pilotExpiresAt, JSON.stringify(enabledModules), now],
         );
       } catch {
-        await client.query(
-          `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, 'pilot', 30, TRUE, $5::timestamptz, $5::timestamptz)`,
-          [organizationId, cleanName, slug, orgType, now],
-        );
+        try {
+          await client.query(
+            `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, 'pilot', 30, $5::timestamptz, TRUE, $6::timestamptz, $6::timestamptz)`,
+            [organizationId, cleanName, slug, orgType, pilotExpiresAt, now],
+          );
+        } catch {
+          await client.query(
+            `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, 'pilot', 30, TRUE, $5::timestamptz, $5::timestamptz)`,
+            [organizationId, cleanName, slug, orgType, now],
+          );
+        }
       }
       await client.query(
         `INSERT INTO public.organization_members (id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at, updated_at)
@@ -2198,10 +2266,25 @@ export async function createOrganizationForNewAdmin(input: {
       plan_tier: 'pilot',
       max_seats: 30,
       pilot_expires_at: pilotExpiresAt,
+      enabled_modules: enabledModules,
       is_active: true,
       created_at: now,
       updated_at: now,
     });
+    if (!orgInserted) {
+      orgInserted = await supabaseRestInsert('organizations', {
+        id: organizationId,
+        name: cleanName,
+        slug,
+        org_type: orgType,
+        plan_tier: 'pilot',
+        max_seats: 30,
+        pilot_expires_at: pilotExpiresAt,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+      });
+    }
     if (!orgInserted) {
       orgInserted = await supabaseRestInsert('organizations', {
         id: organizationId,
@@ -2244,6 +2327,7 @@ export async function createOrganizationForNewAdmin(input: {
       planTier: 'pilot',
       maxSeats: 30,
       pilotExpiresAt,
+      enabledModules,
       isActive: true,
       createdAt: now,
       updatedAt: now,
@@ -4112,11 +4196,12 @@ async function loadAllOrganizationsForAdmin(): Promise<{
           plan_tier: OrgPlanTier;
           max_seats: number;
           pilot_expires_at?: string | null;
+          enabled_modules?: unknown;
           is_active: boolean;
           created_at?: string | null;
           updated_at?: string | null;
         }>(
-          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
         ).catch(() =>
           dbQuery<{
             id: string;
@@ -4125,11 +4210,26 @@ async function loadAllOrganizationsForAdmin(): Promise<{
             org_type: OrgType;
             plan_tier: OrgPlanTier;
             max_seats: number;
+            pilot_expires_at?: string | null;
             is_active: boolean;
             created_at?: string | null;
             updated_at?: string | null;
           }>(
-            'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+            'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+          ).catch(() =>
+            dbQuery<{
+              id: string;
+              name: string;
+              slug: string;
+              org_type: OrgType;
+              plan_tier: OrgPlanTier;
+              max_seats: number;
+              is_active: boolean;
+              created_at?: string | null;
+              updated_at?: string | null;
+            }>(
+              'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+            ),
           ),
         ),
         dbQuery<{ organization_id: string; cnt: string }>(
@@ -4166,6 +4266,10 @@ async function loadAllOrganizationsForAdmin(): Promise<{
             'pilot_expires_at' in r && r.pilot_expires_at
               ? new Date(r.pilot_expires_at).toISOString()
               : null,
+          enabledModules: normalizeEnabledModules(
+            'enabled_modules' in r ? r.enabled_modules : undefined,
+            r.org_type,
+          ),
           isActive: Boolean(r.is_active),
           createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
           updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : new Date().toISOString(),
@@ -4206,21 +4310,25 @@ async function loadAllOrganizationsForAdmin(): Promise<{
 
       return {
         source: 'supabase_rest',
-        organizations: orgs.map((r) => ({
-          id: String(r.id),
-          name: String(r.name),
-          slug: String(r.slug),
-          orgType: (r.org_type as OrgType) || 'corporate',
-          planTier: (r.plan_tier as OrgPlanTier) || 'pilot',
-          maxSeats: Number(r.max_seats ?? 30),
-          pilotExpiresAt:
-            typeof r.pilot_expires_at === 'string' && r.pilot_expires_at.trim()
-              ? new Date(r.pilot_expires_at).toISOString()
-              : null,
-          isActive: Boolean(r.is_active ?? true),
-          createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
-          updatedAt: typeof r.updated_at === 'string' ? r.updated_at : new Date().toISOString(),
-        })),
+        organizations: orgs.map((r) => {
+          const orgType = (r.org_type as OrgType) || 'corporate';
+          return {
+            id: String(r.id),
+            name: String(r.name),
+            slug: String(r.slug),
+            orgType,
+            planTier: (r.plan_tier as OrgPlanTier) || 'pilot',
+            maxSeats: Number(r.max_seats ?? 30),
+            pilotExpiresAt:
+              typeof r.pilot_expires_at === 'string' && r.pilot_expires_at.trim()
+                ? new Date(r.pilot_expires_at).toISOString()
+                : null,
+            enabledModules: normalizeEnabledModules(r.enabled_modules, orgType),
+            isActive: Boolean(r.is_active ?? true),
+            createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
+            updatedAt: typeof r.updated_at === 'string' ? r.updated_at : new Date().toISOString(),
+          };
+        }),
         activeSeatsByOrg,
         departmentsByOrg,
         missionsByOrg,
@@ -4276,6 +4384,7 @@ function toAdminOrganizationRecord(
     pilotExpiresAt: pilot.pilotExpiresAt,
     pilotDaysRemaining: pilot.pilotDaysRemaining,
     isPilotExpired: pilot.isPilotExpired,
+    enabledModules: org.enabledModules,
     isActive: org.isActive,
     createdAt: org.createdAt ?? nowIso,
     updatedAt: org.updatedAt ?? nowIso,
@@ -4352,6 +4461,22 @@ export async function updateAdminOrganization(
 
   const nextIsActive =
     typeof input.isActive === 'boolean' ? input.isActive : existing.isActive;
+  const nextEnabledModules: OrgEnabledModules = input.enabledModules
+    ? {
+        join_code:
+          typeof input.enabledModules.join_code === 'boolean'
+            ? input.enabledModules.join_code
+            : existing.enabledModules.join_code,
+        vouchers:
+          typeof input.enabledModules.vouchers === 'boolean'
+            ? input.enabledModules.vouchers
+            : existing.enabledModules.vouchers,
+        thesis_audit:
+          typeof input.enabledModules.thesis_audit === 'boolean'
+            ? input.enabledModules.thesis_audit
+            : existing.enabledModules.thesis_audit,
+      }
+    : existing.enabledModules;
   const now = new Date().toISOString();
 
   if (loaded.source === 'postgres' && isDatabaseReady()) {
@@ -4361,23 +4486,45 @@ export async function updateAdminOrganization(
             SET max_seats = $2,
                 plan_tier = $3,
                 pilot_expires_at = $4::timestamptz,
-                is_active = $5,
-                updated_at = $6::timestamptz
+                enabled_modules = $5::jsonb,
+                is_active = $6,
+                updated_at = $7::timestamptz
           WHERE id = $1`,
-        [organizationId, nextMaxSeats, nextPlanTier, nextPilotExpiresAt, nextIsActive, now],
+        [
+          organizationId,
+          nextMaxSeats,
+          nextPlanTier,
+          nextPilotExpiresAt,
+          JSON.stringify(nextEnabledModules),
+          nextIsActive,
+          now,
+        ],
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('pilot_expires_at')) {
-        await dbQuery(
-          `UPDATE public.organizations
-              SET max_seats = $2,
-                  plan_tier = $3,
-                  is_active = $4,
-                  updated_at = $5::timestamptz
-            WHERE id = $1`,
-          [organizationId, nextMaxSeats, nextPlanTier, nextIsActive, now],
-        );
+      if (msg.includes('enabled_modules') || msg.includes('pilot_expires_at')) {
+        try {
+          await dbQuery(
+            `UPDATE public.organizations
+                SET max_seats = $2,
+                    plan_tier = $3,
+                    pilot_expires_at = $4::timestamptz,
+                    is_active = $5,
+                    updated_at = $6::timestamptz
+              WHERE id = $1`,
+            [organizationId, nextMaxSeats, nextPlanTier, nextPilotExpiresAt, nextIsActive, now],
+          );
+        } catch {
+          await dbQuery(
+            `UPDATE public.organizations
+                SET max_seats = $2,
+                    plan_tier = $3,
+                    is_active = $4,
+                    updated_at = $5::timestamptz
+              WHERE id = $1`,
+            [organizationId, nextMaxSeats, nextPlanTier, nextIsActive, now],
+          );
+        }
       } else {
         throw err;
       }
@@ -4389,10 +4536,23 @@ export async function updateAdminOrganization(
         max_seats: nextMaxSeats,
         plan_tier: nextPlanTier,
         pilot_expires_at: nextPilotExpiresAt,
+        enabled_modules: nextEnabledModules,
         is_active: nextIsActive,
         updated_at: now,
       },
     );
+    if (!patched) {
+      patched = await supabaseRestPatch(
+        `organizations?id=eq.${encodeURIComponent(organizationId)}`,
+        {
+          max_seats: nextMaxSeats,
+          plan_tier: nextPlanTier,
+          pilot_expires_at: nextPilotExpiresAt,
+          is_active: nextIsActive,
+          updated_at: now,
+        },
+      );
+    }
     if (!patched) {
       patched = await supabaseRestPatch(
         `organizations?id=eq.${encodeURIComponent(organizationId)}`,
@@ -4410,7 +4570,7 @@ export async function updateAdminOrganization(
         code: 'ORGANIZATION_UPDATE_FAILED',
         title: 'Falha ao actualizar organização',
         detail:
-          'Não foi possível actualizar os dados da organização no Supabase. Confirme se a migração 012 foi aplicada.',
+          'Não foi possível actualizar os dados da organização no Supabase. Confirme se a migração 013 foi aplicada.',
       });
     }
   } else {
@@ -4420,6 +4580,7 @@ export async function updateAdminOrganization(
       target.maxSeats = nextMaxSeats;
       target.planTier = nextPlanTier;
       target.pilotExpiresAt = nextPilotExpiresAt;
+      target.enabledModules = nextEnabledModules;
       target.isActive = nextIsActive;
       target.updatedAt = now;
     }
@@ -4430,6 +4591,7 @@ export async function updateAdminOrganization(
     maxSeats: nextMaxSeats,
     planTier: nextPlanTier,
     pilotExpiresAt: nextPilotExpiresAt,
+    enabledModules: nextEnabledModules,
     isActive: nextIsActive,
     updatedAt: now,
   };
@@ -4442,7 +4604,7 @@ export async function updateAdminOrganization(
 }
 
 // ----------------------------------------------------------------------------
-// Internal exports for universityExtensionsService.ts
+// Internal exports for universityExtensionsService.ts & adminB2bCommandService.ts
 // ----------------------------------------------------------------------------
 
 export const resolveInstitutionalDatasetInternal = resolveDataset;
@@ -4453,6 +4615,9 @@ export const resolveUserLiteInternal = resolveUserLite;
 export const supabaseRestGetInternal = supabaseRestGet;
 export const supabaseRestInsertInternal = supabaseRestInsert;
 export const supabaseRestPatchInternal = supabaseRestPatch;
-
-
-
+export const normalizeEnabledModulesInternal = normalizeEnabledModules;
+export const defaultEnabledModulesForOrgTypeInternal = defaultEnabledModulesForOrgType;
+export const loadAllOrganizationsForAdminInternal = loadAllOrganizationsForAdmin;
+export const toAdminOrganizationRecordInternal = toAdminOrganizationRecord;
+export const computePilotStateInternal = computePilotState;
+export const buildOrgSlugInternal = buildOrgSlug;

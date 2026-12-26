@@ -141,10 +141,19 @@ import {
   listAdminOrganizations,
   listAssignableMembersForDepartment,
   listOfficialDocumentsForOrg,
-  updateAdminOrganization,
   updateInstitutionalMemberStatus,
   uploadOfficialManual,
 } from '../services/institutionalService.ts';
+import {
+  addOrPromoteAdminOrgMember,
+  createAdminOrganization,
+  deactivateGlobalAdminVoucher,
+  getAdminB2bHealth,
+  getAdminOrganizationStructure,
+  listGlobalAdminVouchers,
+  toggleAdminOrgMemberStatus,
+  updateAdminOrganizationAudited,
+} from '../services/adminB2bCommandService.ts';
 import {
   bulkActivateCsvLicenses,
   createInstitutionalVouchers,
@@ -3963,12 +3972,42 @@ export function createV1Router(): Router {
     }
   });
 
-  // --- Platform Admin: Organizations & Pilots Management ---
+  // --- Platform Admin: Centro de Comando B2B / Multi-Tenant (5 Blocos) ---
+  const adminCreateOrganizationSchema = z.object({
+    name: z.string().trim().min(2).max(120),
+    orgType: z.enum(['corporate', 'university', 'academy']),
+    planTier: z.enum(['pilot', 'institutional', 'corporate', 'enterprise']),
+    maxSeats: z.number().int().min(1).max(100000).default(30),
+    pilotExpiresAt: z.string().nullable().optional(),
+    adminEmail: z.string().trim().email('Email do administrador inválido.'),
+    adminName: z.string().trim().max(120).optional(),
+  });
+
   const adminUpdateOrganizationSchema = z.object({
     maxSeats: z.number().int().min(1).max(100000).optional(),
     planTier: z.enum(['pilot', 'institutional', 'corporate', 'enterprise']).optional(),
     pilotExpiresAt: z.string().nullable().optional(),
+    enabledModules: z
+      .object({
+        join_code: z.boolean().optional(),
+        vouchers: z.boolean().optional(),
+        thesis_audit: z.boolean().optional(),
+      })
+      .optional(),
     isActive: z.boolean().optional(),
+  });
+
+  const adminOrgMemberOverrideSchema = z.object({
+    email: z.string().trim().email('Email inválido.'),
+    name: z.string().trim().max(120).optional(),
+    role: z
+      .enum(['org_admin', 'owner', 'analyst', 'dept_manager', 'dept_supervisor', 'member'])
+      .optional(),
+    departmentId: z.string().uuid().nullable().optional(),
+  });
+
+  const adminOrgMemberStatusSchema = z.object({
+    isActive: z.boolean(),
   });
 
   router.get('/admin/organizations', requireAuth, requireAdmin, async (_req, res, next) => {
@@ -3980,12 +4019,123 @@ export function createV1Router(): Router {
     }
   });
 
+  router.post('/admin/organizations', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const parsed = adminCreateOrganizationSchema.parse(req.body ?? {});
+      const created = await createAdminOrganization(req.authUser!, parsed);
+      sendEnvelope(res, 201, created);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.patch('/admin/organizations/:orgId', requireAuth, requireAdmin, async (req, res, next) => {
     try {
       const orgId = z.string().uuid('Identificador de organização inválido.').parse(req.params.orgId);
       const parsed = adminUpdateOrganizationSchema.parse(req.body ?? {});
-      const updated = await updateAdminOrganization(orgId, parsed);
+      const updated = await updateAdminOrganizationAudited(req.authUser!, orgId, parsed);
       sendEnvelope(res, 200, updated);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get(
+    '/admin/organizations/:orgId/structure',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const orgId = z
+          .string()
+          .uuid('Identificador de organização inválido.')
+          .parse(req.params.orgId);
+        const structure = await getAdminOrganizationStructure(req.authUser!, orgId);
+        sendEnvelope(res, 200, structure);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/admin/organizations/:orgId/members',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const orgId = z
+          .string()
+          .uuid('Identificador de organização inválido.')
+          .parse(req.params.orgId);
+        const parsed = adminOrgMemberOverrideSchema.parse(req.body ?? {});
+        const structure = await addOrPromoteAdminOrgMember(req.authUser!, orgId, parsed);
+        sendEnvelope(res, 200, structure);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.patch(
+    '/admin/organizations/:orgId/members/:membershipId',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const orgId = z
+          .string()
+          .uuid('Identificador de organização inválido.')
+          .parse(req.params.orgId);
+        const membershipId = z
+          .string()
+          .uuid('Identificador de vínculo inválido.')
+          .parse(req.params.membershipId);
+        const parsed = adminOrgMemberStatusSchema.parse(req.body ?? {});
+        const structure = await toggleAdminOrgMemberStatus(
+          req.authUser!,
+          orgId,
+          membershipId,
+          parsed.isActive,
+        );
+        sendEnvelope(res, 200, structure);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get('/admin/vouchers', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const data = await listGlobalAdminVouchers(req.authUser!);
+      sendEnvelope(res, 200, data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch(
+    '/admin/vouchers/:voucherId/deactivate',
+    requireAuth,
+    requireAdmin,
+    async (req, res, next) => {
+      try {
+        const voucherId = z
+          .string()
+          .uuid('Identificador de voucher inválido.')
+          .parse(req.params.voucherId);
+        const updated = await deactivateGlobalAdminVoucher(req.authUser!, voucherId);
+        sendEnvelope(res, 200, updated);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.get('/admin/b2b-health', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const health = await getAdminB2bHealth(req.authUser!);
+      sendEnvelope(res, 200, health);
     } catch (err) {
       next(err);
     }
