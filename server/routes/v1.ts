@@ -155,6 +155,11 @@ import {
   updateAdminOrganizationAudited,
 } from '../services/adminB2bCommandService.ts';
 import {
+  assertPilotQuizQuotaForUser,
+  assertPilotTutorQuotaForUser,
+  recordPilotUsageEventForUser,
+} from '../services/pilotSoftCapsService.ts';
+import {
   bulkActivateCsvLicenses,
   createInstitutionalVouchers,
   joinClassByCode,
@@ -1654,7 +1659,9 @@ export function createV1Router(): Router {
         ...req.authUser!,
         preferences: { ...req.authUser!.preferences, locale: effectiveLocale },
       };
+      await assertPilotTutorQuotaForUser(req.authUser!);
       const result = await askTutorKudu(req.params.workspaceId, userWithLocale, parsed);
+      void recordPilotUsageEventForUser(req.authUser!, 'tutor_question');
       sendEnvelope(res, 200, result);
     } catch (err) {
       next(err);
@@ -1724,6 +1731,14 @@ export function createV1Router(): Router {
       return;
     }
 
+    // Soft cap check BEFORE flushing SSE headers so pilot quota exhaustion returns HTTP 429 JSON cleanly
+    try {
+      await assertPilotTutorQuotaForUser(req.authUser!);
+    } catch (err) {
+      next(err);
+      return;
+    }
+
     const stream = sseStreamRegistry.create({
       ownerId: req.authUser!.id,
       workspaceId: req.params.workspaceId,
@@ -1749,6 +1764,7 @@ export function createV1Router(): Router {
             onDelta: (text) => stream.emit('delta', { text }),
           },
         );
+        void recordPilotUsageEventForUser(req.authUser!, 'tutor_question');
         stream.emit('done', result);
         structuredLogger.info('sse.stream.completed', {
           requestId: req.requestId,
@@ -2018,6 +2034,7 @@ export function createV1Router(): Router {
         parsed.locale ?? req.authUser?.preferences?.locale,
         req.header('X-Kudula-Locale'),
       );
+      await assertPilotQuizQuotaForUser(req.authUser!);
       const result = await generateExamModeMaterial(req.params.workspaceId, req.authUser!, {
         mode: parsed.mode,
         documentId: parsed.documentId,
@@ -2025,6 +2042,7 @@ export function createV1Router(): Router {
         examQuestionsText: parsed.examQuestionsText,
         locale: requestLocale,
       });
+      void recordPilotUsageEventForUser(req.authUser!, 'quiz_generated');
       recordBehavioralEventForUser(req.authUser!, {
         eventType: 'summary_generated',
         module: 'studio',
@@ -3444,7 +3462,9 @@ export function createV1Router(): Router {
         req.header('x-kudula-locale'),
         req.authUser?.preferences?.locale,
       );
+      await assertPilotQuizQuotaForUser(req.authUser!);
       const created = await generateQuizExercise(req.authUser!, parsed, effectiveLocale);
+      void recordPilotUsageEventForUser(req.authUser!, 'quiz_generated');
       sendEnvelope(res, 201, created);
     } catch (err) {
       next(err);
@@ -3992,6 +4012,16 @@ export function createV1Router(): Router {
         join_code: z.boolean().optional(),
         vouchers: z.boolean().optional(),
         thesis_audit: z.boolean().optional(),
+      })
+      .optional(),
+    pilotLimits: z
+      .object({
+        tutor_messages_per_user_daily: z.coerce.number().int().min(1).max(10000).optional(),
+        quizzes_per_user_daily: z.coerce.number().int().min(1).max(1000).optional(),
+        max_official_pdfs: z.coerce.number().int().min(1).max(1000).optional(),
+        max_pdf_size_mb: z.coerce.number().int().min(1).max(200).optional(),
+        org_ai_questions_monthly: z.coerce.number().int().min(1).max(1000000).optional(),
+        org_quizzes_monthly: z.coerce.number().int().min(1).max(100000).optional(),
       })
       .optional(),
     isActive: z.boolean().optional(),

@@ -3,9 +3,11 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  Gauge,
   Layers,
   Loader2,
   RefreshCw,
+  Save,
   Shield,
   ShieldCheck,
   Sliders,
@@ -22,6 +24,7 @@ import type {
   AdminOrganizationRecord,
   OrgEnabledModules,
   OrgMemberRole,
+  PilotLimitsConfig,
 } from '@/src/types/contracts';
 
 interface AdminOrgStructureDrawerProps {
@@ -57,6 +60,8 @@ export function AdminOrgStructureDrawer({
   const [submittingMember, setSubmittingMember] = useState(false);
   const [busyMembershipId, setBusyMembershipId] = useState<string | null>(null);
   const [savingModules, setSavingModules] = useState(false);
+  const [pilotLimitsDraft, setPilotLimitsDraft] = useState<PilotLimitsConfig | null>(null);
+  const [savingPilotLimits, setSavingPilotLimits] = useState(false);
 
   const loadStructure = useCallback(async (orgId: string) => {
     setLoading(true);
@@ -74,18 +79,89 @@ export function AdminOrgStructureDrawer({
   useEffect(() => {
     if (!organization) {
       setData(null);
+      setPilotLimitsDraft(null);
       return;
     }
     setEmail('');
     setName('');
     setRole('org_admin');
     setDepartmentId('');
+    setPilotLimitsDraft({ ...organization.pilotLimits });
     void loadStructure(organization.id);
   }, [organization, loadStructure]);
+
+  useEffect(() => {
+    if (data?.organization?.pilotLimits) {
+      setPilotLimitsDraft({ ...data.organization.pilotLimits });
+    }
+  }, [data?.organization?.pilotLimits]);
 
   if (!organization) return null;
 
   const activeOrg = data?.organization ?? organization;
+  const currentPilotLimits: PilotLimitsConfig = pilotLimitsDraft ?? activeOrg.pilotLimits;
+  const pilotLimitsDirty =
+    currentPilotLimits.tutor_messages_per_user_daily !==
+      activeOrg.pilotLimits.tutor_messages_per_user_daily ||
+    currentPilotLimits.quizzes_per_user_daily !==
+      activeOrg.pilotLimits.quizzes_per_user_daily ||
+    currentPilotLimits.max_official_pdfs !== activeOrg.pilotLimits.max_official_pdfs ||
+    currentPilotLimits.max_pdf_size_mb !== activeOrg.pilotLimits.max_pdf_size_mb ||
+    currentPilotLimits.org_ai_questions_monthly !==
+      activeOrg.pilotLimits.org_ai_questions_monthly ||
+    currentPilotLimits.org_quizzes_monthly !== activeOrg.pilotLimits.org_quizzes_monthly;
+
+  const handleSavePilotLimits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPilotLimits(true);
+    try {
+      const sanitized: PilotLimitsConfig = {
+        tutor_messages_per_user_daily: Math.max(
+          1,
+          Math.round(Number(currentPilotLimits.tutor_messages_per_user_daily) || 25),
+        ),
+        quizzes_per_user_daily: Math.max(
+          1,
+          Math.round(Number(currentPilotLimits.quizzes_per_user_daily) || 3),
+        ),
+        max_official_pdfs: Math.max(
+          1,
+          Math.round(Number(currentPilotLimits.max_official_pdfs) || 15),
+        ),
+        max_pdf_size_mb: Math.max(
+          1,
+          Math.round(Number(currentPilotLimits.max_pdf_size_mb) || 20),
+        ),
+        org_ai_questions_monthly: Math.max(
+          1,
+          Math.round(Number(currentPilotLimits.org_ai_questions_monthly) || 500),
+        ),
+        org_quizzes_monthly: Math.max(
+          1,
+          Math.round(Number(currentPilotLimits.org_quizzes_monthly) || 50),
+        ),
+      };
+      const res = await kudulaApi.updateAdminOrganization(activeOrg.id, {
+        pilotLimits: sanitized,
+      });
+      onOrganizationUpdated(res.data);
+      setData((prev) => (prev ? { ...prev, organization: res.data } : prev));
+      setPilotLimitsDraft({ ...res.data.pilotLimits });
+      pushToast({
+        tone: 'success',
+        title: 'Limites do piloto actualizados',
+        description: `Travões de IA e PDFs guardados para ${res.data.name}.`,
+      });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Falha ao guardar limites do piloto',
+        description: extractError(err, 'Não foi possível actualizar pilot_limits.'),
+      });
+    } finally {
+      setSavingPilotLimits(false);
+    }
+  };
 
   const handleToggleModule = async (moduleKey: keyof OrgEnabledModules) => {
     setSavingModules(true);
@@ -350,6 +426,161 @@ export function AdminOrgStructureDrawer({
                 );
               })}
             </div>
+          </section>
+
+          {/* Pilot Soft Caps (pilot_limits) Consumption & Adjustment */}
+          <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="h-4 w-4 text-[var(--color-action-primary)]" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-primary)]">
+                  Limites do Modo Piloto (pilot_limits)
+                </h3>
+              </div>
+              <span
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  activeOrg.planTier === 'pilot'
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'bg-[var(--color-bg-subtle)] text-[var(--color-text-muted)]'
+                }`}
+              >
+                {activeOrg.planTier === 'pilot'
+                  ? 'ACTIVO (plan_tier = pilot)'
+                  : `Inactivo (plano ${activeOrg.planTier})`}
+              </span>
+            </div>
+
+            {activeOrg.pilotUsage && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  {
+                    label: 'Perguntas IA (30d)',
+                    used: activeOrg.pilotUsage.orgAiQuestionsLast30d,
+                    max: activeOrg.pilotLimits.org_ai_questions_monthly,
+                  },
+                  {
+                    label: 'Simulados IA (30d)',
+                    used: activeOrg.pilotUsage.orgQuizzesLast30d,
+                    max: activeOrg.pilotLimits.org_quizzes_monthly,
+                  },
+                  {
+                    label: 'PDFs Oficiais',
+                    used: activeOrg.pilotUsage.officialPdfsCount,
+                    max: activeOrg.pilotLimits.max_official_pdfs,
+                  },
+                ].map((meter) => {
+                  const pct = Math.min(100, Math.round((meter.used / Math.max(1, meter.max)) * 100));
+                  const full = meter.used >= meter.max;
+                  return (
+                    <div
+                      key={meter.label}
+                      className={`rounded-lg border p-2.5 ${
+                        full
+                          ? 'border-rose-500/40 bg-rose-500/[0.06]'
+                          : pct >= 80
+                            ? 'border-amber-500/40 bg-amber-500/[0.06]'
+                            : 'border-[var(--color-border-default)] bg-[var(--color-bg-surface)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[10px] text-[var(--color-text-secondary)]">
+                        <span>{meter.label}</span>
+                        <span className="font-mono font-bold text-[var(--color-text-primary)] tabular-nums">
+                          {meter.used}/{meter.max}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            full
+                              ? 'bg-rose-500'
+                              : pct >= 80
+                                ? 'bg-amber-500'
+                                : 'bg-[var(--color-action-primary)]'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <form onSubmit={handleSavePilotLimits} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      key: 'tutor_messages_per_user_daily',
+                      label: 'Tutor / utilizador / dia',
+                      max: 10000,
+                    },
+                    {
+                      key: 'quizzes_per_user_daily',
+                      label: 'Simulados / utilizador / dia',
+                      max: 1000,
+                    },
+                    {
+                      key: 'max_official_pdfs',
+                      label: 'Máx. PDFs oficiais',
+                      max: 1000,
+                    },
+                    {
+                      key: 'max_pdf_size_mb',
+                      label: 'Tamanho máx. PDF (MB)',
+                      max: 200,
+                    },
+                    {
+                      key: 'org_ai_questions_monthly',
+                      label: 'Perguntas IA org (30d)',
+                      max: 1000000,
+                    },
+                    {
+                      key: 'org_quizzes_monthly',
+                      label: 'Simulados org (30d)',
+                      max: 100000,
+                    },
+                  ] as Array<{ key: keyof PilotLimitsConfig; label: string; max: number }>
+                ).map((field) => (
+                  <label key={field.key} className="space-y-1">
+                    <span className="block text-[10px] font-semibold text-[var(--color-text-secondary)]">
+                      {field.label}
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={field.max}
+                      value={currentPilotLimits[field.key]}
+                      onChange={(e) =>
+                        setPilotLimitsDraft({
+                          ...currentPilotLimits,
+                          [field.key]: Math.max(1, Number(e.target.value) || 1),
+                        })
+                      }
+                      className="h-8 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] px-2.5 font-mono text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <p className="text-[10px] text-[var(--color-text-muted)]">
+                  Aplicado apenas quando <span className="font-mono">plan_tier = pilot</span>. Nunca apaga dados nem bloqueia leitura.
+                </p>
+                <button
+                  type="submit"
+                  disabled={!pilotLimitsDirty || savingPilotLimits}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                >
+                  {savingPilotLimits ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  <span>Guardar Limites</span>
+                </button>
+              </div>
+            </form>
           </section>
 
           {/* Block 3: Promote / Add org_admin or Member */}

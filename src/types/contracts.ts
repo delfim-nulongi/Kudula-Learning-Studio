@@ -2693,12 +2693,35 @@ export interface InstitutionalMembership {
   pilotDaysRemaining: number | null;
   isPilotExpired: boolean;
   enabledModules: OrgEnabledModules;
+  pilotLimits: PilotLimitsConfig;
+  pilotUsage?: PilotUsageSnapshot;
   departmentId: string | null;
   departmentName: string | null;
   role: OrgMemberRole;
   supervisorId: string | null;
   isActive: boolean;
   joinedAt: string;
+}
+
+export interface PilotLimitsConfig {
+  tutor_messages_per_user_daily: number;
+  quizzes_per_user_daily: number;
+  max_official_pdfs: number;
+  max_pdf_size_mb: number;
+  org_ai_questions_monthly: number;
+  org_quizzes_monthly: number;
+}
+
+export interface PilotUsageSnapshot {
+  officialPdfsCount: number;
+  orgAiQuestionsLast30d: number;
+  orgQuizzesLast30d: number;
+  userTutorMessagesToday?: number;
+  userQuizzesToday?: number;
+  orgAiCapReached: boolean;
+  orgQuestionsCapReached: boolean;
+  orgQuizzesCapReached: boolean;
+  officialPdfsCapReached: boolean;
 }
 
 export interface InstitutionalDepartmentOption {
@@ -3383,6 +3406,8 @@ export interface AdminOrganizationRecord {
   pilotDaysRemaining: number | null;
   isPilotExpired: boolean;
   enabledModules: OrgEnabledModules;
+  pilotLimits: PilotLimitsConfig;
+  pilotUsage?: PilotUsageSnapshot;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -3398,6 +3423,7 @@ export interface UpdateAdminOrganizationInput {
   planTier?: OrgPlanTier;
   pilotExpiresAt?: string | null;
   enabledModules?: Partial<OrgEnabledModules>;
+  pilotLimits?: Partial<PilotLimitsConfig>;
   isActive?: boolean;
 }
 

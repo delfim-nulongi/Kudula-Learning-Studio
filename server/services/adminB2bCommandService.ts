@@ -49,6 +49,10 @@ import {
 } from './institutionalService.ts';
 import { getSupabaseServiceConfig } from './supabaseAccountPersistence.ts';
 import {
+  DEFAULT_PILOT_LIMITS,
+  getPilotUsageForOrg,
+} from './pilotSoftCapsService.ts';
+import {
   getMemoryThesisAuditsInternal,
   getMemoryVouchersInternal,
 } from './universityExtensionsService.ts';
@@ -679,6 +683,7 @@ export async function createAdminOrganization(
       maxSeats,
       pilotExpiresAt,
       enabledModules,
+      pilotLimits: { ...DEFAULT_PILOT_LIMITS },
       isActive: true,
       createdAt: now,
       updatedAt: now,
@@ -704,6 +709,7 @@ export async function createAdminOrganization(
     maxSeats,
     pilotExpiresAt,
     enabledModules,
+    pilotLimits: { ...DEFAULT_PILOT_LIMITS },
     isActive: true,
     createdAt: now,
     updatedAt: now,
@@ -784,6 +790,12 @@ export async function updateAdminOrganizationAudited(
       if (action === 'org_updated') action = 'org_seats_updated';
       changes.push(`lugares ${before.maxSeats} → ${updated.maxSeats}`);
     }
+    if (input.pilotLimits) {
+      if (action === 'org_updated') action = 'org_pilot_limits_updated';
+      changes.push(
+        `limites piloto: ${updated.pilotLimits.tutor_messages_per_user_daily} msg/dia · ${updated.pilotLimits.quizzes_per_user_daily} quizzes/dia · ${updated.pilotLimits.max_official_pdfs} PDFs (${updated.pilotLimits.max_pdf_size_mb} MB) · ${updated.pilotLimits.org_ai_questions_monthly} IA/mês · ${updated.pilotLimits.org_quizzes_monthly} simulados/mês`,
+      );
+    }
     if (input.pilotExpiresAt !== undefined && input.pilotExpiresAt !== before.pilotExpiresAt) {
       if (action === 'org_updated') action = 'org_pilot_extended';
       changes.push(
@@ -810,6 +822,7 @@ export async function updateAdminOrganizationAudited(
       resultingMaxSeats: updated.maxSeats,
       resultingPilotExpiresAt: updated.pilotExpiresAt,
       resultingEnabledModules: updated.enabledModules,
+      resultingPilotLimits: updated.pilotLimits,
       resultingIsActive: updated.isActive,
     },
   });
@@ -838,10 +851,28 @@ export async function getAdminOrganizationStructure(
     });
   }
 
+  const mem = loaded.source === 'memory' ? getInstitutionalMemoryDatasetInternal() : null;
+  const monthMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const fallbackQ = mem
+    ? mem.events.filter(
+        (e) =>
+          e.organizationId === org.id &&
+          e.eventType === 'question' &&
+          new Date(e.createdAt).getTime() >= monthMs,
+      ).length
+    : 0;
+  const pilotUsage = await getPilotUsageForOrg({
+    source: loaded.source,
+    org,
+    officialPdfsCount: loaded.officialPdfsByOrg.get(org.id) ?? 0,
+    fallbackQuestionEventsLast30d: fallbackQ,
+  });
+
   const orgSummary = toAdminOrganizationRecordInternal(org, {
     activeSeats: loaded.activeSeatsByOrg.get(org.id) ?? 0,
     departments: loaded.departmentsByOrg.get(org.id) ?? 0,
     missions: loaded.missionsByOrg.get(org.id) ?? 0,
+    pilotUsage,
   });
 
   let rawDepts: Array<{

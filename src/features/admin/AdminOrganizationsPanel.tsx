@@ -66,6 +66,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   org_paused: 'Organização pausada',
   org_reactivated: 'Organização reactivada',
   org_modules_updated: 'Módulos B2B2C',
+  org_pilot_limits_updated: 'Limites piloto',
   org_updated: 'Configuração guardada',
   org_admin_assigned: 'org_admin atribuído',
   org_member_override: 'Membro actualizado',
@@ -764,6 +765,34 @@ export function AdminOrganizationsPanel({ refreshSignal = 0 }: AdminOrganization
                                 );
                               })}
                             </div>
+
+                            {org.planTier === 'pilot' && org.pilotUsage && (
+                              <button
+                                type="button"
+                                onClick={() => setStructureOrg(org)}
+                                title="Clique para ajustar os limites do modo piloto (pilot_limits)"
+                                className={`inline-flex flex-wrap items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[10px] transition-colors cursor-pointer ${
+                                  org.pilotUsage.orgAiCapReached || org.pilotUsage.officialPdfsCapReached
+                                    ? 'border-amber-500/45 bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                                    : 'border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] hover:border-[var(--color-action-primary)]'
+                                }`}
+                              >
+                                <span>
+                                  IA 30d: {org.pilotUsage.orgAiQuestionsLast30d}/
+                                  {org.pilotLimits.org_ai_questions_monthly}
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  Simulados: {org.pilotUsage.orgQuizzesLast30d}/
+                                  {org.pilotLimits.org_quizzes_monthly}
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  PDFs: {org.pilotUsage.officialPdfsCount}/
+                                  {org.pilotLimits.max_official_pdfs}
+                                </span>
+                              </button>
+                            )}
                           </div>
                         </td>
 

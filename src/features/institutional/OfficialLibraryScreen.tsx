@@ -7,15 +7,25 @@ import {
   FileText,
   FileUp,
   Loader2,
+  Mail,
+  MessageCircle,
   Search,
   Upload,
   X,
 } from 'lucide-react';
+import {
+  buildCommercialMailtoUrl,
+  buildCommercialWhatsAppUrl,
+  COMMERCIAL_EMAIL,
+  formatWhatsAppDisplay,
+} from '@/src/config/commercial';
 import { getOrgVisualLabels } from '@/src/lib/institutional/orgLabels';
 import type {
   ArchiveOfficialManualInput,
   InstitutionalLibraryDocumentRow,
   InstitutionalLibraryResponse,
+  PilotLimitsConfig,
+  PilotUsageSnapshot,
   UploadOfficialManualInput,
 } from '@/src/types/contracts';
 
@@ -23,6 +33,10 @@ interface OfficialLibraryScreenProps {
   data: InstitutionalLibraryResponse | null;
   loading: boolean;
   error: string | null;
+  organizationName?: string;
+  isPilotPlan?: boolean;
+  pilotLimits?: PilotLimitsConfig;
+  pilotUsage?: PilotUsageSnapshot | null;
   pilotReadOnly?: boolean;
   canFilterDepartments: boolean;
   selectedDepartmentId: string | null;
@@ -58,6 +72,10 @@ export function OfficialLibraryScreen({
   data,
   loading,
   error,
+  organizationName = 'Organização',
+  isPilotPlan = false,
+  pilotLimits,
+  pilotUsage,
   pilotReadOnly = false,
   canFilterDepartments,
   selectedDepartmentId,
@@ -142,6 +160,15 @@ export function OfficialLibraryScreen({
       setUploadError('Apenas ficheiros PDF (.pdf) são aceites na Biblioteca Oficial.');
       return;
     }
+    if (isPilotPlan && pilotLimits && manualFile) {
+      const maxBytes = pilotLimits.max_pdf_size_mb * 1024 * 1024;
+      if (manualFile.size > maxBytes) {
+        setUploadError(
+          `No modo piloto, cada PDF oficial pode ter no máximo ${pilotLimits.max_pdf_size_mb} MB. Comprima o ficheiro ou fale com a equipa comercial para aumentar o limite.`,
+        );
+        return;
+      }
+    }
 
     setUploadSubmitting(true);
     try {
@@ -182,6 +209,15 @@ export function OfficialLibraryScreen({
       ) {
         setArchiveError('Apenas ficheiros PDF (.pdf) são aceites para a nova versão.');
         return;
+      }
+      if (isPilotPlan && pilotLimits && replacementFile) {
+        const maxBytes = pilotLimits.max_pdf_size_mb * 1024 * 1024;
+        if (replacementFile.size > maxBytes) {
+          setArchiveError(
+            `No modo piloto, cada PDF oficial pode ter no máximo ${pilotLimits.max_pdf_size_mb} MB.`,
+          );
+          return;
+        }
       }
     }
 
@@ -253,10 +289,14 @@ export function OfficialLibraryScreen({
             Manuais Oficiais Activos
           </p>
           <p className="mt-1.5 font-mono text-2xl font-bold tracking-tight text-[var(--color-text-primary)] tabular-nums">
-            {data.counts.official}
+            {isPilotPlan && pilotLimits
+              ? `${pilotUsage?.officialPdfsCount ?? data.counts.official}/${pilotLimits.max_official_pdfs}`
+              : data.counts.official}
           </p>
           <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
-            Disponíveis na selecção de + Nova Missão
+            {isPilotPlan && pilotLimits
+              ? `Limite modo piloto · máx. ${pilotLimits.max_pdf_size_mb} MB por PDF`
+              : 'Disponíveis na selecção de + Nova Missão'}
           </p>
         </div>
         <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4">
@@ -282,6 +322,43 @@ export function OfficialLibraryScreen({
           </p>
         </div>
       </section>
+
+      {/* Cap 3: Pilot Official PDFs Soft Cap Upgrade Notice */}
+      {isPilotPlan && pilotLimits && pilotUsage?.officialPdfsCapReached && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] p-3.5 sm:p-4"
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-0.5 text-xs">
+              <p className="font-semibold text-[var(--color-text-primary)]">
+                Limite de {pilotLimits.max_official_pdfs} PDFs oficiais do modo piloto atingido ({pilotUsage.officialPdfsCount}/{pilotLimits.max_official_pdfs})
+              </p>
+              <p className="leading-relaxed text-[var(--color-text-secondary)]">
+                Pode arquivar ou substituir uma versão existente para libertar espaço, ou falar com a nossa equipa comercial para desbloquear mais capacidade na Biblioteca Oficial.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href={buildCommercialMailtoUrl(organizationName)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)]"
+              >
+                <Mail className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                <span>{COMMERCIAL_EMAIL}</span>
+              </a>
+              <a
+                href={buildCommercialWhatsAppUrl(organizationName)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 whitespace-nowrap"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>WhatsApp ({formatWhatsAppDisplay()})</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Library Table */}
       <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
@@ -508,9 +585,29 @@ export function OfficialLibraryScreen({
               {uploadError && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-[var(--color-status-error)]/30 bg-[var(--color-status-error)]/8 px-3 py-2 text-xs text-[var(--color-status-error)]"
+                  className="space-y-2 rounded-lg border border-[var(--color-status-error)]/30 bg-[var(--color-status-error)]/8 px-3 py-2.5 text-xs text-[var(--color-status-error)]"
                 >
-                  {uploadError}
+                  <p>{uploadError}</p>
+                  {isPilotPlan && /piloto|limite|comercial|mb/i.test(uploadError) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={buildCommercialMailtoUrl(organizationName)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2 text-[11px] font-semibold text-[var(--color-text-primary)]"
+                      >
+                        <Mail className="h-3 w-3 text-[var(--color-action-primary)]" />
+                        <span>{COMMERCIAL_EMAIL}</span>
+                      </a>
+                      <a
+                        href={buildCommercialWhatsAppUrl(organizationName)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-7 items-center gap-1 rounded-md bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        <span>Falar no WhatsApp</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -596,7 +693,11 @@ export function OfficialLibraryScreen({
                     </span>
                   </span>
                   <span className="font-mono text-[11px] text-[var(--color-text-muted)] shrink-0">
-                    {manualFile ? `${(manualFile.size / 1024).toFixed(0)} KB` : 'PDF'}
+                    {manualFile
+                      ? `${(manualFile.size / (1024 * 1024)).toFixed(2)} MB`
+                      : isPilotPlan && pilotLimits
+                        ? `PDF · máx. ${pilotLimits.max_pdf_size_mb} MB`
+                        : 'PDF'}
                   </span>
                   <input
                     id="lib-manual-file"

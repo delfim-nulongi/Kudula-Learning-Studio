@@ -97,6 +97,9 @@ export function InstitutionalPortalView() {
           activeMembership?.pilotDaysRemaining !== undefined &&
           activeMembership.pilotDaysRemaining <= 7)),
   );
+  const pilotUsage = activeMembership?.pilotUsage ?? null;
+  const pilotLimits = activeMembership?.pilotLimits;
+  const showPilotAiCapBanner = Boolean(isPilotPlan && pilotUsage?.orgAiCapReached);
 
   const handleCreateMission = async (deptId: string, input: CreateMissionInput) => {
     const result = await portal.createMission(deptId, input);
@@ -549,6 +552,55 @@ export function InstitutionalPortalView() {
           </div>
         )}
 
+        {/* Cap 4: Pilot Global 30-day AI Soft Cap Commercial Banner (never blocks reading reports) */}
+        {showPilotAiCapBanner && pilotUsage && pilotLimits && (
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/[0.09] p-3.5 sm:p-4"
+          >
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-[var(--color-text-primary)]">
+                    A tua equipa atingiu o volume de IA incluído no piloto — fala connosco para desbloquear mais capacidade.
+                  </p>
+                  <p className="leading-relaxed text-[var(--color-text-secondary)]">
+                    Todos os relatórios executivos, mapas de calor e histórico de avaliações continuam disponíveis para consulta e exportação. Consumo nos últimos 30 dias:{' '}
+                    <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+                      {pilotUsage.orgAiQuestionsLast30d}/{pilotLimits.org_ai_questions_monthly} perguntas IA
+                    </span>{' '}
+                    ·{' '}
+                    <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+                      {pilotUsage.orgQuizzesLast30d}/{pilotLimits.org_quizzes_monthly} simulados
+                    </span>
+                    .
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={buildCommercialMailtoUrl(activeMembership.organizationName)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                  <span>{COMMERCIAL_EMAIL}</span>
+                </a>
+                <a
+                  href={buildCommercialWhatsAppUrl(activeMembership.organizationName)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>WhatsApp ({formatWhatsAppDisplay()})</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Segmented Navigation Tabs (Managers / Supervisors / Admins) */}
         {!isMemberOnly && navTabs.length > 0 && (
           <nav
@@ -819,6 +871,10 @@ export function InstitutionalPortalView() {
               data={portal.libraryData}
               loading={portal.libraryLoading}
               error={portal.libraryError}
+              organizationName={activeMembership.organizationName}
+              isPilotPlan={isPilotPlan}
+              pilotLimits={pilotLimits}
+              pilotUsage={pilotUsage}
               pilotReadOnly={isPilotReadOnly}
               canFilterDepartments={portal.context.canViewExecutive}
               selectedDepartmentId={portal.libraryDepartmentFilter}
