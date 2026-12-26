@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Clock,
   FileText,
+  GraduationCap,
+  Grid3X3,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -28,16 +30,23 @@ import { useApp } from '@/src/stores/appContext';
 import type {
   AddOrganizationMemberInput,
   ArchiveOfficialManualInput,
+  BulkCsvActivateInput,
   CreateDepartmentInput,
   CreateMissionInput,
+  CreateVouchersInput,
+  SubmitPreDefenseAnswersInput,
+  SubmitThesisAuditInput,
+  UpdateDepartmentJoinCodeInput,
   UploadOfficialManualInput,
 } from '@/src/types/contracts';
+import { CompetencyHeatmapScreen } from './CompetencyHeatmapScreen';
 import { CriticalAlertsScreen } from './CriticalAlertsScreen';
 import { DepartmentViewScreen } from './DepartmentViewScreen';
 import { ExecutiveOverviewScreen } from './ExecutiveOverviewScreen';
 import { NewMissionModal } from './NewMissionModal';
 import { OfficialLibraryScreen } from './OfficialLibraryScreen';
 import { TeamManagementScreen } from './TeamManagementScreen';
+import { ThesisAuditScreen } from './ThesisAuditScreen';
 
 function formatShortDate(iso: string | null): string {
   if (!iso) return '—';
@@ -51,22 +60,27 @@ function formatShortDate(iso: string | null): string {
 }
 
 export function InstitutionalPortalView() {
-  const { isAuthenticated, navigate, pushToast } = useApp();
+  const { isAuthenticated, user, navigate, pushToast } = useApp();
   const portal = useInstitutionalPortal(isAuthenticated);
   const [missionModalOpen, setMissionModalOpen] = useState(false);
+  const [academyExtensionsEnabled, setAcademyExtensionsEnabled] = useState(true);
 
   const activeMembership = portal.context?.activeMembership ?? null;
   const orgType = activeMembership?.orgType ?? 'corporate';
   const labels = getOrgVisualLabels(orgType);
+  const universityModuleEnabled =
+    orgType === 'university' || (orgType === 'academy' && academyExtensionsEnabled);
 
   const handleCreateMission = async (deptId: string, input: CreateMissionInput) => {
     const result = await portal.createMission(deptId, input);
     pushToast({
       tone: 'success',
       title: 'Missão criada e atribuída',
-      description: `"${result.mission.title}" foi atribuída automaticamente a ${result.assignedMembersCount} ${
-        result.assignedMembersCount === 1 ? 'membro activo' : 'membros activos'
-      }.`,
+      description: result.assignedMemberName
+        ? `"${result.mission.title}" foi atribuída apenas a ${result.assignedMemberName}.`
+        : `"${result.mission.title}" foi atribuída automaticamente a ${result.assignedMembersCount} ${
+            result.assignedMembersCount === 1 ? 'membro activo' : 'membros activos'
+          }.`,
     });
   };
 
@@ -119,6 +133,65 @@ export function InstitutionalPortalView() {
         ? `"${result.archivedDocument.title}" passou a arquivado e "${result.replacementDocument.title}" (${result.replacementDocument.versionLabel}) ficou activo.`
         : `"${result.archivedDocument.title}" foi arquivado sem afectar missões nem avaliações passadas.`,
     });
+  };
+
+  const handleUpdateJoinCode = async (
+    deptId: string,
+    input: UpdateDepartmentJoinCodeInput,
+  ) => {
+    const result = await portal.updateJoinCode(deptId, input);
+    pushToast({
+      tone: 'success',
+      title: 'Código de turma actualizado',
+      description: result.joinCode
+        ? `${result.departmentName}: ${result.joinCode} (${result.joinCodeActive ? 'activo' : 'desactivado'}).`
+        : `Código actualizado para ${result.departmentName}.`,
+    });
+  };
+
+  const handleCreateVouchers = async (input: CreateVouchersInput) => {
+    const result = await portal.createVouchers(input);
+    pushToast({
+      tone: 'success',
+      title: 'Vouchers institucionais gerados',
+      description: `${result.vouchers.length} voucher(s) pré-pago(s) pronto(s) para distribuição.`,
+    });
+  };
+
+  const handleBulkActivateCsv = async (input: BulkCsvActivateInput) => {
+    const result = await portal.bulkActivateCsv(input);
+    pushToast({
+      tone: 'success',
+      title: 'Activação em lote concluída',
+      description: `${result.activatedCount} licença(s) pré-paga(s) de ${result.durationDays} dias activada(s) sem renovação automática.`,
+    });
+    return result;
+  };
+
+  const handleSubmitThesisAudit = async (input: SubmitThesisAuditInput) => {
+    const record = await portal.submitThesisAudit(input);
+    pushToast({
+      tone: 'success',
+      title: 'Auditoria de TCC concluída',
+      description: `${record.citationAuditScore}% de citações validadas e ${record.preDefenseQuestions.length} perguntas de Pré-Defesa geradas pelo Tutor Kudu.`,
+    });
+    return record;
+  };
+
+  const handleSubmitPreDefense = async (
+    auditId: string,
+    input: SubmitPreDefenseAnswersInput,
+  ) => {
+    const updated = await portal.submitPreDefense(auditId, input);
+    pushToast({
+      tone: updated.defenseSeal === 'ready_for_defense' ? 'success' : 'info',
+      title:
+        updated.defenseSeal === 'ready_for_defense'
+          ? 'Selo atribuído: Pronto para Banca'
+          : 'Pré-Defesa avaliada — Necessita Revisão',
+      description: `Nota de Pré-Defesa: ${updated.preDefenseScore}% · Citações validadas: ${updated.citationAuditScore}%.`,
+    });
+    return updated;
   };
 
   // Loading initial institutional membership context
@@ -237,11 +310,25 @@ export function InstitutionalPortalView() {
       icon: <BookOpen className="h-3.5 w-3.5 shrink-0" />,
     });
   }
+  if (portal.context.canViewHeatmap) {
+    navTabs.push({
+      id: 'heatmap',
+      label: labels.heatmapScreenTitle,
+      icon: <Grid3X3 className="h-3.5 w-3.5 shrink-0" />,
+    });
+  }
+  if (universityModuleEnabled && portal.context.canViewThesisAudits) {
+    navTabs.push({
+      id: 'thesis',
+      label: labels.thesisScreenTitle,
+      icon: <GraduationCap className="h-3.5 w-3.5 shrink-0" />,
+    });
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-8">
       {/* Top Institutional Header Bar */}
-      <header className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 sm:p-5">
+      <header className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-4 sm:p-5 print:hidden">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
@@ -281,6 +368,24 @@ export function InstitutionalPortalView() {
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+
+            {orgType === 'academy' && !isMemberOnly && (
+              <label className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-medium text-[var(--color-text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={academyExtensionsEnabled}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setAcademyExtensionsEnabled(checked);
+                    if (!checked && portal.activeTab === 'thesis') {
+                      portal.setActiveTab(portal.context?.canViewExecutive ? 'executive' : 'department');
+                    }
+                  }}
+                  className="h-3.5 w-3.5 accent-[var(--color-action-primary)]"
+                />
+                <span>Módulo Académico (B2B2C)</span>
               </label>
             )}
 
@@ -335,10 +440,57 @@ export function InstitutionalPortalView() {
             })}
           </nav>
         )}
+
+        {/* University Student 2-Tab Navigation (Missões vs Auditoria de TCC) */}
+        {isMemberOnly && universityModuleEnabled && portal.context.canViewThesisAudits && (
+          <nav
+            aria-label="Área do Estudante Universitário"
+            className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-[var(--color-border-default)] pt-3"
+          >
+            <button
+              type="button"
+              onClick={() => portal.setActiveTab('department')}
+              className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs transition-colors cursor-pointer ${
+                portal.activeTab !== 'thesis'
+                  ? 'bg-[var(--color-bg-container)] font-semibold text-[var(--color-text-primary)]'
+                  : 'font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+              <span>As Minhas Missões</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => portal.setActiveTab('thesis')}
+              className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs transition-colors cursor-pointer ${
+                portal.activeTab === 'thesis'
+                  ? 'bg-[var(--color-bg-container)] font-semibold text-[var(--color-text-primary)]'
+                  : 'font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]'
+              }`}
+            >
+              <GraduationCap className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+              <span>{labels.thesisScreenTitle}</span>
+            </button>
+          </nav>
+        )}
       </header>
 
       {/* Member-Only Scoped Self-View (role === 'member') */}
       {isMemberOnly ? (
+        portal.activeTab === 'thesis' &&
+        universityModuleEnabled &&
+        portal.context.canViewThesisAudits ? (
+          <ThesisAuditScreen
+            currentUserId={user?.id ?? ''}
+            data={portal.thesisAuditsData}
+            loading={portal.thesisAuditsLoading}
+            error={portal.thesisAuditsError}
+            accessibleDepartments={portal.context.accessibleDepartments}
+            onSubmitThesisAudit={handleSubmitThesisAudit}
+            onSubmitPreDefense={handleSubmitPreDefense}
+            onRetry={() => void portal.refreshActiveView()}
+          />
+        ) : (
         <div className="space-y-6">
           <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
             <div className="border-b border-[var(--color-border-default)] px-4 py-3.5">
@@ -453,6 +605,7 @@ export function InstitutionalPortalView() {
             </section>
           )}
         </div>
+        )
       ) : (
         <>
           {/* Screen 1: Executive Overview (org_admin only) */}
@@ -496,15 +649,25 @@ export function InstitutionalPortalView() {
             />
           )}
 
-          {/* Screen 5: Team, Departments & Access Control */}
+          {/* Screen 5: Team, Departments, Join Codes & Vouchers */}
           {portal.activeTab === 'team' && portal.context.canManageTeam && (
             <TeamManagementScreen
               data={portal.teamData}
               loading={portal.teamLoading}
               error={portal.teamError}
+              canUseUniversityModule={universityModuleEnabled}
+              canManageJoinCodes={universityModuleEnabled && portal.context.canManageJoinCodes}
+              canManageVouchers={universityModuleEnabled && portal.context.canManageVouchers}
+              vouchersData={portal.vouchersData}
+              vouchersLoading={portal.vouchersLoading}
+              vouchersError={portal.vouchersError}
               onCreateDepartment={handleCreateDepartment}
               onAddMember={handleAddMember}
               onToggleMemberStatus={handleToggleMemberStatus}
+              onUpdateJoinCode={handleUpdateJoinCode}
+              onCreateVouchers={handleCreateVouchers}
+              onBulkActivateCsv={handleBulkActivateCsv}
+              onRetryVouchers={() => void portal.loadVouchers()}
               onRetry={() => void portal.refreshActiveView()}
             />
           )}
@@ -523,6 +686,46 @@ export function InstitutionalPortalView() {
               onRetry={() => void portal.refreshActiveView()}
             />
           )}
+
+          {/* Screen 7: Competency Heatmap & Executive Reports */}
+          {portal.activeTab === 'heatmap' && portal.context.canViewHeatmap && (
+            <CompetencyHeatmapScreen
+              data={portal.heatmapData}
+              loading={portal.heatmapLoading}
+              error={portal.heatmapError}
+              canSelectDepartment={portal.context.canViewExecutive}
+              selectedDepartmentId={portal.heatmapDepartmentFilter}
+              selectedMissionId={portal.heatmapMissionFilter}
+              selectedPeriod={portal.heatmapPeriod}
+              onSelectDepartment={portal.setHeatmapDepartmentFilter}
+              onSelectMission={portal.setHeatmapMissionFilter}
+              onSelectPeriod={portal.setHeatmapPeriod}
+              onExportCsvSuccess={(filename) =>
+                pushToast({
+                  tone: 'success',
+                  title: 'Relatório CSV exportado',
+                  description: `Ficheiro "${filename}" descarregado em formato UTF-8 compatível com Excel.`,
+                })
+              }
+              onRetry={() => void portal.refreshActiveView()}
+            />
+          )}
+
+          {/* University Extension 3: Auditoria de Monografia (TCC) & Modo Pré-Defesa */}
+          {portal.activeTab === 'thesis' &&
+            universityModuleEnabled &&
+            portal.context.canViewThesisAudits && (
+              <ThesisAuditScreen
+                currentUserId={user?.id ?? ''}
+                data={portal.thesisAuditsData}
+                loading={portal.thesisAuditsLoading}
+                error={portal.thesisAuditsError}
+                accessibleDepartments={portal.context.accessibleDepartments}
+                onSubmitThesisAudit={handleSubmitThesisAudit}
+                onSubmitPreDefense={handleSubmitPreDefense}
+                onRetry={() => void portal.refreshActiveView()}
+              />
+            )}
         </>
       )}
 
@@ -530,12 +733,16 @@ export function InstitutionalPortalView() {
       <NewMissionModal
         open={missionModalOpen}
         orgType={orgType}
+        canSelectDepartment={portal.context.canViewExecutive}
         accessibleDepartments={portal.context.accessibleDepartments}
         defaultDepartmentId={portal.selectedDepartmentId}
         officialDocuments={portal.officialDocuments}
         documentsLoading={portal.officialDocumentsLoading}
+        assignableMembers={portal.assignableMembers}
+        membersLoading={portal.assignableMembersLoading}
         onClose={() => setMissionModalOpen(false)}
         onLoadDocuments={portal.loadOfficialDocuments}
+        onLoadAssignableMembers={portal.loadAssignableMembers}
         onSubmit={handleCreateMission}
       />
     </div>

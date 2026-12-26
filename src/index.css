@@ -185,11 +185,17 @@
   }
 }
 
-/* SCR-159 Printable Academic A4 PDF Sheet & Printable Member Pass */
+/* SCR-159 Printable Academic A4 PDF Sheet, Printable Member Pass & Institutional Executive Report */
 @media print {
   @page {
-    size: A4;
-    margin: 18mm 16mm;
+    size: A4 portrait;
+    margin: 14mm 14mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0B1C30 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   body * {
     visibility: hidden;
@@ -197,8 +203,13 @@
   #kudula-printable-report,
   #kudula-printable-report *,
   #kudula-printable-member-pass,
-  #kudula-printable-member-pass * {
+  #kudula-printable-member-pass *,
+  #kudula-institutional-executive-report,
+  #kudula-institutional-executive-report * {
     visibility: visible;
+  }
+  .kudula-no-print {
+    display: none !important;
   }
   #kudula-printable-report {
     position: fixed;
@@ -211,6 +222,26 @@
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
+  }
+  #kudula-institutional-executive-report {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: auto;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0B1C30 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+  #kudula-institutional-executive-report tr,
+  #kudula-institutional-executive-report section {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   #kudula-printable-member-pass {
     position: fixed;

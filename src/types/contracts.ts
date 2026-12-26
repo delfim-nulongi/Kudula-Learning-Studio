@@ -2706,6 +2706,11 @@ export interface InstitutionalContextResponse {
   canManageTeam: boolean;
   canCreateDepartments: boolean;
   canManageLibrary: boolean;
+  canViewHeatmap: boolean;
+  canUseUniversityModule: boolean;
+  canManageJoinCodes: boolean;
+  canManageVouchers: boolean;
+  canViewThesisAudits: boolean;
 }
 
 export interface DepartmentComparativeRow {
@@ -2836,17 +2841,26 @@ export interface OfficialDocumentOption {
   updatedAt: string;
 }
 
+export interface InstitutionalAssignableMemberOption {
+  userId: string;
+  name: string;
+  email: string;
+  departmentId: string;
+}
+
 export interface CreateMissionInput {
   title: string;
   description?: string;
   documentId: string;
   minScore: number;
   dueAt: string;
+  assigneeUserId?: string;
 }
 
 export interface CreateMissionResponse {
   mission: InstitutionalMissionSummary;
   assignedMembersCount: number;
+  assignedMemberName?: string | null;
 }
 
 export interface MemberMissionItem {
@@ -2887,6 +2901,8 @@ export interface InstitutionalDepartmentSummary {
   managerName: string | null;
   activeMembersCount: number;
   revokedMembersCount: number;
+  joinCode: string | null;
+  joinCodeActive: boolean;
 }
 
 export interface InstitutionalTeamMemberRow {
@@ -3012,6 +3028,333 @@ export interface ArchiveOfficialManualResponse {
   archivedDocument: InstitutionalLibraryDocumentRow;
   replacementDocument: InstitutionalLibraryDocumentRow | null;
 }
+
+// --- Phase 3: Corporate Scale — Competency Heatmap & Executive Reports ---
+
+export type HeatmapPeriodFilter = '30d' | '90d' | 'all';
+
+export type HeatmapMasteryStatus = 'mastered' | 'developing' | 'critical' | 'not_evaluated';
+
+export interface InstitutionalHeatmapMissionOption {
+  id: string;
+  title: string;
+  departmentId: string;
+  departmentName: string;
+  documentTitle: string;
+  documentVersionLabel: string;
+  minScore: number;
+}
+
+export interface InstitutionalHeatmapTopicColumn {
+  id: string;
+  topic: string;
+  departmentId: string;
+  departmentName: string;
+  averageMasteryPct: number | null;
+  errorCount: number;
+  questionCount: number;
+  evaluatedCount: number;
+}
+
+export interface InstitutionalHeatmapCell {
+  topicId: string;
+  topic: string;
+  scorePercent: number | null;
+  status: HeatmapMasteryStatus;
+  attempts: number;
+  errorCount: number;
+  questionCount: number;
+  lastEvaluatedAt: string | null;
+  missionTitle: string | null;
+}
+
+export interface InstitutionalHeatmapMemberRow {
+  userId: string;
+  memberName: string;
+  memberEmail: string;
+  departmentId: string | null;
+  departmentName: string;
+  supervisorName: string | null;
+  overallBestScore: number | null;
+  totalAttempts: number;
+  readiness: ReadinessStatus;
+  lastAccessAt: string | null;
+  cells: Record<string, InstitutionalHeatmapCell>;
+}
+
+export interface InstitutionalReportExportRow {
+  userId: string;
+  memberName: string;
+  memberEmail: string;
+  departmentName: string;
+  supervisorName: string;
+  missionTitle: string;
+  status: MissionProgressStatus | null;
+  bestScore: number;
+  minScore: number;
+  attempts: number;
+  readiness: ReadinessStatus;
+  lastAccessAt: string | null;
+}
+
+export interface InstitutionalHeatmapTopCriticalTopic {
+  topic: string;
+  departmentName: string;
+  errorCount: number;
+  questionCount: number;
+  affectedMembersCount: number;
+  averageMasteryPct: number | null;
+}
+
+export interface InstitutionalHeatmapResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  viewerRole: OrgMemberRole;
+  scopedToSupervisorTeam: boolean;
+  filters: {
+    departmentId: string | null;
+    departmentName: string | null;
+    missionId: string | null;
+    missionTitle: string | null;
+    period: HeatmapPeriodFilter;
+  };
+  accessibleDepartments: InstitutionalDepartmentOption[];
+  availableMissions: InstitutionalHeatmapMissionOption[];
+  kpis: {
+    activeMembersCount: number;
+    evaluatedMembersCount: number;
+    readyMembersCount: number;
+    readinessRatePct: number;
+    averageScorePct: number | null;
+    criticalGapsCount: number;
+    totalTopicsCount: number;
+  };
+  topics: InstitutionalHeatmapTopicColumn[];
+  rows: InstitutionalHeatmapMemberRow[];
+  topCriticalTopics: InstitutionalHeatmapTopCriticalTopic[];
+  exportRows: InstitutionalReportExportRow[];
+  generatedAt: string;
+}
+
+// --- University / B2B2C Extensions (Join Codes, Vouchers & CSV Batch, TCC Audit & Pre-Defense) ---
+
+export type PlanTier = 'free' | 'exam_mode' | 'academic' | 'pro' | 'premium';
+export type InstitutionalVoucherPlanTier = 'exam_mode' | 'academic' | 'pro' | 'premium';
+export type VoucherDurationDays = 7 | 30 | 90 | 180;
+export type InstitutionalVoucherDurationDays = VoucherDurationDays;
+
+export interface UpdateDepartmentJoinCodeInput {
+  action: 'generate' | 'regenerate' | 'toggle' | 'custom';
+  customCode?: string;
+  isActive?: boolean;
+}
+
+export interface UpdateDepartmentJoinCodeResponse {
+  departmentId: string;
+  departmentName: string;
+  joinCode: string | null;
+  joinCodeActive: boolean;
+  invitePath: string | null;
+}
+
+export interface JoinClassByCodeInput {
+  code: string;
+}
+
+export interface JoinClassByCodeResponse {
+  membershipId: string;
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  departmentId: string;
+  departmentName: string;
+  role: OrgMemberRole;
+  alreadyMember: boolean;
+  message: string;
+}
+
+export interface LicenseVoucherRecord {
+  id: string;
+  organizationId: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  code: string;
+  planTier: PlanTier;
+  durationDays: VoucherDurationDays;
+  maxUses: number;
+  usedCount: number;
+  remainingUses: number;
+  expiresAt: string;
+  isActive: boolean;
+  isExpired: boolean;
+  createdAt: string;
+}
+
+export interface InstitutionalVouchersListResponse {
+  organizationId: string;
+  organizationName: string;
+  canManageVouchers: boolean;
+  canBulkImportCsv: boolean;
+  vouchers: LicenseVoucherRecord[];
+  summary: {
+    totalVouchers: number;
+    activeVouchers: number;
+    totalRedemptions: number;
+    totalCapacity: number;
+  };
+  generatedAt: string;
+}
+
+export interface CreateVouchersInput {
+  mode: 'group' | 'individual';
+  departmentId?: string | null;
+  planTier: InstitutionalVoucherPlanTier;
+  durationDays: VoucherDurationDays;
+  quantity?: number;
+  maxUses?: number;
+  codePrefix?: string;
+  customCode?: string;
+  expiresAt: string;
+}
+
+export interface CreateVouchersResponse {
+  vouchers: LicenseVoucherRecord[];
+}
+
+export interface BulkCsvActivateRowResult {
+  rowNumber: number;
+  email: string;
+  name: string;
+  departmentName: string | null;
+  status: 'activated' | 'skipped';
+  reason: string;
+  planExpiresAt: string | null;
+}
+
+export interface BulkCsvActivateInput {
+  csvContent: string;
+  planTier: InstitutionalVoucherPlanTier;
+  durationDays: 30 | 90 | 180;
+  defaultDepartmentId?: string | null;
+}
+
+export interface BulkCsvActivateResponse {
+  totalRows: number;
+  activatedCount: number;
+  skippedCount: number;
+  planTier: InstitutionalVoucherPlanTier;
+  durationDays: 30 | 90 | 180;
+  autoRenew: false;
+  results: BulkCsvActivateRowResult[];
+}
+
+export interface RedeemVoucherInput {
+  code: string;
+}
+
+export interface RedeemVoucherResponse {
+  voucherCode: string;
+  organizationId: string;
+  organizationName: string;
+  departmentName: string | null;
+  planTier: PlanTier;
+  durationDays: VoucherDurationDays;
+  planStartedAt: string;
+  planExpiresAt: string;
+  autoRenew: false;
+  message: string;
+}
+
+export type ThesisAuditStatus = 'pending' | 'reviewed' | 'ready_for_defense' | 'needs_revision';
+
+export interface ThesisCitationFinding {
+  id: string;
+  pageNumber: number | null;
+  excerpt: string;
+  reason: string;
+  severity: 'critical' | 'warning';
+  suggestedFix: string;
+}
+
+export interface ThesisPreDefenseQuestion {
+  id: string;
+  index: number;
+  category:
+    | 'Metodologia'
+    | 'Fundamentação Teórica'
+    | 'Evidência Empírica'
+    | 'Regulação & Contexto'
+    | 'Limitações';
+  question: string;
+  studentAnswer: string | null;
+  score: number | null;
+  feedback: string | null;
+}
+
+export interface ThesisAuditRecord {
+  id: string;
+  organizationId: string;
+  departmentId: string;
+  departmentName: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  advisorId: string | null;
+  advisorName: string | null;
+  title: string;
+  thesisDocumentId: string | null;
+  referenceDocumentIds: string[];
+  citationAuditScore: number;
+  flaggedCitationsCount: number;
+  auditSummary: {
+    totalClaimsAnalyzed: number;
+    validatedCitationsCount: number;
+    findings: ThesisCitationFinding[];
+    tutorNotes: string;
+  };
+  preDefenseQuestions: ThesisPreDefenseQuestion[];
+  preDefenseScore: number | null;
+  status: ThesisAuditStatus;
+  defenseSeal: 'ready_for_defense' | 'needs_revision';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ThesisAuditsListResponse {
+  organizationId: string;
+  organizationName: string;
+  orgType: OrgType;
+  viewerRole: OrgMemberRole;
+  canSubmitThesis: boolean;
+  audits: ThesisAuditRecord[];
+  kpis: {
+    totalAudits: number;
+    readyForDefenseCount: number;
+    needsRevisionCount: number;
+    averageCitationScore: number | null;
+    averagePreDefenseScore: number | null;
+  };
+  generatedAt: string;
+}
+
+export interface SubmitThesisAuditInput {
+  title: string;
+  departmentId?: string;
+  thesisExcerpt?: string;
+  thesisFile?: File | null;
+  referenceFiles?: File[];
+}
+
+export interface SubmitPreDefenseAnswersInput {
+  answers: Array<{
+    questionId: string;
+    answer: string;
+  }>;
+}
+
+
+
 
 
 

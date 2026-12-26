@@ -2,8 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Building2,
+  Check,
+  Copy,
   FolderPlus,
+  KeyRound,
+  Link2,
   Loader2,
+  Power,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -17,20 +23,36 @@ import {
   getOrgVisualLabels,
   getRoleDisplayLabel,
 } from '@/src/lib/institutional/orgLabels';
+import { VouchersAndBulkLicensesPanel } from './VouchersAndBulkLicensesPanel';
 import type {
   AddOrganizationMemberInput,
+  BulkCsvActivateInput,
+  BulkCsvActivateResponse,
   CreateDepartmentInput,
+  CreateVouchersInput,
   InstitutionalTeamManagementResponse,
+  InstitutionalVouchersListResponse,
   OrgMemberRole,
+  UpdateDepartmentJoinCodeInput,
 } from '@/src/types/contracts';
 
 interface TeamManagementScreenProps {
   data: InstitutionalTeamManagementResponse | null;
   loading: boolean;
   error: string | null;
+  canUseUniversityModule?: boolean;
+  canManageJoinCodes?: boolean;
+  canManageVouchers?: boolean;
+  vouchersData?: InstitutionalVouchersListResponse | null;
+  vouchersLoading?: boolean;
+  vouchersError?: string | null;
   onCreateDepartment: (input: CreateDepartmentInput) => Promise<void>;
   onAddMember: (input: AddOrganizationMemberInput) => Promise<void>;
   onToggleMemberStatus: (membershipId: string, nextActive: boolean) => Promise<void>;
+  onUpdateJoinCode?: (deptId: string, input: UpdateDepartmentJoinCodeInput) => Promise<void>;
+  onCreateVouchers?: (input: CreateVouchersInput) => Promise<void>;
+  onBulkActivateCsv?: (input: BulkCsvActivateInput) => Promise<BulkCsvActivateResponse>;
+  onRetryVouchers?: () => void;
   onRetry: () => void;
 }
 
@@ -49,16 +71,29 @@ export function TeamManagementScreen({
   data,
   loading,
   error,
+  canUseUniversityModule = false,
+  canManageJoinCodes = false,
+  canManageVouchers = false,
+  vouchersData = null,
+  vouchersLoading = false,
+  vouchersError = null,
   onCreateDepartment,
   onAddMember,
   onToggleMemberStatus,
+  onUpdateJoinCode,
+  onCreateVouchers,
+  onBulkActivateCsv,
+  onRetryVouchers,
   onRetry,
 }: TeamManagementScreenProps) {
+  const [subTab, setSubTab] = useState<'members' | 'vouchers'>('members');
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState<string>('all');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'revoked'>('all');
   const [busyMembershipId, setBusyMembershipId] = useState<string | null>(null);
+  const [busyJoinCodeDeptId, setBusyJoinCodeDeptId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // + Novo Departamento Modal state
   const [deptModalOpen, setDeptModalOpen] = useState(false);
@@ -79,6 +114,29 @@ export function TeamManagementScreen({
   const [memberError, setMemberError] = useState<string | null>(null);
 
   const labels = getOrgVisualLabels(data?.orgType);
+
+  const handleJoinCodeAction = async (
+    deptId: string,
+    input: UpdateDepartmentJoinCodeInput,
+  ) => {
+    if (!onUpdateJoinCode) return;
+    setBusyJoinCodeDeptId(deptId);
+    try {
+      await onUpdateJoinCode(deptId, input);
+    } finally {
+      setBusyJoinCodeDeptId(null);
+    }
+  };
+
+  const handleCopyInvite = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      // Ignore clipboard rejection inside restricted iframe
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 1800);
+  };
 
   const filteredMembers = useMemo(() => {
     if (!data) return [];
@@ -249,8 +307,63 @@ export function TeamManagementScreen({
   const seatsNearLimit = seatUsagePercent >= 85;
   const seatsFull = data.seats.availableSeats <= 0;
 
+  const showVouchersSubTab = canUseUniversityModule && canManageVouchers;
+  const activeSubTab = showVouchersSubTab ? subTab : 'members';
+
   return (
     <div className="space-y-6">
+      {/* University / B2B2C Sub-Tab Switcher inside Screen 5 */}
+      {showVouchersSubTab && (
+        <div
+          role="tablist"
+          aria-label="Sub-secções de Equipa e Licenças"
+          className="inline-flex items-center gap-1 rounded-lg bg-[var(--color-bg-subtle)] p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'members'}
+            onClick={() => setSubTab('members')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              activeSubTab === 'members'
+                ? 'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-xs'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>Membros, {labels.unitPlural} &amp; Códigos de Turma</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === 'vouchers'}
+            onClick={() => setSubTab('vouchers')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              activeSubTab === 'vouchers'
+                ? 'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-xs'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            <span>Licenças em Lote &amp; Vouchers</span>
+          </button>
+        </div>
+      )}
+
+      {activeSubTab === 'vouchers' && onCreateVouchers && onBulkActivateCsv ? (
+        <VouchersAndBulkLicensesPanel
+          organizationName={data.organizationName}
+          unitSingular={labels.unitSingular}
+          departments={data.departments}
+          data={vouchersData}
+          loading={vouchersLoading}
+          error={vouchersError}
+          onCreateVouchers={onCreateVouchers}
+          onBulkActivateCsv={onBulkActivateCsv}
+          onRetry={onRetryVouchers ?? onRetry}
+        />
+      ) : (
+        <>
       {/* Top Governance Summary & Actions */}
       <section className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         {/* Seat Capacity Indicator */}
@@ -283,20 +396,22 @@ export function TeamManagementScreen({
                   <span>+ {labels.newUnitCta}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={openAddMemberModal}
-                disabled={seatsFull}
-                title={
-                  seatsFull
-                    ? 'Limite de lugares activos atingido. Revogue um acesso antes de adicionar.'
-                    : undefined
-                }
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                <span>+ {labels.addMemberCta}</span>
-              </button>
+              {data.assignableRoles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openAddMemberModal}
+                  disabled={seatsFull}
+                  title={
+                    seatsFull
+                      ? 'Limite de lugares activos atingido. Revogue um acesso antes de adicionar.'
+                      : undefined
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>+ {labels.addMemberCta}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -360,6 +475,145 @@ export function TeamManagementScreen({
           )}
         </div>
       </section>
+
+      {/* Extension 1 — University Class / Course Join Codes */}
+      {canUseUniversityModule && canManageJoinCodes && data.departments.length > 0 && (
+        <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
+          <div className="border-b border-[var(--color-border-default)] px-4 py-3.5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">
+              <Link2 className="h-4 w-4 text-[var(--color-action-primary)]" />
+              <span>Códigos de Turma / Cadeira (Convite Directo de Estudantes)</span>
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
+              Partilhe o código ou link directo (<code className="font-mono">/entrar?codigo=...</code>)
+              para que os estudantes entrem automaticamente na turma sem cadastro manual.
+            </p>
+          </div>
+          <div className="divide-y divide-[var(--color-border-default)]">
+            {data.departments.map((dept) => {
+              const isBusy = busyJoinCodeDeptId === dept.id;
+              const inviteUrl = dept.joinCode
+                ? `${window.location.origin}/entrar?codigo=${encodeURIComponent(dept.joinCode)}`
+                : null;
+              return (
+                <div
+                  key={dept.id}
+                  className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-semibold text-[var(--color-text-primary)]">
+                        {dept.name}
+                      </p>
+                      {dept.joinCode ? (
+                        <span
+                          className={`text-[11px] font-medium ${
+                            dept.joinCodeActive
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-700 dark:text-amber-400'
+                          }`}
+                        >
+                          · {dept.joinCodeActive ? 'Convite activo' : 'Convite desactivado'}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-[var(--color-text-muted)]">
+                          · Sem código atribuído
+                        </span>
+                      )}
+                    </div>
+                    {dept.joinCode && inviteUrl && (
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px]">
+                        <span className="font-mono font-bold tracking-wider text-[var(--color-action-primary)]">
+                          {dept.joinCode}
+                        </span>
+                        <span className="truncate font-mono text-[var(--color-text-muted)] max-w-[340px]">
+                          {inviteUrl}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {dept.joinCode ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyInvite(`code_${dept.id}`, dept.joinCode!)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                        >
+                          {copiedKey === `code_${dept.id}` ? (
+                            <Check className="h-3 w-3 text-emerald-500" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          <span>{copiedKey === `code_${dept.id}` ? 'Copiado' : 'Copiar código'}</span>
+                        </button>
+                        {inviteUrl && (
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyInvite(`link_${dept.id}`, inviteUrl)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                          >
+                            {copiedKey === `link_${dept.id}` ? (
+                              <Check className="h-3 w-3 text-emerald-500" />
+                            ) : (
+                              <Link2 className="h-3 w-3" />
+                            )}
+                            <span>{copiedKey === `link_${dept.id}` ? 'Link copiado' : 'Copiar link'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleJoinCodeAction(dept.id, {
+                              action: 'toggle',
+                              isActive: !dept.joinCodeActive,
+                            })
+                          }
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50 cursor-pointer"
+                        >
+                          <Power className="h-3 w-3" />
+                          <span>{dept.joinCodeActive ? 'Desactivar' : 'Activar'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleJoinCodeAction(dept.id, { action: 'regenerate' })
+                          }
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-50 cursor-pointer"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <RefreshCw className="h-3 w-3" />
+                          )}
+                          <span>Regenerar</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleJoinCodeAction(dept.id, { action: 'generate' })}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3 text-[11px] font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isBusy ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <KeyRound className="h-3 w-3" />
+                        )}
+                        <span>Gerar código de turma</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Members & Access Control Table */}
       <section className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
@@ -585,6 +839,8 @@ export function TeamManagementScreen({
           </div>
         )}
       </section>
+        </>
+      )}
 
       {/* Modal: + Novo Departamento */}
       {deptModalOpen && (

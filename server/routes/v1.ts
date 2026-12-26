@@ -134,13 +134,26 @@ import {
   getInstitutionalAlertsForUser,
   getInstitutionalContextForUser,
   getInstitutionalExecutiveOverview,
+  getInstitutionalHeatmap,
   getInstitutionalLibrary,
   getInstitutionalTeamManagement,
   getMemberOwnMissions,
+  listAssignableMembersForDepartment,
   listOfficialDocumentsForOrg,
   updateInstitutionalMemberStatus,
   uploadOfficialManual,
 } from '../services/institutionalService.ts';
+import {
+  bulkActivateCsvLicenses,
+  createInstitutionalVouchers,
+  joinClassByCode,
+  listInstitutionalVouchers,
+  listThesisAudits,
+  redeemInstitutionalVoucher,
+  submitPreDefenseAnswers,
+  submitThesisAudit,
+  updateDepartmentJoinCode,
+} from '../services/universityExtensionsService.ts';
 import {
   generateAnalysisSynthesis,
   generateComparisonMatrix,
@@ -4037,6 +4050,21 @@ export function createV1Router(): Router {
     },
   );
 
+  router.get(
+    '/institutional/organizations/:orgId/departments/:deptId/assignable-members',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId = uuidParamSchema.parse(String(req.params.deptId || '').trim());
+        const members = await listAssignableMembersForDepartment(req.authUser!, orgId, deptId);
+        sendEnvelope(res, 200, members);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   router.post(
     '/institutional/organizations/:orgId/departments/:deptId/missions',
     requireAuth,
@@ -4050,6 +4078,7 @@ export function createV1Router(): Router {
           documentId: z.string().trim().min(2, 'Seleccione um documento PDF oficial.').max(160),
           minScore: z.coerce.number().int().min(0).max(100).default(75),
           dueAt: z.string().trim().min(8, 'Indique um prazo válido.'),
+          assigneeUserId: z.string().trim().min(1).max(160).optional(),
         });
         const parsed = bodySchema.parse(req.body ?? {});
         const created = await createDepartmentMission(req.authUser!, orgId, deptId, {
@@ -4058,6 +4087,7 @@ export function createV1Router(): Router {
           documentId: parsed.documentId,
           minScore: parsed.minScore,
           dueAt: parsed.dueAt,
+          assigneeUserId: parsed.assigneeUserId,
         });
         sendEnvelope(res, 201, created);
       } catch (err) {
@@ -4304,6 +4334,256 @@ export function createV1Router(): Router {
             : undefined,
         );
         sendEnvelope(res, 200, result);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // --- Phase 3: Competency Heatmap & Executive Reports ---
+  router.get(
+    '/institutional/organizations/:orgId/heatmap',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const departmentId =
+          typeof req.query.departmentId === 'string' && req.query.departmentId.trim()
+            ? uuidParamSchema.parse(req.query.departmentId.trim())
+            : undefined;
+        const missionId =
+          typeof req.query.missionId === 'string' && req.query.missionId.trim()
+            ? uuidParamSchema.parse(req.query.missionId.trim())
+            : undefined;
+        const periodRaw = typeof req.query.period === 'string' ? req.query.period.trim() : '30d';
+        const period = z.enum(['30d', '90d', 'all']).parse(periodRaw);
+
+        const data = await getInstitutionalHeatmap(req.authUser!, orgId, {
+          departmentId,
+          missionId,
+          period,
+        });
+        sendEnvelope(res, 200, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // --- University / B2B2C Extensions (Join Codes, Vouchers/CSV, TCC Audit & Pre-Defense) ---
+
+  router.patch(
+    '/institutional/organizations/:orgId/departments/:deptId/join-code',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const deptId = uuidParamSchema.parse(String(req.params.deptId || '').trim());
+        const bodySchema = z.object({
+          action: z.enum(['generate', 'regenerate', 'toggle', 'custom']),
+          customCode: z.string().trim().max(40).optional(),
+          isActive: z.boolean().optional(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const data = await updateDepartmentJoinCode(req.authUser!, orgId, deptId, parsed);
+        sendEnvelope(res, 200, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post('/institutional/join-by-code', requireAuth, async (req, res, next) => {
+    try {
+      const bodySchema = z.object({
+        code: z.string().trim().min(3).max(40),
+      });
+      const parsed = bodySchema.parse(req.body ?? {});
+      const data = await joinClassByCode(req.authUser!, parsed.code);
+      sendEnvelope(res, 200, data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get(
+    '/institutional/organizations/:orgId/vouchers',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const data = await listInstitutionalVouchers(req.authUser!, orgId);
+        sendEnvelope(res, 200, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/vouchers',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const bodySchema = z.object({
+          mode: z.enum(['individual', 'group']),
+          departmentId: uuidParamSchema.nullable().optional(),
+          planTier: z.enum(['exam_mode', 'academic', 'pro', 'premium']),
+          durationDays: z.union([z.literal(7), z.literal(30), z.literal(90), z.literal(180)]),
+          quantity: z.number().int().min(1).max(100).optional(),
+          maxUses: z.number().int().min(1).max(2000).optional(),
+          codePrefix: z.string().trim().max(16).optional(),
+          customCode: z.string().trim().max(40).optional(),
+          expiresAt: z.string().trim().min(8).max(64),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const data = await createInstitutionalVouchers(req.authUser!, orgId, parsed);
+        sendEnvelope(res, 201, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/licenses/bulk-csv',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const bodySchema = z.object({
+          csvContent: z.string().min(5).max(500_000),
+          planTier: z.enum(['exam_mode', 'academic', 'pro', 'premium']),
+          durationDays: z.union([z.literal(30), z.literal(90), z.literal(180)]),
+          defaultDepartmentId: uuidParamSchema.nullable().optional(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const data = await bulkActivateCsvLicenses(req.authUser!, orgId, parsed);
+        sendEnvelope(res, 200, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post('/institutional/vouchers/redeem', requireAuth, async (req, res, next) => {
+    try {
+      const bodySchema = z.object({
+        code: z.string().trim().min(3).max(40),
+      });
+      const parsed = bodySchema.parse(req.body ?? {});
+      const data = await redeemInstitutionalVoucher(req.authUser!, parsed.code);
+      sendEnvelope(res, 200, data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get(
+    '/institutional/organizations/:orgId/thesis-audits',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const data = await listThesisAudits(req.authUser!, orgId);
+        sendEnvelope(res, 200, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/thesis-audits',
+    requireAuth,
+    uploadRateLimit,
+    (req, res, next) => {
+      const contentType = String(req.headers['content-type'] || '').toLowerCase();
+      if (!contentType.includes('multipart/form-data')) {
+        next();
+        return;
+      }
+      uploadMiddleware.fields([
+        { name: 'thesisFile', maxCount: 1 },
+        { name: 'referenceFiles', maxCount: 6 },
+      ])(req, res, (err) => {
+        if (!err) {
+          next();
+          return;
+        }
+        if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+          next(
+            new ApiProblemError({
+              status: 413,
+              code: 'THESIS_FILE_TOO_LARGE',
+              title: 'Ficheiro PDF demasiado grande',
+              detail: 'O PDF da monografia ou referência excede o limite máximo permitido.',
+            }),
+          );
+          return;
+        }
+        next(err);
+      });
+    },
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const bodySchema = z.object({
+          title: z.string().trim().min(5).max(220),
+          departmentId: uuidParamSchema.optional(),
+          thesisExcerpt: z.string().trim().max(30_000).optional(),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const filesMap = (req.files ?? {}) as Record<string, Express.Multer.File[]>;
+        const thesisFile = filesMap.thesisFile?.[0];
+        const referenceFiles = filesMap.referenceFiles ?? [];
+
+        const data = await submitThesisAudit(req.authUser!, orgId, {
+          title: parsed.title,
+          departmentId: parsed.departmentId,
+          thesisExcerpt: parsed.thesisExcerpt,
+          thesisFile: thesisFile
+            ? {
+                originalname: thesisFile.originalname,
+                buffer: thesisFile.buffer,
+                mimetype: thesisFile.mimetype,
+              }
+            : undefined,
+          referenceFiles: referenceFiles.map((f) => ({
+            originalname: f.originalname,
+            buffer: f.buffer,
+            mimetype: f.mimetype,
+          })),
+        });
+        sendEnvelope(res, 201, data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/institutional/organizations/:orgId/thesis-audits/:auditId/pre-defense',
+    requireAuth,
+    async (req, res, next) => {
+      try {
+        const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
+        const auditId = uuidParamSchema.parse(String(req.params.auditId || '').trim());
+        const bodySchema = z.object({
+          answers: z
+            .array(
+              z.object({
+                questionId: z.string().trim().min(1).max(60),
+                answer: z.string().trim().min(1).max(3000),
+              }),
+            )
+            .min(1)
+            .max(20),
+        });
+        const parsed = bodySchema.parse(req.body ?? {});
+        const data = await submitPreDefenseAnswers(req.authUser!, orgId, auditId, parsed);
+        sendEnvelope(res, 200, data);
       } catch (err) {
         next(err);
       }

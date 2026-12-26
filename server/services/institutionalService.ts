@@ -25,15 +25,25 @@ import type {
   DepartmentComparativeRow,
   DepartmentDetailResponse,
   DepartmentMemberProgressRow,
+  HeatmapMasteryStatus,
+  HeatmapPeriodFilter,
   InstitutionalAlertsResponse,
+  InstitutionalAssignableMemberOption,
   InstitutionalContextResponse,
   InstitutionalDepartmentOption,
   InstitutionalDepartmentSummary,
   InstitutionalExecutiveOverview,
+  InstitutionalHeatmapCell,
+  InstitutionalHeatmapMemberRow,
+  InstitutionalHeatmapMissionOption,
+  InstitutionalHeatmapResponse,
+  InstitutionalHeatmapTopCriticalTopic,
+  InstitutionalHeatmapTopicColumn,
   InstitutionalLibraryDocumentRow,
   InstitutionalLibraryResponse,
   InstitutionalMembership,
   InstitutionalMissionSummary,
+  InstitutionalReportExportRow,
   InstitutionalSupervisorOption,
   InstitutionalTeamManagementResponse,
   InstitutionalTeamMemberRow,
@@ -44,6 +54,7 @@ import type {
   OrgMemberRole,
   OrgPlanTier,
   OrgType,
+  ReadinessStatus,
   RiskAlertItem,
   UpdateMemberStatusResponse,
   UploadOfficialManualResponse,
@@ -68,7 +79,7 @@ import { getSupabaseServiceConfig } from './supabaseAccountPersistence.ts';
 // Internal normalized record types
 // ----------------------------------------------------------------------------
 
-interface OrgRecord {
+export interface OrgRecord {
   id: string;
   name: string;
   slug: string;
@@ -78,16 +89,18 @@ interface OrgRecord {
   isActive: boolean;
 }
 
-interface DeptRecord {
+export interface DeptRecord {
   id: string;
   organizationId: string;
   name: string;
   slug: string;
   managerUserId: string | null;
+  joinCode: string | null;
+  joinCodeActive: boolean;
   isActive: boolean;
 }
 
-interface MemberRecord {
+export interface MemberRecord {
   id: string;
   organizationId: string;
   departmentId: string | null;
@@ -136,13 +149,13 @@ interface LearningEventRecord {
   createdAt: string;
 }
 
-interface UserLite {
+export interface UserLite {
   id: string;
   name: string;
   email: string;
 }
 
-interface InstitutionalDataset {
+export interface InstitutionalDataset {
   organizations: OrgRecord[];
   departments: DeptRecord[];
   members: MemberRecord[];
@@ -155,10 +168,12 @@ interface InstitutionalDataset {
 
 const TW_TWINS_ORG_ID = '11111111-1111-4111-8111-111111111101';
 const ISK_ORG_ID = '11111111-1111-4111-8111-111111111102';
+export const UAN_FEC_ORG_ID = '11111111-1111-4111-8111-111111111103';
 const DEPT_FIN_ID = '22222222-2222-4222-8222-222222222201';
 const DEPT_RH_ID = '22222222-2222-4222-8222-222222222202';
 const DEPT_COM_ID = '22222222-2222-4222-8222-222222222203';
 const DEPT_ENG_ID = '22222222-2222-4222-8222-222222222211';
+export const DEPT_UAN_FIN_ID = '22222222-2222-4222-8222-222222222221';
 
 // Precomputed scrypt hash matching 009_institutional_panel_phase1.sql (pilot demo preview only)
 const PILOT_DEMO_SCRYPT_HASH =
@@ -170,6 +185,7 @@ const PILOT_USERS_SEED: Array<{
   name: string;
   role: 'researcher' | 'student';
   courseOrFocus: string;
+  institution?: string;
 }> = [
   { id: 'usr_tw_admin', email: 'director@twtwins.ao', name: 'Carlos Mateus', role: 'researcher', courseOrFocus: 'Direcção Geral' },
   { id: 'usr_tw_mgr_fin', email: 'gestor.financas@twtwins.ao', name: 'Teresa Ndombaxi', role: 'researcher', courseOrFocus: 'Finanças' },
@@ -184,6 +200,12 @@ const PILOT_USERS_SEED: Array<{
   { id: 'usr_tw_mgr_com', email: 'gestor.comercial@twtwins.ao', name: 'Ernesto Manuel', role: 'researcher', courseOrFocus: 'Comercial' },
   { id: 'usr_tw_mem_7', email: 'comercial.ines@twtwins.ao', name: 'Inês Tavares', role: 'student', courseOrFocus: 'Comercial' },
   { id: 'usr_tw_mem_8', email: 'comercial.andre@twtwins.ao', name: 'André Quissanga', role: 'student', courseOrFocus: 'Comercial' },
+  // University B2B2C Seed — UAN Faculdade de Economia
+  { id: 'usr_uan_reitor', email: 'reitoria@fec.uan.ao', name: 'Prof. Dr. Domingos Kiala', role: 'researcher', courseOrFocus: 'Direcção Académica', institution: 'UAN — Faculdade de Economia' },
+  { id: 'usr_uan_coord', email: 'coordenacao.financas@fec.uan.ao', name: 'Profa. Esperança Neto', role: 'researcher', courseOrFocus: 'Licenciatura em Finanças e Contabilidade', institution: 'UAN — Faculdade de Economia' },
+  { id: 'usr_uan_orientador', email: 'orientador.tcc@fec.uan.ao', name: 'Prof. Manuel Muxima', role: 'researcher', courseOrFocus: 'Orientação de Monografias (TCC)', institution: 'UAN — Faculdade de Economia' },
+  { id: 'usr_uan_est_1', email: 'beatriz.tcc@estudante.uan.ao', name: 'Beatriz Kambamba', role: 'student', courseOrFocus: 'Licenciatura em Finanças e Contabilidade', institution: 'UAN — Faculdade de Economia' },
+  { id: 'usr_uan_est_2', email: 'tomas.tcc@estudante.uan.ao', name: 'Tomás Luamba', role: 'student', courseOrFocus: 'Licenciatura em Finanças e Contabilidade', institution: 'UAN — Faculdade de Economia' },
 ];
 
 function isoOffsetDays(daysDelta: number): string {
@@ -220,12 +242,22 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         maxSeats: 120,
         isActive: true,
       },
+      {
+        id: UAN_FEC_ORG_ID,
+        name: 'UAN — Faculdade de Economia',
+        slug: 'uan-faculdade-economia',
+        orgType: 'university',
+        planTier: 'institutional',
+        maxSeats: 250,
+        isActive: true,
+      },
     ],
     departments: [
-      { id: DEPT_FIN_ID, organizationId: TW_TWINS_ORG_ID, name: 'Finanças', slug: 'financas', managerUserId: 'usr_tw_mgr_fin', isActive: true },
-      { id: DEPT_RH_ID, organizationId: TW_TWINS_ORG_ID, name: 'RH', slug: 'rh', managerUserId: 'usr_tw_mgr_rh', isActive: true },
-      { id: DEPT_COM_ID, organizationId: TW_TWINS_ORG_ID, name: 'Comercial', slug: 'comercial', managerUserId: 'usr_tw_mgr_com', isActive: true },
-      { id: DEPT_ENG_ID, organizationId: ISK_ORG_ID, name: 'Engenharia Informática', slug: 'engenharia-informatica', managerUserId: 'usr_tw_admin', isActive: true },
+      { id: DEPT_FIN_ID, organizationId: TW_TWINS_ORG_ID, name: 'Finanças', slug: 'financas', managerUserId: 'usr_tw_mgr_fin', joinCode: null, joinCodeActive: true, isActive: true },
+      { id: DEPT_RH_ID, organizationId: TW_TWINS_ORG_ID, name: 'RH', slug: 'rh', managerUserId: 'usr_tw_mgr_rh', joinCode: null, joinCodeActive: true, isActive: true },
+      { id: DEPT_COM_ID, organizationId: TW_TWINS_ORG_ID, name: 'Comercial', slug: 'comercial', managerUserId: 'usr_tw_mgr_com', joinCode: null, joinCodeActive: true, isActive: true },
+      { id: DEPT_ENG_ID, organizationId: ISK_ORG_ID, name: 'Engenharia Informática', slug: 'engenharia-informatica', managerUserId: 'usr_tw_admin', joinCode: 'ISK-ENG-2027', joinCodeActive: true, isActive: true },
+      { id: DEPT_UAN_FIN_ID, organizationId: UAN_FEC_ORG_ID, name: 'Licenciatura em Finanças e Contabilidade', slug: 'licenciatura-financas-contabilidade', managerUserId: 'usr_uan_coord', joinCode: 'UAN-FIN-2027', joinCodeActive: true, isActive: true },
     ],
     members: [
       { id: '33333333-3333-4333-8333-333333333301', organizationId: TW_TWINS_ORG_ID, departmentId: null, userId: 'usr_tw_admin', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-45) },
@@ -242,6 +274,13 @@ function createPilotMemoryDataset(): InstitutionalDataset {
       { id: '33333333-3333-4333-8333-333333333312', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, userId: 'usr_tw_mem_7', role: 'member', supervisorId: 'usr_tw_mgr_com', isActive: true, joinedAt: isoOffsetDays(-17) },
       { id: '33333333-3333-4333-8333-333333333313', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, userId: 'usr_tw_mem_8', role: 'member', supervisorId: 'usr_tw_mgr_com', isActive: true, joinedAt: isoOffsetDays(-16) },
       { id: '33333333-3333-4333-8333-333333333399', organizationId: ISK_ORG_ID, departmentId: null, userId: 'usr_tw_admin', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-30) },
+      // UAN — Faculdade de Economia members (including multi-org access for pilot admin)
+      { id: '33333333-3333-4333-8333-333333333400', organizationId: UAN_FEC_ORG_ID, departmentId: null, userId: 'usr_tw_admin', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-28) },
+      { id: '33333333-3333-4333-8333-333333333401', organizationId: UAN_FEC_ORG_ID, departmentId: null, userId: 'usr_uan_reitor', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-28) },
+      { id: '33333333-3333-4333-8333-333333333402', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_coord', role: 'dept_manager', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-26) },
+      { id: '33333333-3333-4333-8333-333333333403', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_orientador', role: 'dept_supervisor', supervisorId: 'usr_uan_coord', isActive: true, joinedAt: isoOffsetDays(-25) },
+      { id: '33333333-3333-4333-8333-333333333404', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_est_1', role: 'member', supervisorId: 'usr_uan_orientador', isActive: true, joinedAt: isoOffsetDays(-20) },
+      { id: '33333333-3333-4333-8333-333333333405', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_est_2', role: 'member', supervisorId: 'usr_uan_orientador', isActive: true, joinedAt: isoOffsetDays(-19) },
     ],
     officialDocuments: [
       {
@@ -315,6 +354,42 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         isOfficial: true,
         createdAt: isoOffsetDays(-10),
         updatedAt: isoOffsetDays(-5),
+      },
+      {
+        id: 'doc_uan_tcc_guide',
+        title: 'Normas Metodológicas de Monografia (TCC) e Citações APA/ABNT — FEC UAN',
+        originalFilename: 'normas-tcc-uan-fec-2027.pdf',
+        versionLabel: 'v2027.1',
+        discipline: 'Finanças e Contabilidade',
+        organizationId: UAN_FEC_ORG_ID,
+        departmentId: DEPT_UAN_FIN_ID,
+        isOfficial: true,
+        createdAt: isoOffsetDays(-18),
+        updatedAt: isoOffsetDays(-4),
+      },
+      {
+        id: 'doc_uan_tcc_01',
+        title: 'Impacto da Retenção do IVA no Fluxo de Caixa das PME em Luanda (2023–2026)',
+        originalFilename: 'monografia-beatriz-kambamba-iva-pme.pdf',
+        versionLabel: 'v1.2',
+        discipline: 'Finanças e Contabilidade',
+        organizationId: UAN_FEC_ORG_ID,
+        departmentId: DEPT_UAN_FIN_ID,
+        isOfficial: false,
+        createdAt: isoOffsetDays(-7),
+        updatedAt: isoOffsetDays(-2),
+      },
+      {
+        id: 'doc_uan_tcc_02',
+        title: 'Controlo Interno e Risco Cambial em Empresas Importadoras de Benguela',
+        originalFilename: 'monografia-tomas-luamba-risco-cambial.pdf',
+        versionLabel: 'v0.9',
+        discipline: 'Finanças e Contabilidade',
+        organizationId: UAN_FEC_ORG_ID,
+        departmentId: DEPT_UAN_FIN_ID,
+        isOfficial: false,
+        createdAt: isoOffsetDays(-6),
+        updatedAt: isoOffsetDays(-1),
       },
     ],
     missions: [
@@ -431,7 +506,7 @@ export function ensureInstitutionalPilotAccountsSeeded(): void {
         email: seed.email,
         role: seed.role,
         profileType: 'professional',
-        institution: 'TW.TWINS',
+        institution: seed.institution ?? 'TW.TWINS',
         courseOrFocus: seed.courseOrFocus,
         preferences: { ...DEFAULT_USER_PREFERENCES },
         safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
@@ -545,8 +620,23 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           name: string;
           slug: string;
           manager_user_id: string | null;
+          join_code?: string | null;
+          join_code_active?: boolean | null;
           is_active: boolean;
-        }>('SELECT id, organization_id, name, slug, manager_user_id, is_active FROM public.departments WHERE is_active = TRUE ORDER BY name ASC'),
+        }>(
+          'SELECT id, organization_id, name, slug, manager_user_id, join_code, join_code_active, is_active FROM public.departments WHERE is_active = TRUE ORDER BY name ASC',
+        ).catch(() =>
+          dbQuery<{
+            id: string;
+            organization_id: string;
+            name: string;
+            slug: string;
+            manager_user_id: string | null;
+            is_active: boolean;
+          }>(
+            'SELECT id, organization_id, name, slug, manager_user_id, is_active FROM public.departments WHERE is_active = TRUE ORDER BY name ASC',
+          ),
+        ),
         dbQuery<{
           id: string;
           organization_id: string;
@@ -630,6 +720,8 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
         name: r.name,
         slug: r.slug,
         managerUserId: r.manager_user_id,
+        joinCode: 'join_code' in r && typeof r.join_code === 'string' && r.join_code.trim() ? r.join_code.trim().toUpperCase() : null,
+        joinCodeActive: 'join_code_active' in r && typeof r.join_code_active === 'boolean' ? r.join_code_active : true,
         isActive: Boolean(r.is_active),
       })),
       members: memRes.rows.map((r) => ({
@@ -742,6 +834,8 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
       name: String(r.name),
       slug: String(r.slug),
       managerUserId: r.manager_user_id ? String(r.manager_user_id) : null,
+      joinCode: typeof r.join_code === 'string' && r.join_code.trim() ? r.join_code.trim().toUpperCase() : null,
+      joinCodeActive: typeof r.join_code_active === 'boolean' ? r.join_code_active : true,
       isActive: Boolean(r.is_active ?? true),
     })),
     members: members.map((r) => ({
@@ -1009,6 +1103,11 @@ export async function getInstitutionalContextForUser(
       canManageTeam: false,
       canCreateDepartments: false,
       canManageLibrary: false,
+      canViewHeatmap: false,
+      canUseUniversityModule: false,
+      canManageJoinCodes: false,
+      canManageVouchers: false,
+      canViewThesisAudits: false,
     };
   }
 
@@ -1028,6 +1127,14 @@ export async function getInstitutionalContextForUser(
         .filter((d) => d.id === activeMembership.departmentId)
         .map((d) => ({ id: d.id, name: d.name, slug: d.slug }));
 
+  const canUseUniversityModule =
+    activeMembership.orgType === 'university' || activeMembership.orgType === 'academy';
+  const canManageJoinCodes =
+    canUseUniversityModule && canCreateMissionRole(activeMembership.role);
+  const canManageVouchers =
+    canUseUniversityModule && canManageTeamRole(activeMembership.role);
+  const canViewThesisAudits = canUseUniversityModule;
+
   return {
     memberships,
     activeMembership,
@@ -1035,9 +1142,16 @@ export async function getInstitutionalContextForUser(
     canViewExecutive: isExecutiveRole(activeMembership.role),
     canManageMissions: canCreateMissionRole(activeMembership.role),
     canViewAlerts: canViewAlertsRole(activeMembership.role),
-    canManageTeam: canManageTeamRole(activeMembership.role),
+    canManageTeam:
+      canManageTeamRole(activeMembership.role) ||
+      (canUseUniversityModule && activeMembership.role === 'dept_supervisor'),
     canCreateDepartments: canCreateDepartmentsRole(activeMembership.role),
     canManageLibrary: canManageLibraryRole(activeMembership.role),
+    canViewHeatmap: canViewAlertsRole(activeMembership.role),
+    canUseUniversityModule,
+    canManageJoinCodes,
+    canManageVouchers,
+    canViewThesisAudits,
   };
 }
 
@@ -1515,6 +1629,68 @@ export async function listOfficialDocumentsForOrg(
   });
 }
 
+export async function listAssignableMembersForDepartment(
+  user: UserProfile,
+  organizationId: string,
+  departmentId: string,
+): Promise<InstitutionalAssignableMemberOption[]> {
+  const { dataset } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canCreateMissionRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'MISSION_ASSIGNEE_LIST_FORBIDDEN',
+      title: 'Sem permissão para listar destinatários',
+      detail: 'Apenas administradores, gestores ou supervisores podem atribuir missões.',
+    });
+  }
+
+  if (!isExecutiveRole(membership.role) && membership.departmentId !== departmentId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      title: 'Acesso negado a outro departamento',
+      detail: 'Só pode listar membros activos do departamento ao qual está vinculado.',
+    });
+  }
+
+  const dept = dataset.departments.find(
+    (d) => d.id === departmentId && d.organizationId === organizationId && d.isActive,
+  );
+  if (!dept) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'DEPARTMENT_NOT_FOUND',
+      title: 'Departamento não encontrado',
+      detail: 'O departamento seleccionado não existe nesta organização.',
+    });
+  }
+
+  const eligible = dataset.members.filter((m) => {
+    if (!m.isActive || m.organizationId !== organizationId || m.departmentId !== departmentId) {
+      return false;
+    }
+    if (m.role !== 'member') return false;
+    if (membership.role === 'dept_supervisor') {
+      return m.supervisorId === user.id;
+    }
+    return true;
+  });
+
+  return eligible
+    .map((m) => {
+      const info = resolveUserLite(dataset, m.userId);
+      return {
+        userId: m.userId,
+        name: info.name,
+        email: info.email,
+        departmentId,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+}
+
 export async function createDepartmentMission(
   user: UserProfile,
   organizationId: string,
@@ -1575,8 +1751,8 @@ export async function createDepartmentMission(
     });
   }
 
-  // Active members to receive automatic mission_progress rows (`status = 'pending'`)
-  const targetMembers = dataset.members.filter((m) => {
+  // Active eligible learners in scope (`role = 'member'` and `is_active = true`)
+  const eligibleMembers = dataset.members.filter((m) => {
     if (!m.isActive || m.organizationId !== organizationId || m.departmentId !== departmentId) {
       return false;
     }
@@ -1586,6 +1762,24 @@ export async function createDepartmentMission(
     }
     return true;
   });
+
+  const requestedAssignee = input.assigneeUserId?.trim();
+  let targetMembers = eligibleMembers;
+  let assignedMemberName: string | null = null;
+
+  if (requestedAssignee && requestedAssignee !== 'all') {
+    const specificMember = eligibleMembers.find((m) => m.userId === requestedAssignee);
+    if (!specificMember) {
+      throw new ApiProblemError({
+        status: 400,
+        code: 'INVALID_MISSION_ASSIGNEE',
+        title: 'Destinatário inválido',
+        detail: 'O colaborador seleccionado não está activo ou não pertence ao escopo deste departamento.',
+      });
+    }
+    targetMembers = [specificMember];
+    assignedMemberName = resolveUserLite(dataset, specificMember.userId).name;
+  }
 
   const missionId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
@@ -1715,6 +1909,7 @@ export async function createDepartmentMission(
       isActive: true,
     },
     assignedMembersCount: targetMembers.length,
+    assignedMemberName,
   };
 }
 
@@ -1984,15 +2179,6 @@ export async function getInstitutionalTeamManagement(
   const { dataset } = await resolveDataset();
   const membership = assertOrgMembership(dataset, user, organizationId);
 
-  if (!canManageTeamRole(membership.role)) {
-    throw new ApiProblemError({
-      status: 403,
-      code: 'TEAM_MANAGEMENT_FORBIDDEN',
-      title: 'Acesso restrito à gestão de equipa',
-      detail: 'Apenas administradores da organização e gestores de departamento podem aceder à gestão de equipa.',
-    });
-  }
-
   const org = dataset.organizations.find((o) => o.id === organizationId && o.isActive);
   if (!org) {
     throw new ApiProblemError({
@@ -2000,6 +2186,19 @@ export async function getInstitutionalTeamManagement(
       code: 'ORGANIZATION_NOT_FOUND',
       title: 'Organização não encontrada',
       detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const isUniversitySupervisor =
+    (org.orgType === 'university' || org.orgType === 'academy') &&
+    membership.role === 'dept_supervisor';
+
+  if (!canManageTeamRole(membership.role) && !isUniversitySupervisor) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'TEAM_MANAGEMENT_FORBIDDEN',
+      title: 'Acesso restrito à gestão de equipa',
+      detail: 'Apenas administradores da organização e gestores de departamento podem aceder à gestão de equipa.',
     });
   }
 
@@ -2022,7 +2221,13 @@ export async function getInstitutionalTeamManagement(
 
   const visibleMembers = isOrgAdmin
     ? allOrgMembers
-    : allOrgMembers.filter((m) => m.departmentId === membership.departmentId);
+    : isUniversitySupervisor
+      ? allOrgMembers.filter(
+          (m) =>
+            m.departmentId === membership.departmentId &&
+            (m.supervisorId === user.id || m.userId === user.id),
+        )
+      : allOrgMembers.filter((m) => m.departmentId === membership.departmentId);
 
   const departments: InstitutionalDepartmentSummary[] = visibleDepts.map((dept) => {
     const deptMembers = allOrgMembers.filter((m) => m.departmentId === dept.id);
@@ -2040,6 +2245,8 @@ export async function getInstitutionalTeamManagement(
       slug: dept.slug,
       managerUserId: dept.managerUserId,
       managerName,
+      joinCode: dept.joinCode ?? null,
+      joinCodeActive: dept.joinCodeActive ?? true,
       activeMembersCount: deptMembers.filter((m) => m.isActive).length,
       revokedMembersCount: deptMembers.filter((m) => !m.isActive).length,
     };
@@ -2081,7 +2288,9 @@ export async function getInstitutionalTeamManagement(
     canCreateDepartments: isOrgAdmin,
     assignableRoles: isOrgAdmin
       ? ['org_admin', 'dept_manager', 'dept_supervisor', 'member']
-      : ['dept_supervisor', 'member'],
+      : isUniversitySupervisor
+        ? []
+        : ['dept_supervisor', 'member'],
     seats: {
       activeCount,
       revokedCount,
@@ -2174,6 +2383,8 @@ export async function createInstitutionalDepartment(
       name: cleanName,
       slug,
       managerUserId: null,
+      joinCode: null,
+      joinCodeActive: true,
       isActive: true,
     });
   }
@@ -2185,6 +2396,8 @@ export async function createInstitutionalDepartment(
       slug,
       managerUserId: null,
       managerName: null,
+      joinCode: null,
+      joinCodeActive: true,
       activeMembersCount: 0,
       revokedMembersCount: 0,
     },
@@ -3166,4 +3379,559 @@ export async function archiveOfficialManual(
     replacementDocument,
   };
 }
+
+// ----------------------------------------------------------------------------
+// Phase 3: Competency Heatmap & Executive Reports (Screen 7)
+// ----------------------------------------------------------------------------
+
+function classifyMasteryStatus(scorePercent: number | null): HeatmapMasteryStatus {
+  if (scorePercent === null) return 'not_evaluated';
+  if (scorePercent >= 80) return 'mastered';
+  if (scorePercent >= 50) return 'developing';
+  return 'critical';
+}
+
+export async function getInstitutionalHeatmap(
+  user: UserProfile,
+  organizationId: string,
+  options?: {
+    departmentId?: string;
+    missionId?: string;
+    period?: HeatmapPeriodFilter;
+  },
+): Promise<InstitutionalHeatmapResponse> {
+  const { dataset } = await resolveDataset();
+  const membership = assertOrgMembership(dataset, user, organizationId);
+
+  if (!canViewAlertsRole(membership.role)) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'HEATMAP_VIEW_FORBIDDEN',
+      title: 'Acesso restrito ao Mapa de Calor e Relatórios',
+      detail: 'Apenas administradores, gestores e supervisores podem aceder ao Heatmap de Competências.',
+    });
+  }
+
+  const org = dataset.organizations.find((o) => o.id === organizationId && o.isActive);
+  if (!org) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'ORGANIZATION_NOT_FOUND',
+      title: 'Organização não encontrada',
+      detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const isOrgAdmin = isExecutiveRole(membership.role);
+  const requestedDeptId = options?.departmentId?.trim() || null;
+
+  if (!isOrgAdmin && requestedDeptId && requestedDeptId !== membership.departmentId) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'CROSS_DEPARTMENT_FORBIDDEN',
+      title: 'Acesso negado a outro departamento',
+      detail: 'Só pode visualizar o mapa de calor e relatórios do seu departamento.',
+    });
+  }
+
+  const effectiveDepartmentId = isOrgAdmin ? requestedDeptId : membership.departmentId;
+  const period: HeatmapPeriodFilter =
+    options?.period === '30d' || options?.period === '90d' || options?.period === 'all'
+      ? options.period
+      : '30d';
+
+  const orgDepts = dataset.departments.filter(
+    (d) => d.organizationId === organizationId && d.isActive,
+  );
+  const deptById = new Map(orgDepts.map((d) => [d.id, d]));
+
+  if (effectiveDepartmentId && !deptById.has(effectiveDepartmentId)) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'DEPARTMENT_NOT_FOUND',
+      title: 'Departamento não encontrado',
+      detail: 'O departamento seleccionado não pertence a esta organização.',
+    });
+  }
+
+  const accessibleDepartments: InstitutionalDepartmentOption[] = isOrgAdmin
+    ? orgDepts.map((d) => ({ id: d.id, name: d.name, slug: d.slug }))
+    : orgDepts
+        .filter((d) => d.id === membership.departmentId)
+        .map((d) => ({ id: d.id, name: d.name, slug: d.slug }));
+
+  const docsById = new Map(dataset.officialDocuments.map((d) => [d.id, d]));
+
+  // Missions within authorized org & selected department scope
+  const scopedDeptMissions = dataset.missions
+    .filter(
+      (m) =>
+        m.organizationId === organizationId &&
+        m.isActive &&
+        (!effectiveDepartmentId || m.departmentId === effectiveDepartmentId),
+    )
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const availableMissions: InstitutionalHeatmapMissionOption[] = scopedDeptMissions.map((m) => {
+    const doc = docsById.get(m.documentId);
+    return {
+      id: m.id,
+      title: m.title,
+      departmentId: m.departmentId,
+      departmentName: deptById.get(m.departmentId)?.name ?? 'Geral',
+      documentTitle: doc?.title ?? 'Documento Oficial',
+      documentVersionLabel: doc?.versionLabel ?? 'v1.0',
+      minScore: m.minScore,
+    };
+  });
+
+  const requestedMissionId = options?.missionId?.trim() || null;
+  let activeMission: MissionRecord | null = null;
+  if (requestedMissionId) {
+    activeMission = scopedDeptMissions.find((m) => m.id === requestedMissionId) ?? null;
+    if (!activeMission) {
+      throw new ApiProblemError({
+        status: 404,
+        code: 'MISSION_NOT_FOUND',
+        title: 'Missão não encontrada no escopo',
+        detail: 'A missão seleccionada não pertence ao departamento ou organização autorizados.',
+      });
+    }
+  }
+
+  const missionsInScope = activeMission ? [activeMission] : scopedDeptMissions;
+  const missionIdsInScope = new Set(missionsInScope.map((m) => m.id));
+  const missionById = new Map(scopedDeptMissions.map((m) => [m.id, m]));
+
+  // Strictly active learners (role === 'member' & is_active === true), scoped to supervisor team if dept_supervisor
+  const scopedToSupervisorTeam = membership.role === 'dept_supervisor';
+  const scopedMembers = dataset.members
+    .filter((m) => {
+      if (!m.isActive || m.organizationId !== organizationId || m.role !== 'member') {
+        return false;
+      }
+      if (effectiveDepartmentId && m.departmentId !== effectiveDepartmentId) {
+        return false;
+      }
+      if (activeMission && m.departmentId !== activeMission.departmentId) {
+        return false;
+      }
+      if (scopedToSupervisorTeam && m.supervisorId !== user.id) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const nameA = resolveUserLite(dataset, a.userId).name;
+      const nameB = resolveUserLite(dataset, b.userId).name;
+      return nameA.localeCompare(nameB, 'pt');
+    });
+
+  const memberUserIds = new Set(scopedMembers.map((m) => m.userId));
+
+  // Period cutoff
+  const nowMs = Date.now();
+  const cutoffMs =
+    period === '30d'
+      ? nowMs - 30 * 24 * 60 * 60 * 1000
+      : period === '90d'
+        ? nowMs - 90 * 24 * 60 * 60 * 1000
+        : 0;
+
+  const isWithinPeriod = (iso: string | null | undefined): boolean => {
+    if (period === 'all') return true;
+    if (!iso) return false;
+    const ms = new Date(iso).getTime();
+    return Number.isFinite(ms) && ms >= cutoffMs;
+  };
+
+  // Learning events strictly within authorized scope and period
+  const scopedEvents = dataset.events.filter((ev) => {
+    if (ev.organizationId !== organizationId) return false;
+    if (effectiveDepartmentId && ev.departmentId !== effectiveDepartmentId) return false;
+    if (activeMission && ev.missionId !== activeMission.id) return false;
+    if (!memberUserIds.has(ev.userId)) return false;
+    if (!isWithinPeriod(ev.createdAt)) return false;
+    return true;
+  });
+
+  // Mission progress strictly within authorized scope
+  const scopedProgress = dataset.progress.filter((p) => {
+    if (p.organizationId !== organizationId) return false;
+    if (!memberUserIds.has(p.userId)) return false;
+    if (effectiveDepartmentId && p.departmentId !== effectiveDepartmentId) return false;
+    if (activeMission && p.missionId !== activeMission.id) return false;
+    if (!missionIdsInScope.has(p.missionId)) return false;
+    return true;
+  });
+
+  // Discover unique topic columns from department_learning_events
+  interface TopicAccumulator {
+    id: string;
+    topic: string;
+    departmentId: string;
+    departmentName: string;
+    missionIds: Set<string>;
+    errorCount: number;
+    questionCount: number;
+  }
+
+  const topicMap = new Map<string, TopicAccumulator>();
+  for (const ev of scopedEvents) {
+    const cleanTopic = ev.topic.trim();
+    if (!cleanTopic) continue;
+    const key = `${ev.departmentId}::${cleanTopic.toLowerCase()}`;
+    let acc = topicMap.get(key);
+    if (!acc) {
+      acc = {
+        id: `topic_${crypto.createHash('sha1').update(key).digest('hex').slice(0, 10)}`,
+        topic: cleanTopic,
+        departmentId: ev.departmentId,
+        departmentName: deptById.get(ev.departmentId)?.name ?? 'Geral',
+        missionIds: new Set<string>(),
+        errorCount: 0,
+        questionCount: 0,
+      };
+      topicMap.set(key, acc);
+    }
+    if (ev.missionId) acc.missionIds.add(ev.missionId);
+    if (ev.eventType === 'quiz_error') acc.errorCount += 1;
+    else acc.questionCount += 1;
+  }
+
+  // Fallback: if no learning events exist in this period/mission yet, surface missions as competency modules
+  if (topicMap.size === 0 && missionsInScope.length > 0) {
+    for (const m of missionsInScope) {
+      const key = `${m.departmentId}::${m.title.toLowerCase()}`;
+      topicMap.set(key, {
+        id: `topic_${crypto.createHash('sha1').update(key).digest('hex').slice(0, 10)}`,
+        topic: m.title,
+        departmentId: m.departmentId,
+        departmentName: deptById.get(m.departmentId)?.name ?? 'Geral',
+        missionIds: new Set([m.id]),
+        errorCount: 0,
+        questionCount: 0,
+      });
+    }
+  }
+
+  const sortedTopicAccs = Array.from(topicMap.values()).sort(
+    (a, b) =>
+      b.errorCount - a.errorCount ||
+      b.questionCount - a.questionCount ||
+      a.topic.localeCompare(b.topic, 'pt'),
+  );
+
+  // Build rows & cells
+  const topicScoresById = new Map<string, number[]>();
+  const topicAffectedUsersById = new Map<string, Set<string>>();
+  for (const t of sortedTopicAccs) {
+    topicScoresById.set(t.id, []);
+    topicAffectedUsersById.set(t.id, new Set<string>());
+  }
+
+  let criticalGapsCount = 0;
+  let evaluatedMembersCount = 0;
+  let readyMembersCount = 0;
+  const memberOverallScores: number[] = [];
+
+  const rows: InstitutionalHeatmapMemberRow[] = [];
+  const exportRows: InstitutionalReportExportRow[] = [];
+
+  for (const mem of scopedMembers) {
+    const userInfo = resolveUserLite(dataset, mem.userId);
+    const deptName = mem.departmentId ? deptById.get(mem.departmentId)?.name ?? 'Geral' : 'Geral';
+    const supervisorName = mem.supervisorId
+      ? resolveUserLite(dataset, mem.supervisorId).name
+      : null;
+
+    const memberProgressList = scopedProgress.filter((p) => p.userId === mem.userId);
+    const memberEvents = scopedEvents.filter((ev) => ev.userId === mem.userId);
+
+    // Filter progress rows active in the selected period
+    const periodProgressList = memberProgressList.filter((p) => {
+      const m = missionById.get(p.missionId);
+      if (period === 'all') return true;
+      return (
+        isWithinPeriod(p.lastAccessAt) ||
+        isWithinPeriod(p.completedAt) ||
+        (m ? isWithinPeriod(m.createdAt) : false)
+      );
+    });
+
+    const totalAttempts = periodProgressList.reduce((acc, p) => acc + p.attempts, 0);
+    const evaluatedProgress = periodProgressList.filter((p) => p.attempts > 0);
+    const overallBestScore =
+      evaluatedProgress.length > 0
+        ? Math.round(
+            evaluatedProgress.reduce((acc, p) => acc + p.bestScore, 0) / evaluatedProgress.length,
+          )
+        : null;
+
+    const latestAccessMs = periodProgressList.reduce((latest, p) => {
+      const ms = p.lastAccessAt ? new Date(p.lastAccessAt).getTime() : 0;
+      return ms > latest ? ms : latest;
+    }, 0);
+    const lastAccessAt = latestAccessMs > 0 ? new Date(latestAccessMs).toISOString() : null;
+
+    // Determine member readiness across their primary/latest mission in scope
+    const primaryProg =
+      [...periodProgressList].sort(
+        (a, b) =>
+          (b.lastAccessAt ? new Date(b.lastAccessAt).getTime() : 0) -
+          (a.lastAccessAt ? new Date(a.lastAccessAt).getTime() : 0),
+      )[0] ?? null;
+    const primaryMission = primaryProg ? missionById.get(primaryProg.missionId) : null;
+    const readiness: ReadinessStatus = primaryProg
+      ? computeReadinessStatus(
+          primaryProg.bestScore,
+          primaryMission?.minScore ?? 75,
+          primaryProg.attempts,
+        )
+      : 'in_progress';
+
+    if (totalAttempts > 0 || memberEvents.length > 0) {
+      evaluatedMembersCount += 1;
+    }
+    if (readiness === 'apto') {
+      readyMembersCount += 1;
+    }
+    if (overallBestScore !== null) {
+      memberOverallScores.push(overallBestScore);
+    }
+
+    const cells: Record<string, InstitutionalHeatmapCell> = {};
+
+    for (const topicAcc of sortedTopicAccs) {
+      const sameDept = !mem.departmentId || mem.departmentId === topicAcc.departmentId;
+      if (!sameDept) {
+        cells[topicAcc.id] = {
+          topicId: topicAcc.id,
+          topic: topicAcc.topic,
+          scorePercent: null,
+          status: 'not_evaluated',
+          attempts: 0,
+          errorCount: 0,
+          questionCount: 0,
+          lastEvaluatedAt: null,
+          missionTitle: null,
+        };
+        continue;
+      }
+
+      const matchingProgress =
+        topicAcc.missionIds.size > 0
+          ? periodProgressList.filter((p) => topicAcc.missionIds.has(p.missionId))
+          : periodProgressList;
+
+      const cellEvents = memberEvents.filter(
+        (ev) =>
+          ev.departmentId === topicAcc.departmentId &&
+          ev.topic.trim().toLowerCase() === topicAcc.topic.toLowerCase(),
+      );
+      const cellErrorCount = cellEvents.filter((ev) => ev.eventType === 'quiz_error').length;
+      const cellQuestionCount = cellEvents.filter((ev) => ev.eventType === 'question').length;
+
+      const cellAttempts = matchingProgress.reduce((acc, p) => acc + p.attempts, 0);
+      const evaluatedCellProgress = matchingProgress.filter((p) => p.attempts > 0);
+      const latestProgAccessMs = matchingProgress.reduce((latest, p) => {
+        const ms = p.lastAccessAt ? new Date(p.lastAccessAt).getTime() : 0;
+        return ms > latest ? ms : latest;
+      }, 0);
+      const latestEventMs = cellEvents.reduce((latest, ev) => {
+        const ms = new Date(ev.createdAt).getTime();
+        return ms > latest ? ms : latest;
+      }, 0);
+      const latestCombinedMs = Math.max(latestProgAccessMs, latestEventMs);
+      const lastEvaluatedAt = latestCombinedMs > 0 ? new Date(latestCombinedMs).toISOString() : null;
+
+      const firstMissionId =
+        matchingProgress[0]?.missionId ?? Array.from(topicAcc.missionIds)[0] ?? null;
+      const cellMissionTitle = firstMissionId ? missionById.get(firstMissionId)?.title ?? null : null;
+
+      let scorePercent: number | null = null;
+      if (cellAttempts > 0 || cellEvents.length > 0) {
+        const baseScore =
+          evaluatedCellProgress.length > 0
+            ? Math.round(
+                evaluatedCellProgress.reduce((acc, p) => acc + p.bestScore, 0) /
+                  evaluatedCellProgress.length,
+              )
+            : cellErrorCount > 0
+              ? 48
+              : 75;
+
+        let adjusted = baseScore - cellErrorCount * 12;
+        if (cellErrorCount === 0 && cellQuestionCount === 0 && evaluatedCellProgress.length > 0) {
+          adjusted = Math.min(100, baseScore + 4);
+        } else if (cellErrorCount === 0 && cellQuestionCount > 0) {
+          adjusted = Math.max(0, baseScore - 3);
+        }
+        scorePercent = Math.max(0, Math.min(100, Math.round(adjusted)));
+      }
+
+      const status = classifyMasteryStatus(scorePercent);
+      if (status === 'critical') {
+        criticalGapsCount += 1;
+      }
+      if (scorePercent !== null) {
+        topicScoresById.get(topicAcc.id)?.push(scorePercent);
+      }
+      if (cellErrorCount > 0 || status === 'critical') {
+        topicAffectedUsersById.get(topicAcc.id)?.add(mem.userId);
+      }
+
+      cells[topicAcc.id] = {
+        topicId: topicAcc.id,
+        topic: topicAcc.topic,
+        scorePercent,
+        status,
+        attempts: cellAttempts,
+        errorCount: cellErrorCount,
+        questionCount: cellQuestionCount,
+        lastEvaluatedAt,
+        missionTitle: cellMissionTitle,
+      };
+    }
+
+    rows.push({
+      userId: mem.userId,
+      memberName: userInfo.name,
+      memberEmail: userInfo.email,
+      departmentId: mem.departmentId,
+      departmentName: deptName,
+      supervisorName,
+      overallBestScore,
+      totalAttempts,
+      readiness,
+      lastAccessAt,
+      cells,
+    });
+
+    // Build clean CSV / Executive Report rows per mission in scope
+    if (periodProgressList.length > 0) {
+      for (const prog of periodProgressList) {
+        const mission = missionById.get(prog.missionId);
+        const minScore = mission?.minScore ?? 75;
+        exportRows.push({
+          userId: mem.userId,
+          memberName: userInfo.name,
+          memberEmail: userInfo.email,
+          departmentName: deptName,
+          supervisorName: supervisorName ?? 'Não atribuído',
+          missionTitle: mission?.title ?? 'Missão Institucional',
+          status: computeEffectiveStatus(prog, mission?.dueAt ?? null),
+          bestScore: prog.bestScore,
+          minScore,
+          attempts: prog.attempts,
+          readiness: computeReadinessStatus(prog.bestScore, minScore, prog.attempts),
+          lastAccessAt: prog.lastAccessAt,
+        });
+      }
+    } else {
+      exportRows.push({
+        userId: mem.userId,
+        memberName: userInfo.name,
+        memberEmail: userInfo.email,
+        departmentName: deptName,
+        supervisorName: supervisorName ?? 'Não atribuído',
+        missionTitle: activeMission?.title ?? 'Sem missão no período',
+        status: null,
+        bestScore: 0,
+        minScore: activeMission?.minScore ?? 75,
+        attempts: 0,
+        readiness: 'in_progress',
+        lastAccessAt: null,
+      });
+    }
+  }
+
+  const topics: InstitutionalHeatmapTopicColumn[] = sortedTopicAccs.map((t) => {
+    const scores = topicScoresById.get(t.id) ?? [];
+    const avg =
+      scores.length > 0 ? Math.round(scores.reduce((acc, v) => acc + v, 0) / scores.length) : null;
+    return {
+      id: t.id,
+      topic: t.topic,
+      departmentId: t.departmentId,
+      departmentName: t.departmentName,
+      averageMasteryPct: avg,
+      errorCount: t.errorCount,
+      questionCount: t.questionCount,
+      evaluatedCount: scores.length,
+    };
+  });
+
+  const topCriticalTopics: InstitutionalHeatmapTopCriticalTopic[] = [...topics]
+    .sort((a, b) => {
+      if (b.errorCount !== a.errorCount) return b.errorCount - a.errorCount;
+      const avgA = a.averageMasteryPct ?? 101;
+      const avgB = b.averageMasteryPct ?? 101;
+      return avgA - avgB;
+    })
+    .slice(0, 3)
+    .map((t) => ({
+      topic: t.topic,
+      departmentName: t.departmentName,
+      errorCount: t.errorCount,
+      questionCount: t.questionCount,
+      affectedMembersCount: topicAffectedUsersById.get(t.id)?.size ?? 0,
+      averageMasteryPct: t.averageMasteryPct,
+    }));
+
+  const activeMembersCount = scopedMembers.length;
+  const readinessRatePct =
+    activeMembersCount > 0 ? Math.round((readyMembersCount / activeMembersCount) * 100) : 0;
+  const averageScorePct =
+    memberOverallScores.length > 0
+      ? Math.round(
+          memberOverallScores.reduce((acc, v) => acc + v, 0) / memberOverallScores.length,
+        )
+      : null;
+
+  return {
+    organizationId: org.id,
+    organizationName: org.name,
+    orgType: org.orgType,
+    viewerRole: membership.role,
+    scopedToSupervisorTeam,
+    filters: {
+      departmentId: effectiveDepartmentId,
+      departmentName: effectiveDepartmentId ? deptById.get(effectiveDepartmentId)?.name ?? null : null,
+      missionId: activeMission?.id ?? null,
+      missionTitle: activeMission?.title ?? null,
+      period,
+    },
+    accessibleDepartments,
+    availableMissions,
+    kpis: {
+      activeMembersCount,
+      evaluatedMembersCount,
+      readyMembersCount,
+      readinessRatePct,
+      averageScorePct,
+      criticalGapsCount,
+      totalTopicsCount: topics.length,
+    },
+    topics,
+    rows,
+    topCriticalTopics,
+    exportRows,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Internal exports for universityExtensionsService.ts
+// ----------------------------------------------------------------------------
+
+export const resolveInstitutionalDatasetInternal = resolveDataset;
+export const getInstitutionalMemoryDatasetInternal = getMemoryDataset;
+export const assertOrgMembershipInternal = assertOrgMembership;
+export const resolveUserLiteInternal = resolveUserLite;
+export const supabaseRestGetInternal = supabaseRestGet;
+export const supabaseRestInsertInternal = supabaseRestInsert;
+export const supabaseRestPatchInternal = supabaseRestPatch;
+
+
 

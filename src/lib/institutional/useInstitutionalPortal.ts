@@ -5,24 +5,45 @@ import type {
   AddOrganizationMemberResponse,
   ArchiveOfficialManualInput,
   ArchiveOfficialManualResponse,
+  BulkCsvActivateInput,
+  BulkCsvActivateResponse,
   CreateDepartmentInput,
   CreateDepartmentResponse,
   CreateMissionInput,
   CreateMissionResponse,
+  CreateVouchersInput,
+  CreateVouchersResponse,
   DepartmentDetailResponse,
+  HeatmapPeriodFilter,
   InstitutionalAlertsResponse,
+  InstitutionalAssignableMemberOption,
   InstitutionalContextResponse,
   InstitutionalExecutiveOverview,
+  InstitutionalHeatmapResponse,
   InstitutionalLibraryResponse,
   InstitutionalTeamManagementResponse,
+  InstitutionalVouchersListResponse,
   MemberMissionsResponse,
   OfficialDocumentOption,
+  SubmitPreDefenseAnswersInput,
+  SubmitThesisAuditInput,
+  ThesisAuditRecord,
+  ThesisAuditsListResponse,
+  UpdateDepartmentJoinCodeInput,
+  UpdateDepartmentJoinCodeResponse,
   UpdateMemberStatusResponse,
   UploadOfficialManualInput,
   UploadOfficialManualResponse,
 } from '@/src/types/contracts';
 
-export type InstitutionalTabId = 'executive' | 'department' | 'alerts' | 'team' | 'library';
+export type InstitutionalTabId =
+  | 'executive'
+  | 'department'
+  | 'alerts'
+  | 'team'
+  | 'library'
+  | 'heatmap'
+  | 'thesis';
 
 export interface UseInstitutionalPortalState {
   context: InstitutionalContextResponse | null;
@@ -34,6 +55,9 @@ export interface UseInstitutionalPortalState {
   selectedDepartmentId: string | null;
   alertDepartmentFilter: string | null;
   libraryDepartmentFilter: string | null;
+  heatmapDepartmentFilter: string | null;
+  heatmapMissionFilter: string | null;
+  heatmapPeriod: HeatmapPeriodFilter;
   selectedMissionId: string | null;
 
   executiveData: InstitutionalExecutiveOverview | null;
@@ -56,21 +80,40 @@ export interface UseInstitutionalPortalState {
   libraryLoading: boolean;
   libraryError: string | null;
 
+  heatmapData: InstitutionalHeatmapResponse | null;
+  heatmapLoading: boolean;
+  heatmapError: string | null;
+
+  vouchersData: InstitutionalVouchersListResponse | null;
+  vouchersLoading: boolean;
+  vouchersError: string | null;
+
+  thesisAuditsData: ThesisAuditsListResponse | null;
+  thesisAuditsLoading: boolean;
+  thesisAuditsError: string | null;
+
   memberData: MemberMissionsResponse | null;
   memberLoading: boolean;
   memberError: string | null;
 
   officialDocuments: OfficialDocumentOption[];
   officialDocumentsLoading: boolean;
+  assignableMembers: InstitutionalAssignableMemberOption[];
+  assignableMembersLoading: boolean;
 
   selectOrganization: (orgId: string) => void;
   setActiveTab: (tab: InstitutionalTabId) => void;
   openDepartment: (deptId: string) => void;
   setAlertDepartmentFilter: (deptId: string | null) => void;
   setLibraryDepartmentFilter: (deptId: string | null) => void;
+  setHeatmapDepartmentFilter: (deptId: string | null) => void;
+  setHeatmapMissionFilter: (missionId: string | null) => void;
+  setHeatmapPeriod: (period: HeatmapPeriodFilter) => void;
   selectMission: (missionId: string) => void;
   refreshActiveView: () => Promise<void>;
   loadOfficialDocuments: (deptId?: string) => Promise<void>;
+  loadAssignableMembers: (deptId: string) => Promise<void>;
+  loadVouchers: () => Promise<void>;
   createMission: (deptId: string, input: CreateMissionInput) => Promise<CreateMissionResponse>;
   createDepartment: (input: CreateDepartmentInput) => Promise<CreateDepartmentResponse>;
   addMember: (input: AddOrganizationMemberInput) => Promise<AddOrganizationMemberResponse>;
@@ -78,6 +121,17 @@ export interface UseInstitutionalPortalState {
     membershipId: string,
     isActive: boolean,
   ) => Promise<UpdateMemberStatusResponse>;
+  updateJoinCode: (
+    deptId: string,
+    input: UpdateDepartmentJoinCodeInput,
+  ) => Promise<UpdateDepartmentJoinCodeResponse>;
+  createVouchers: (input: CreateVouchersInput) => Promise<CreateVouchersResponse>;
+  bulkActivateCsv: (input: BulkCsvActivateInput) => Promise<BulkCsvActivateResponse>;
+  submitThesisAudit: (input: SubmitThesisAuditInput) => Promise<ThesisAuditRecord>;
+  submitPreDefense: (
+    auditId: string,
+    input: SubmitPreDefenseAnswersInput,
+  ) => Promise<ThesisAuditRecord>;
   uploadManual: (input: UploadOfficialManualInput) => Promise<UploadOfficialManualResponse>;
   archiveManual: (
     docId: string,
@@ -103,6 +157,9 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
   const [alertDepartmentFilter, setAlertDepartmentFilter] = useState<string | null>(null);
   const [libraryDepartmentFilter, setLibraryDepartmentFilter] = useState<string | null>(null);
+  const [heatmapDepartmentFilter, setHeatmapDepartmentFilterState] = useState<string | null>(null);
+  const [heatmapMissionFilter, setHeatmapMissionFilter] = useState<string | null>(null);
+  const [heatmapPeriod, setHeatmapPeriod] = useState<HeatmapPeriodFilter>('30d');
   const [selectedMissionId, setSelectedMissionId] = useState<string | null>(null);
 
   const [executiveData, setExecutiveData] = useState<InstitutionalExecutiveOverview | null>(null);
@@ -125,12 +182,28 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
 
+  const [heatmapData, setHeatmapData] = useState<InstitutionalHeatmapResponse | null>(null);
+  const [heatmapLoading, setHeatmapLoading] = useState(false);
+  const [heatmapError, setHeatmapError] = useState<string | null>(null);
+
+  const [vouchersData, setVouchersData] = useState<InstitutionalVouchersListResponse | null>(null);
+  const [vouchersLoading, setVouchersLoading] = useState(false);
+  const [vouchersError, setVouchersError] = useState<string | null>(null);
+
+  const [thesisAuditsData, setThesisAuditsData] = useState<ThesisAuditsListResponse | null>(null);
+  const [thesisAuditsLoading, setThesisAuditsLoading] = useState(false);
+  const [thesisAuditsError, setThesisAuditsError] = useState<string | null>(null);
+
   const [memberData, setMemberData] = useState<MemberMissionsResponse | null>(null);
   const [memberLoading, setMemberLoading] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
 
   const [officialDocuments, setOfficialDocuments] = useState<OfficialDocumentOption[]>([]);
   const [officialDocumentsLoading, setOfficialDocumentsLoading] = useState(false);
+  const [assignableMembers, setAssignableMembers] = useState<InstitutionalAssignableMemberOption[]>(
+    [],
+  );
+  const [assignableMembersLoading, setAssignableMembersLoading] = useState(false);
 
   const loadContext = useCallback(async (orgId?: string, preserveTab?: InstitutionalTabId) => {
     setContextLoading(true);
@@ -262,6 +335,68 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     }
   }, []);
 
+  const fetchHeatmap = useCallback(
+    async (
+      orgId: string,
+      params?: {
+        deptId?: string | null;
+        missionId?: string | null;
+        period?: HeatmapPeriodFilter;
+      },
+    ) => {
+      setHeatmapLoading(true);
+      setHeatmapError(null);
+      try {
+        const res = await kudulaApi.getInstitutionalHeatmap(orgId, {
+          departmentId: params?.deptId ?? undefined,
+          missionId: params?.missionId ?? undefined,
+          period: params?.period ?? '30d',
+        });
+        setHeatmapData(res.data);
+      } catch (err) {
+        setHeatmapError(
+          extractErrorMessage(
+            err,
+            'Não foi possível carregar o Mapa de Calor de Competências e Relatórios.',
+          ),
+        );
+      } finally {
+        setHeatmapLoading(false);
+      }
+    },
+    [],
+  );
+
+  const fetchVouchers = useCallback(async (orgId: string) => {
+    setVouchersLoading(true);
+    setVouchersError(null);
+    try {
+      const res = await kudulaApi.listInstitutionalVouchers(orgId);
+      setVouchersData(res.data);
+    } catch (err) {
+      setVouchersError(
+        extractErrorMessage(err, 'Não foi possível carregar os vouchers institucionais.'),
+      );
+    } finally {
+      setVouchersLoading(false);
+    }
+  }, []);
+
+  const fetchThesisAudits = useCallback(async (orgId: string) => {
+    setThesisAuditsLoading(true);
+    setThesisAuditsError(null);
+    try {
+      const res = await kudulaApi.listThesisAudits(orgId);
+      setThesisAuditsData(res.data);
+    } catch (err) {
+      setThesisAuditsError(
+        extractErrorMessage(err, 'Não foi possível carregar as auditorias de monografia (TCC).'),
+      );
+    } finally {
+      setThesisAuditsLoading(false);
+    }
+  }, []);
+
   const fetchMemberMissions = useCallback(async (orgId: string) => {
     setMemberLoading(true);
     setMemberError(null);
@@ -294,12 +429,35 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     [activeOrgId],
   );
 
+  const loadAssignableMembers = useCallback(
+    async (deptId: string) => {
+      if (!activeOrgId || !deptId) {
+        setAssignableMembers([]);
+        return;
+      }
+      setAssignableMembersLoading(true);
+      try {
+        const res = await kudulaApi.listInstitutionalAssignableMembers(activeOrgId, deptId);
+        setAssignableMembers(res.data);
+      } catch {
+        setAssignableMembers([]);
+      } finally {
+        setAssignableMembersLoading(false);
+      }
+    },
+    [activeOrgId],
+  );
+
   // Hydrate active screen automatically whenever context / tab / org / dept changes
   useEffect(() => {
     if (!enabled || !activeOrgId || !context?.activeMembership) return;
 
     if (context.activeMembership.role === 'member') {
-      void fetchMemberMissions(activeOrgId);
+      if (activeTab === 'thesis' && context.canViewThesisAudits) {
+        void fetchThesisAudits(activeOrgId);
+      } else {
+        void fetchMemberMissions(activeOrgId);
+      }
       return;
     }
 
@@ -314,11 +472,25 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
       void fetchAlerts(activeOrgId, alertDeptScope);
     } else if (activeTab === 'team' && context.canManageTeam) {
       void fetchTeam(activeOrgId);
+      if (context.canManageVouchers) {
+        void fetchVouchers(activeOrgId);
+      }
     } else if (activeTab === 'library' && context.canManageLibrary) {
       const libDeptScope = context.canViewExecutive
         ? libraryDepartmentFilter
         : context.activeMembership.departmentId;
       void fetchLibrary(activeOrgId, libDeptScope);
+    } else if (activeTab === 'heatmap' && context.canViewHeatmap) {
+      const heatmapDeptScope = context.canViewExecutive
+        ? heatmapDepartmentFilter
+        : context.activeMembership.departmentId;
+      void fetchHeatmap(activeOrgId, {
+        deptId: heatmapDeptScope,
+        missionId: heatmapMissionFilter,
+        period: heatmapPeriod,
+      });
+    } else if (activeTab === 'thesis' && context.canViewThesisAudits) {
+      void fetchThesisAudits(activeOrgId);
     }
   }, [
     enabled,
@@ -328,14 +500,25 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     selectedDepartmentId,
     alertDepartmentFilter,
     libraryDepartmentFilter,
+    heatmapDepartmentFilter,
+    heatmapMissionFilter,
+    heatmapPeriod,
     selectedMissionId,
     fetchExecutive,
     fetchDepartment,
     fetchAlerts,
     fetchTeam,
+    fetchVouchers,
     fetchLibrary,
+    fetchHeatmap,
+    fetchThesisAudits,
     fetchMemberMissions,
   ]);
+
+  const setHeatmapDepartmentFilter = useCallback((deptId: string | null) => {
+    setHeatmapDepartmentFilterState(deptId);
+    setHeatmapMissionFilter(null);
+  }, []);
 
   const selectOrganization = useCallback(
     (orgId: string) => {
@@ -343,7 +526,12 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
       setDepartmentData(null);
       setAlertsData(null);
       setTeamData(null);
+      setVouchersData(null);
       setLibraryData(null);
+      setHeatmapData(null);
+      setThesisAuditsData(null);
+      setHeatmapDepartmentFilterState(null);
+      setHeatmapMissionFilter(null);
       setMemberData(null);
       void loadContext(orgId);
     },
@@ -367,7 +555,11 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
   const refreshActiveView = useCallback(async () => {
     if (!activeOrgId || !context?.activeMembership) return;
     if (context.activeMembership.role === 'member') {
-      await fetchMemberMissions(activeOrgId);
+      if (activeTab === 'thesis' && context.canViewThesisAudits) {
+        await fetchThesisAudits(activeOrgId);
+      } else {
+        await fetchMemberMissions(activeOrgId);
+      }
       return;
     }
     if (activeTab === 'executive' && context.canViewExecutive) {
@@ -380,12 +572,25 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
         context.canViewExecutive ? alertDepartmentFilter : context.activeMembership.departmentId,
       );
     } else if (activeTab === 'team' && context.canManageTeam) {
-      await fetchTeam(activeOrgId);
+      await Promise.allSettled([
+        fetchTeam(activeOrgId),
+        context.canManageVouchers ? fetchVouchers(activeOrgId) : Promise.resolve(),
+      ]);
     } else if (activeTab === 'library' && context.canManageLibrary) {
       await fetchLibrary(
         activeOrgId,
         context.canViewExecutive ? libraryDepartmentFilter : context.activeMembership.departmentId,
       );
+    } else if (activeTab === 'heatmap' && context.canViewHeatmap) {
+      await fetchHeatmap(activeOrgId, {
+        deptId: context.canViewExecutive
+          ? heatmapDepartmentFilter
+          : context.activeMembership.departmentId,
+        missionId: heatmapMissionFilter,
+        period: heatmapPeriod,
+      });
+    } else if (activeTab === 'thesis' && context.canViewThesisAudits) {
+      await fetchThesisAudits(activeOrgId);
     }
   }, [
     activeOrgId,
@@ -394,14 +599,25 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     selectedDepartmentId,
     alertDepartmentFilter,
     libraryDepartmentFilter,
+    heatmapDepartmentFilter,
+    heatmapMissionFilter,
+    heatmapPeriod,
     selectedMissionId,
     fetchExecutive,
     fetchDepartment,
     fetchAlerts,
     fetchTeam,
+    fetchVouchers,
     fetchLibrary,
+    fetchHeatmap,
+    fetchThesisAudits,
     fetchMemberMissions,
   ]);
+
+  const loadVouchers = useCallback(async () => {
+    if (!activeOrgId) return;
+    await fetchVouchers(activeOrgId);
+  }, [activeOrgId, fetchVouchers]);
 
   const createMission = useCallback(
     async (deptId: string, input: CreateMissionInput): Promise<CreateMissionResponse> => {
@@ -514,6 +730,65 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     ],
   );
 
+  const updateJoinCode = useCallback(
+    async (
+      deptId: string,
+      input: UpdateDepartmentJoinCodeInput,
+    ): Promise<UpdateDepartmentJoinCodeResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.updateDepartmentJoinCode(activeOrgId, deptId, input);
+      await fetchTeam(activeOrgId);
+      return res.data;
+    },
+    [activeOrgId, fetchTeam],
+  );
+
+  const createVouchers = useCallback(
+    async (input: CreateVouchersInput): Promise<CreateVouchersResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.createInstitutionalVouchers(activeOrgId, input);
+      await fetchVouchers(activeOrgId);
+      return res.data;
+    },
+    [activeOrgId, fetchVouchers],
+  );
+
+  const bulkActivateCsv = useCallback(
+    async (input: BulkCsvActivateInput): Promise<BulkCsvActivateResponse> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.bulkActivateCsvLicenses(activeOrgId, input);
+      await Promise.allSettled([
+        fetchTeam(activeOrgId),
+        context?.canViewExecutive ? fetchExecutive(activeOrgId) : Promise.resolve(),
+      ]);
+      return res.data;
+    },
+    [activeOrgId, context?.canViewExecutive, fetchTeam, fetchExecutive],
+  );
+
+  const submitThesisAuditAction = useCallback(
+    async (input: SubmitThesisAuditInput): Promise<ThesisAuditRecord> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.submitThesisAudit(activeOrgId, input);
+      await fetchThesisAudits(activeOrgId);
+      return res.data;
+    },
+    [activeOrgId, fetchThesisAudits],
+  );
+
+  const submitPreDefenseAction = useCallback(
+    async (
+      auditId: string,
+      input: SubmitPreDefenseAnswersInput,
+    ): Promise<ThesisAuditRecord> => {
+      if (!activeOrgId) throw new Error('Organização activa não seleccionada.');
+      const res = await kudulaApi.submitPreDefenseAnswers(activeOrgId, auditId, input);
+      await fetchThesisAudits(activeOrgId);
+      return res.data;
+    },
+    [activeOrgId, fetchThesisAudits],
+  );
+
   return {
     context,
     contextLoading,
@@ -523,6 +798,9 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     selectedDepartmentId,
     alertDepartmentFilter,
     libraryDepartmentFilter,
+    heatmapDepartmentFilter,
+    heatmapMissionFilter,
+    heatmapPeriod,
     selectedMissionId,
     executiveData,
     executiveLoading,
@@ -539,23 +817,44 @@ export function useInstitutionalPortal(enabled: boolean): UseInstitutionalPortal
     libraryData,
     libraryLoading,
     libraryError,
+    heatmapData,
+    heatmapLoading,
+    heatmapError,
+    vouchersData,
+    vouchersLoading,
+    vouchersError,
+    thesisAuditsData,
+    thesisAuditsLoading,
+    thesisAuditsError,
     memberData,
     memberLoading,
     memberError,
     officialDocuments,
     officialDocumentsLoading,
+    assignableMembers,
+    assignableMembersLoading,
     selectOrganization,
     setActiveTab,
     openDepartment,
     setAlertDepartmentFilter,
     setLibraryDepartmentFilter,
+    setHeatmapDepartmentFilter,
+    setHeatmapMissionFilter,
+    setHeatmapPeriod,
     selectMission,
     refreshActiveView,
     loadOfficialDocuments,
+    loadAssignableMembers,
+    loadVouchers,
     createMission,
     createDepartment,
     addMember,
     toggleMemberStatus,
+    updateJoinCode,
+    createVouchers,
+    bulkActivateCsv,
+    submitThesisAudit: submitThesisAuditAction,
+    submitPreDefense: submitPreDefenseAction,
     uploadManual,
     archiveManual,
   };

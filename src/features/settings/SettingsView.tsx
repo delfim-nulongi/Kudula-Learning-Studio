@@ -37,6 +37,7 @@ import { UserAvatar } from '@/src/components/profile/UserAvatar';
 import { AdminPaymentProofsPanel } from '@/src/features/billing/AdminPaymentProofsPanel';
 import { KuiSettingsPanel } from '@/src/features/kui/KuiSettingsPanel';
 import { SubscriptionHubView } from '@/src/features/settings/subscription/SubscriptionHubView';
+import { StudentUniversityAccessCard } from '@/src/features/institutional/StudentUniversityAccessCard';
 import { ENABLE_BASIC_EDUCATION } from '@/src/config/features';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
@@ -1352,15 +1353,21 @@ export function SettingsView() {
                   </button>
                 </form>
               </div>
+
+              {/* University Class Join Code & Institutional Voucher Redemption */}
+              <StudentUniversityAccessCard compact />
             </div>
           )}
 
           {/* SECTION 2B: PLAN & SUBSCRIPTION */}
           {section === 'subscription' && (
-            <SubscriptionHubView
-              subTab={subscriptionSubTab}
-              onChangeSubTab={setSubscriptionSubTab}
-            />
+            <div className="space-y-5">
+              <StudentUniversityAccessCard compact />
+              <SubscriptionHubView
+                subTab={subscriptionSubTab}
+                onChangeSubTab={setSubscriptionSubTab}
+              />
+            </div>
           )}
 
           {/* SECTION 2C: ADMIN MULTICAIXA EXPRESS VALIDATION */}

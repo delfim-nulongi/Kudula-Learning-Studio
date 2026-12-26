@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileText, Loader2, Plus, X } from 'lucide-react';
+import { Building2, FileText, Loader2, Lock, Plus, Users, X } from 'lucide-react';
 import { getOrgVisualLabels } from '@/src/lib/institutional/orgLabels';
 import type {
   CreateMissionInput,
+  InstitutionalAssignableMemberOption,
   InstitutionalDepartmentOption,
   OfficialDocumentOption,
   OrgType,
@@ -11,12 +12,16 @@ import type {
 interface NewMissionModalProps {
   open: boolean;
   orgType: OrgType;
+  canSelectDepartment: boolean;
   accessibleDepartments: InstitutionalDepartmentOption[];
   defaultDepartmentId: string | null;
   officialDocuments: OfficialDocumentOption[];
   documentsLoading: boolean;
+  assignableMembers: InstitutionalAssignableMemberOption[];
+  membersLoading: boolean;
   onClose: () => void;
   onLoadDocuments: (deptId?: string) => Promise<void>;
+  onLoadAssignableMembers: (deptId: string) => Promise<void>;
   onSubmit: (deptId: string, input: CreateMissionInput) => Promise<void>;
 }
 
@@ -31,12 +36,16 @@ function getDefaultDueDateInput(): string {
 export function NewMissionModal({
   open,
   orgType,
+  canSelectDepartment,
   accessibleDepartments,
   defaultDepartmentId,
   officialDocuments,
   documentsLoading,
+  assignableMembers,
+  membersLoading,
   onClose,
   onLoadDocuments,
+  onLoadAssignableMembers,
   onSubmit,
 }: NewMissionModalProps) {
   const labels = getOrgVisualLabels(orgType);
@@ -44,6 +53,7 @@ export function NewMissionModal({
   const [departmentId, setDepartmentId] = useState(
     defaultDepartmentId ?? accessibleDepartments[0]?.id ?? '',
   );
+  const [assigneeUserId, setAssigneeUserId] = useState<string>('all');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [documentId, setDocumentId] = useState('');
@@ -56,13 +66,23 @@ export function NewMissionModal({
     if (!open) return;
     const resolvedDept = defaultDepartmentId ?? accessibleDepartments[0]?.id ?? '';
     setDepartmentId(resolvedDept);
+    setAssigneeUserId('all');
     setTitle('');
     setDescription('');
     setMinScore(75);
     setDueDate(getDefaultDueDateInput());
     setErrorMessage(null);
     void onLoadDocuments(resolvedDept || undefined);
-  }, [open, defaultDepartmentId, accessibleDepartments, onLoadDocuments]);
+    if (resolvedDept) {
+      void onLoadAssignableMembers(resolvedDept);
+    }
+  }, [
+    open,
+    defaultDepartmentId,
+    accessibleDepartments,
+    onLoadDocuments,
+    onLoadAssignableMembers,
+  ]);
 
   // Security filter: strictly display only active official manuals (is_official = true) for the selected department
   const selectableOfficialDocuments = useMemo(
@@ -71,6 +91,21 @@ export function NewMissionModal({
         (doc) => doc.isOfficial === true && (!departmentId || doc.departmentId === departmentId),
       ),
     [officialDocuments, departmentId],
+  );
+
+  // Scoped active members for the currently selected department
+  const departmentMembers = useMemo(
+    () =>
+      assignableMembers.filter((m) => !departmentId || m.departmentId === departmentId),
+    [assignableMembers, departmentId],
+  );
+
+  const selectedAssignee = useMemo(
+    () =>
+      assigneeUserId !== 'all'
+        ? departmentMembers.find((m) => m.userId === assigneeUserId) ?? null
+        : null,
+    [assigneeUserId, departmentMembers],
   );
 
   useEffect(() => {
@@ -85,11 +120,26 @@ export function NewMissionModal({
     }
   }, [open, selectableOfficialDocuments, documentId]);
 
+  useEffect(() => {
+    if (!open) return;
+    if (
+      assigneeUserId !== 'all' &&
+      !membersLoading &&
+      !departmentMembers.some((m) => m.userId === assigneeUserId)
+    ) {
+      setAssigneeUserId('all');
+    }
+  }, [open, assigneeUserId, membersLoading, departmentMembers]);
+
   if (!open) return null;
 
   const handleDepartmentChange = (nextDeptId: string) => {
     setDepartmentId(nextDeptId);
+    setAssigneeUserId('all');
     void onLoadDocuments(nextDeptId || undefined);
+    if (nextDeptId) {
+      void onLoadAssignableMembers(nextDeptId);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -112,6 +162,13 @@ export function NewMissionModal({
       setErrorMessage('Defina a data limite (prazo) da missão.');
       return;
     }
+    if (
+      assigneeUserId !== 'all' &&
+      !departmentMembers.some((m) => m.userId === assigneeUserId)
+    ) {
+      setErrorMessage('Seleccione um destinatário activo válido deste departamento.');
+      return;
+    }
 
     const dueIso = new Date(`${dueDate}T23:59:59.000Z`).toISOString();
     setSubmitting(true);
@@ -122,6 +179,7 @@ export function NewMissionModal({
         documentId,
         minScore: Math.max(0, Math.min(100, Math.round(minScore))),
         dueAt: dueIso,
+        assigneeUserId: assigneeUserId === 'all' ? 'all' : assigneeUserId,
       });
       onClose();
     } catch (err) {
@@ -133,6 +191,11 @@ export function NewMissionModal({
     }
   };
 
+  const lockedDeptName =
+    accessibleDepartments.find((d) => d.id === departmentId)?.name ??
+    accessibleDepartments[0]?.name ??
+    labels.unitSingular;
+
   return (
     <div
       role="dialog"
@@ -142,7 +205,7 @@ export function NewMissionModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] shadow-xl"
+        className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-5 py-4">
@@ -154,8 +217,8 @@ export function NewMissionModal({
               + {labels.newMissionCta}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--color-text-muted)]">
-              Atribui automaticamente a missão a todos os membros activos do{' '}
-              {labels.unitSingular.toLowerCase()}.
+              Defina o {labels.unitSingular.toLowerCase()} alvo e escolha se a missão é para toda a
+              equipa ou para um colaborador específico.
             </p>
           </div>
           <button
@@ -169,28 +232,89 @@ export function NewMissionModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
-          {accessibleDepartments.length > 1 && (
+          {/* 2-Column Row Above Title: Target Department + Assignee */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* 1. Target Department */}
             <div>
               <label
                 htmlFor="mission-dept"
+                className="flex items-center justify-between text-xs font-semibold text-[var(--color-text-primary)]"
+              >
+                <span>{labels.unitSingular} alvo</span>
+                {!canSelectDepartment && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-normal text-[var(--color-text-muted)]">
+                    <Lock className="h-3 w-3" />
+                    <span>Fixo</span>
+                  </span>
+                )}
+              </label>
+
+              {canSelectDepartment ? (
+                <div className="relative mt-1.5">
+                  <Building2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-muted)]" />
+                  <select
+                    id="mission-dept"
+                    required
+                    value={departmentId}
+                    onChange={(e) => handleDepartmentChange(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] pl-9 pr-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  >
+                    {accessibleDepartments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="relative mt-1.5">
+                  <Building2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-muted)]" />
+                  <select
+                    id="mission-dept"
+                    disabled
+                    value={departmentId}
+                    aria-label={`${labels.unitSingular} alvo (bloqueado)`}
+                    className="h-10 w-full cursor-not-allowed rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)] pl-9 pr-3 text-xs font-semibold text-[var(--color-text-secondary)] opacity-90"
+                  >
+                    <option value={departmentId}>{lockedDeptName}</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Assignee / Destinatário */}
+            <div>
+              <label
+                htmlFor="mission-assignee"
                 className="block text-xs font-semibold text-[var(--color-text-primary)]"
               >
-                {labels.unitSingular} alvo
+                Destinatário / Atribuir a
               </label>
-              <select
-                id="mission-dept"
-                value={departmentId}
-                onChange={(e) => handleDepartmentChange(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
-              >
-                {accessibleDepartments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
+              <div className="relative mt-1.5">
+                {membersLoading ? (
+                  <Loader2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[var(--color-action-primary)]" />
+                ) : (
+                  <Users className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-action-primary)]" />
+                )}
+                <select
+                  id="mission-assignee"
+                  value={assigneeUserId}
+                  disabled={membersLoading}
+                  onChange={(e) => setAssigneeUserId(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] pl-9 pr-3 text-xs font-medium text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none disabled:opacity-65"
+                >
+                  <option value="all">
+                    Todos os membros do {labels.unitSingular.toLowerCase()}
                   </option>
-                ))}
-              </select>
+                  {departmentMembers.map((member) => (
+                    <option key={member.userId} value={member.userId}>
+                      {member.name} ({member.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          )}
+          </div>
 
           <div>
             <label
@@ -305,11 +429,40 @@ export function NewMissionModal({
             </div>
           </div>
 
-          <p className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/60 px-3 py-2 text-[11px] text-[var(--color-text-secondary)]">
-            Ao confirmar, o sistema cria automaticamente um registo{' '}
-            <span className="font-mono font-semibold text-[var(--color-text-primary)]">pending</span>{' '}
-            em <span className="font-mono">mission_progress</span> para todos os membros activos do
-            escopo seleccionado.
+          {/* Dynamic assignment summary reflecting 'all' vs single collaborator */}
+          <p className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/60 px-3 py-2 text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
+            {selectedAssignee ? (
+              <>
+                Atribui a missão apenas a{' '}
+                <strong className="font-semibold text-[var(--color-text-primary)]">
+                  {selectedAssignee.name}
+                </strong>{' '}
+                ({selectedAssignee.email}), criando apenas 1 registo{' '}
+                <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+                  pending
+                </span>{' '}
+                em <span className="font-mono">mission_progress</span> para este colaborador.
+              </>
+            ) : (
+              <>
+                Atribui a missão a todos os membros activos do {labels.unitSingular.toLowerCase()}
+                {!membersLoading && (
+                  <>
+                    {' '}
+                    (
+                    <span className="font-mono font-semibold text-[var(--color-text-primary)] tabular-nums">
+                      {departmentMembers.length}
+                    </span>{' '}
+                    {departmentMembers.length === 1 ? 'membro activo' : 'membros activos'})
+                  </>
+                )}
+                , criando automaticamente registos{' '}
+                <span className="font-mono font-semibold text-[var(--color-text-primary)]">
+                  pending
+                </span>{' '}
+                em <span className="font-mono">mission_progress</span>.
+              </>
+            )}
           </p>
 
           {errorMessage && (

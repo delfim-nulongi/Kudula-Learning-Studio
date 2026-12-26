@@ -23,6 +23,8 @@ export interface OrgVisualLabels {
   alertsScreenTitle: string;
   teamScreenTitle: string;
   libraryScreenTitle: string;
+  heatmapScreenTitle: string;
+  thesisScreenTitle: string;
   newMissionCta: string;
   newUnitCta: string;
   addMemberCta: string;
@@ -46,6 +48,8 @@ const ORG_LABELS_MAP: Record<OrgType, OrgVisualLabels> = {
     alertsScreenTitle: 'Alertas & Tópicos Críticos',
     teamScreenTitle: 'Equipa & Departamentos',
     libraryScreenTitle: 'Biblioteca Oficial',
+    heatmapScreenTitle: 'Heatmap & Relatórios',
+    thesisScreenTitle: 'Auditoria de TCC',
     newMissionCta: 'Nova Missão',
     newUnitCta: 'Novo Departamento',
     addMemberCta: 'Adicionar Membro',
@@ -74,6 +78,8 @@ const ORG_LABELS_MAP: Record<OrgType, OrgVisualLabels> = {
     alertsScreenTitle: 'Alertas & Tópicos Críticos',
     teamScreenTitle: 'Equipa & Departamentos',
     libraryScreenTitle: 'Biblioteca Oficial',
+    heatmapScreenTitle: 'Heatmap & Relatórios',
+    thesisScreenTitle: 'Auditoria de TCC',
     newMissionCta: 'Nova Missão',
     newUnitCta: 'Novo Curso',
     addMemberCta: 'Adicionar Membro',
@@ -102,6 +108,8 @@ const ORG_LABELS_MAP: Record<OrgType, OrgVisualLabels> = {
     alertsScreenTitle: 'Alertas & Tópicos Críticos',
     teamScreenTitle: 'Equipa & Departamentos',
     libraryScreenTitle: 'Biblioteca Oficial',
+    heatmapScreenTitle: 'Heatmap & Relatórios',
+    thesisScreenTitle: 'Auditoria de TCC',
     newMissionCta: 'Nova Missão',
     newUnitCta: 'Nova Área',
     addMemberCta: 'Adicionar Membro',

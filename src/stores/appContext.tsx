@@ -272,6 +272,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (parseLegalDocFromPathname(path) !== null) return false;
     if (/^\/admin(\/|$)/i.test(path)) return false;
     if (/^\/institucional(\/|$)/i.test(path)) return false;
+    if (/^\/entrar(\/|$)/i.test(path)) return false;
     return true;
   });
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('landing');

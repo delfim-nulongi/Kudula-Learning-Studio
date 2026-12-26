@@ -41,9 +41,12 @@ import {
   DocumentChunk,
   ExamModeGeneratedMaterial,
   ExamModeGenerateRequest,
+  HeatmapPeriodFilter,
   InstitutionalAlertsResponse,
+  InstitutionalAssignableMemberOption,
   InstitutionalContextResponse,
   InstitutionalExecutiveOverview,
+  InstitutionalHeatmapResponse,
   InstitutionalLibraryResponse,
   InstitutionalTeamManagementResponse,
   MemberMissionsResponse,
@@ -52,6 +55,19 @@ import {
   PaidMonetizationPlanId,
   PaymentProofRecord,
   PaymentProofStatus,
+  BulkCsvActivateInput,
+  BulkCsvActivateResponse,
+  CreateVouchersInput,
+  CreateVouchersResponse,
+  InstitutionalVouchersListResponse,
+  JoinClassByCodeResponse,
+  RedeemVoucherResponse,
+  SubmitPreDefenseAnswersInput,
+  SubmitThesisAuditInput,
+  ThesisAuditRecord,
+  ThesisAuditsListResponse,
+  UpdateDepartmentJoinCodeInput,
+  UpdateDepartmentJoinCodeResponse,
   UpdateMemberStatusResponse,
   UploadOfficialManualInput,
   UploadOfficialManualResponse,
@@ -2093,6 +2109,11 @@ export const kudulaApi = {
     );
   },
 
+  listInstitutionalAssignableMembers: (orgId: string, deptId: string) =>
+    request<InstitutionalAssignableMemberOption[]>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/departments/${encodeURIComponent(deptId)}/assignable-members`,
+    ),
+
   createInstitutionalMission: (orgId: string, deptId: string, input: CreateMissionInput) =>
     request<CreateMissionResponse>(
       `/institutional/organizations/${encodeURIComponent(orgId)}/departments/${encodeURIComponent(deptId)}/missions`,
@@ -2247,6 +2268,147 @@ export const kudulaApi = {
     }
     return (await response.json()) as ApiEnvelope<ArchiveOfficialManualResponse>;
   },
+
+  // --- Painel Institucional / Corporativo (/institucional — Fase 3) ---
+  getInstitutionalHeatmap: (
+    orgId: string,
+    params?: {
+      departmentId?: string;
+      missionId?: string;
+      period?: HeatmapPeriodFilter;
+    },
+  ) => {
+    const query = new URLSearchParams();
+    if (params?.departmentId) query.set('departmentId', params.departmentId);
+    if (params?.missionId) query.set('missionId', params.missionId);
+    if (params?.period) query.set('period', params.period);
+    const qs = query.toString() ? `?${query.toString()}` : '';
+    return request<InstitutionalHeatmapResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/heatmap${qs}`,
+    );
+  },
+
+  // --- Módulo Universitário / B2B2C (Códigos de Turma, Vouchers/CSV & Auditoria de TCC) ---
+  updateDepartmentJoinCode: (
+    orgId: string,
+    deptId: string,
+    input: UpdateDepartmentJoinCodeInput,
+  ) =>
+    request<UpdateDepartmentJoinCodeResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/departments/${encodeURIComponent(deptId)}/join-code`,
+      {
+        method: 'PATCH',
+        body: input,
+      },
+    ),
+
+  joinClassByCode: (code: string) =>
+    request<JoinClassByCodeResponse>('/institutional/join-by-code', {
+      method: 'POST',
+      body: { code },
+    }),
+
+  listInstitutionalVouchers: (orgId: string) =>
+    request<InstitutionalVouchersListResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/vouchers`,
+    ),
+
+  createInstitutionalVouchers: (orgId: string, input: CreateVouchersInput) =>
+    request<CreateVouchersResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/vouchers`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  bulkActivateCsvLicenses: (orgId: string, input: BulkCsvActivateInput) =>
+    request<BulkCsvActivateResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/licenses/bulk-csv`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  redeemInstitutionalVoucher: (code: string) =>
+    request<RedeemVoucherResponse>('/institutional/vouchers/redeem', {
+      method: 'POST',
+      body: { code },
+    }),
+
+  listThesisAudits: (orgId: string) =>
+    request<ThesisAuditsListResponse>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/thesis-audits`,
+    ),
+
+  submitThesisAudit: async (
+    orgId: string,
+    input: SubmitThesisAuditInput,
+  ): Promise<ApiEnvelope<ThesisAuditRecord>> => {
+    const hasFiles = Boolean(input.thesisFile) || Boolean(input.referenceFiles?.length);
+    if (!hasFiles) {
+      return request<ThesisAuditRecord>(
+        `/institutional/organizations/${encodeURIComponent(orgId)}/thesis-audits`,
+        {
+          method: 'POST',
+          body: {
+            title: input.title,
+            departmentId: input.departmentId,
+            thesisExcerpt: input.thesisExcerpt,
+          },
+        },
+      );
+    }
+
+    const requestId = generateClientId('req');
+    const formData = new FormData();
+    formData.append('title', input.title);
+    if (input.departmentId) formData.append('departmentId', input.departmentId);
+    if (input.thesisExcerpt) formData.append('thesisExcerpt', input.thesisExcerpt);
+    if (input.thesisFile) {
+      formData.append('thesisFile', input.thesisFile, input.thesisFile.name);
+    }
+    for (const refFile of input.referenceFiles ?? []) {
+      formData.append('referenceFiles', refFile, refFile.name);
+    }
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'X-Request-ID': requestId,
+      'X-Kudula-Locale': currentApiLocale,
+      'Accept-Language': currentApiLocale,
+      'X-Requested-With': 'KudulaSPA',
+    };
+    if (inMemoryBearerToken) {
+      headers.Authorization = `Bearer ${inMemoryBearerToken}`;
+    }
+
+    const endpoint = `/api/v1/institutional/organizations/${encodeURIComponent(orgId)}/thesis-audits`;
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+    if (!response.ok) {
+      throw await parseErrorResponse(response, endpoint, requestId);
+    }
+    return (await response.json()) as ApiEnvelope<ThesisAuditRecord>;
+  },
+
+  submitPreDefenseAnswers: (
+    orgId: string,
+    auditId: string,
+    input: SubmitPreDefenseAnswersInput,
+  ) =>
+    request<ThesisAuditRecord>(
+      `/institutional/organizations/${encodeURIComponent(orgId)}/thesis-audits/${encodeURIComponent(auditId)}/pre-defense`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
 
   triggerSampleError: () => request<never>('/diagnostics/error-sample'),
 };

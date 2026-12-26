@@ -833,6 +833,66 @@ async function persistUserSubscriptionState(state: StoredUserSubscriptionState):
 }
 
 /**
+ * Activates a finite prepaid plan (7 / 30 / 90 / 180 days, `auto_renew = false`)
+ * via Institutional Voucher Redemption or CSV Bulk License Activation.
+ * Preserves full compatibility with the individual prepaid model (no debt, automatic revert to 'free').
+ */
+export async function activateInstitutionalPrepaidPlan(params: {
+  userId: string;
+  planTier: 'exam_mode' | 'academic' | 'pro' | 'premium';
+  durationDays: 7 | 30 | 90 | 180;
+}): Promise<{
+  planCode: MonetizationPlanId;
+  planTier: PrepaidPlanTier;
+  planStartedAt: string;
+  planExpiresAt: string;
+  autoRenew: false;
+}> {
+  const existing = await loadRawUserSubscriptionState(params.userId);
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const planCode = planTierToCode(params.planTier);
+
+  // Stack remaining active days if user already has an active finite window on the same tier
+  let baseMs = nowMs;
+  if (
+    existing.planStatus === 'active' &&
+    existing.planTier === params.planTier &&
+    !existing.isUnlimited &&
+    existing.planExpiresAt
+  ) {
+    const existingExp = Date.parse(existing.planExpiresAt);
+    if (Number.isFinite(existingExp) && existingExp > nowMs) {
+      baseMs = existingExp;
+    }
+  }
+
+  const expiresIso = new Date(baseMs + params.durationDays * 24 * 60 * 60 * 1000).toISOString();
+
+  await persistUserSubscriptionState({
+    userId: params.userId,
+    planCode,
+    planTier: params.planTier,
+    planStatus: 'active',
+    planStartedAt: nowIso,
+    planExpiresAt: expiresIso,
+    autoRenew: false,
+    isUnlimited: false,
+    lastPaidPlanTier: params.planTier,
+    lastExpiredAt: existing.lastExpiredAt,
+    isAdmin: existing.isAdmin,
+  });
+
+  return {
+    planCode,
+    planTier: params.planTier,
+    planStartedAt: nowIso,
+    planExpiresAt: expiresIso,
+    autoRenew: false,
+  };
+}
+
+/**
  * Evaluates effective prepaid subscription state, silently and automatically reverting
  * any expired finite prepaid cycle (`NOW() > plan_expires_at`) back to `'free'` with ZERO debt,
  * ZERO overdue invoices, and ZERO loss of uploaded PDFs, Tutor Kudu chats, or exam history.

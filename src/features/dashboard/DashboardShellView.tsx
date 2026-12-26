@@ -22,6 +22,7 @@ import { ExamModeQuickCards } from '@/src/features/dashboard/ExamModeQuickCards'
 import { KuiDashboardCard } from '@/src/features/kui/KuiDashboardCard';
 import { useCommercial } from '@/src/lib/commercial/commercialContext';
 import { formatPrepaidExpiryDatePt } from '@/src/lib/commercial/planCatalog';
+import { StudentUniversityAccessCard } from '@/src/features/institutional/StudentUniversityAccessCard';
 import {
   formatNumber,
   formatRelativeTime as formatLocalizedRelativeTime,
@@ -1358,6 +1359,9 @@ export function DashboardShellView() {
           </button>
         </div>
       </section>
+
+      {/* University Class Join Code & Institutional Voucher Redemption */}
+      <StudentUniversityAccessCard />
     </div>
   );
 }
