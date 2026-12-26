@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Building2,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -36,8 +37,9 @@ import type {
   PaymentProofStatus,
   UserRole,
 } from '@/src/types/contracts';
+import { AdminOrganizationsPanel } from './AdminOrganizationsPanel';
 
-type AdminTabId = 'overview' | 'payments' | 'users' | 'telemetry';
+type AdminTabId = 'overview' | 'payments' | 'users' | 'organizations' | 'telemetry';
 
 const USERS_PAGE_SIZE = 25;
 
@@ -429,10 +431,13 @@ export function AdminConsoleView() {
     loadTelemetry();
   }, [user?.role, activeTab, loadTelemetry]);
 
+  const [orgsRefreshSignal, setOrgsRefreshSignal] = useState(0);
+
   const handleRefreshActive = useCallback(() => {
     loadOverview();
     if (activeTab === 'payments') loadProofs();
     if (activeTab === 'users') loadUsers();
+    if (activeTab === 'organizations') setOrgsRefreshSignal((n) => n + 1);
     if (activeTab === 'telemetry') loadTelemetry();
   }, [activeTab, loadOverview, loadProofs, loadUsers, loadTelemetry]);
 
@@ -712,6 +717,7 @@ export function AdminConsoleView() {
       count: overview?.pendingProofsCount ?? 0,
     },
     { id: 'users', label: 'Utilizadores & Roles', icon: <Users className="h-4 w-4" /> },
+    { id: 'organizations', label: 'Organizações / Pilotos', icon: <Building2 className="h-4 w-4" /> },
     { id: 'telemetry', label: 'Telemetria Académica', icon: <Activity className="h-4 w-4" /> },
   ];
 
@@ -1758,6 +1764,13 @@ export function AdminConsoleView() {
             </div>
           </div>
         </section>
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 5 — ORGANIZAÇÕES / PILOTOS (CONTROLO MANUAL DE LUGARES & PRAZO) */}
+      {/* =================================================================== */}
+      {activeTab === 'organizations' && (
+        <AdminOrganizationsPanel refreshSignal={orgsRefreshSignal} />
       )}
 
       {/* Payment Proof Receipt Inline Viewer Modal */}

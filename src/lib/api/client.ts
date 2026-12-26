@@ -4,11 +4,14 @@ import {
   type AccountProfileType,
   AgeBand,
   AdminManageSubscriptionInput,
+  AdminOrganizationRecord,
+  AdminOrganizationsListResponse,
   AdminOverviewMetrics,
   AdminPaymentProofRecord,
   AdminTelemetryOverview,
   AdminUserRecord,
   AdminUsersListResponse,
+  UpdateAdminOrganizationInput,
   AIHealthCheckResult,
   AIModelSpec,
   AIProviderDescriptor,
@@ -2041,6 +2044,15 @@ export const kudulaApi = {
     request<AdminTelemetryOverview>(
       `/admin/telemetry?includeTest=${includeTest ? 'true' : 'false'}`,
     ),
+
+  listAdminOrganizations: () =>
+    request<AdminOrganizationsListResponse>('/admin/organizations'),
+
+  updateAdminOrganization: (orgId: string, input: UpdateAdminOrganizationInput) =>
+    request<AdminOrganizationRecord>(`/admin/organizations/${encodeURIComponent(orgId)}`, {
+      method: 'PATCH',
+      body: input,
+    }),
 
   downloadAdminTelemetryCsv: async (includeTest = false): Promise<void> => {
     const requestId = generateClientId('csv');

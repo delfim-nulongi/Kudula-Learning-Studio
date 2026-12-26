@@ -138,8 +138,10 @@ import {
   getInstitutionalLibrary,
   getInstitutionalTeamManagement,
   getMemberOwnMissions,
+  listAdminOrganizations,
   listAssignableMembersForDepartment,
   listOfficialDocumentsForOrg,
+  updateAdminOrganization,
   updateInstitutionalMemberStatus,
   uploadOfficialManual,
 } from '../services/institutionalService.ts';
@@ -3956,6 +3958,34 @@ export function createV1Router(): Router {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, no-store');
       res.status(200).send(csv);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Platform Admin: Organizations & Pilots Management ---
+  const adminUpdateOrganizationSchema = z.object({
+    maxSeats: z.number().int().min(1).max(100000).optional(),
+    planTier: z.enum(['pilot', 'institutional', 'corporate', 'enterprise']).optional(),
+    pilotExpiresAt: z.string().nullable().optional(),
+    isActive: z.boolean().optional(),
+  });
+
+  router.get('/admin/organizations', requireAuth, requireAdmin, async (_req, res, next) => {
+    try {
+      const data = await listAdminOrganizations();
+      sendEnvelope(res, 200, data);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/admin/organizations/:orgId', requireAuth, requireAdmin, async (req, res, next) => {
+    try {
+      const orgId = z.string().uuid('Identificador de organização inválido.').parse(req.params.orgId);
+      const parsed = adminUpdateOrganizationSchema.parse(req.body ?? {});
+      const updated = await updateAdminOrganization(orgId, parsed);
+      sendEnvelope(res, 200, updated);
     } catch (err) {
       next(err);
     }

@@ -40,6 +40,7 @@ interface TeamManagementScreenProps {
   data: InstitutionalTeamManagementResponse | null;
   loading: boolean;
   error: string | null;
+  pilotReadOnly?: boolean;
   canUseUniversityModule?: boolean;
   canManageJoinCodes?: boolean;
   canManageVouchers?: boolean;
@@ -71,6 +72,7 @@ export function TeamManagementScreen({
   data,
   loading,
   error,
+  pilotReadOnly = false,
   canUseUniversityModule = false,
   canManageJoinCodes = false,
   canManageVouchers = false,
@@ -389,8 +391,16 @@ export function TeamManagementScreen({
               {data.canCreateDepartments && (
                 <button
                   type="button"
-                  onClick={openDepartmentModal}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  disabled={pilotReadOnly}
+                  title={
+                    pilotReadOnly
+                      ? 'Modo Piloto expirado: apenas leitura. Contacte a equipa comercial para prolongar.'
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (!pilotReadOnly) openDepartmentModal();
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <FolderPlus className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
                   <span>+ {labels.newUnitCta}</span>
@@ -399,12 +409,16 @@ export function TeamManagementScreen({
               {data.assignableRoles.length > 0 && (
                 <button
                   type="button"
-                  onClick={openAddMemberModal}
-                  disabled={seatsFull}
+                  onClick={() => {
+                    if (!pilotReadOnly) openAddMemberModal();
+                  }}
+                  disabled={seatsFull || pilotReadOnly}
                   title={
-                    seatsFull
-                      ? 'Limite de lugares activos atingido. Revogue um acesso antes de adicionar.'
-                      : undefined
+                    pilotReadOnly
+                      ? 'Modo Piloto expirado: adição de novos membros bloqueada até renovação.'
+                      : seatsFull
+                        ? 'Limite de lugares activos atingido. Revogue um acesso antes de adicionar.'
+                        : undefined
                   }
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap shrink-0"
                 >

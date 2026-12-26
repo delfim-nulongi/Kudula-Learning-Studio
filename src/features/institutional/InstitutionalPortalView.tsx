@@ -10,12 +10,21 @@ import {
   GraduationCap,
   Grid3X3,
   LayoutGrid,
+  Lock,
+  Mail,
+  MessageCircle,
   Plus,
   RefreshCw,
   ShieldAlert,
   UserCog,
   Users,
 } from 'lucide-react';
+import {
+  buildCommercialMailtoUrl,
+  buildCommercialWhatsAppUrl,
+  COMMERCIAL_EMAIL,
+  formatWhatsAppDisplay,
+} from '@/src/config/commercial';
 import {
   getMissionStatusLabel,
   getOrgVisualLabels,
@@ -70,6 +79,17 @@ export function InstitutionalPortalView() {
   const labels = getOrgVisualLabels(orgType);
   const universityModuleEnabled =
     orgType === 'university' || (orgType === 'academy' && academyExtensionsEnabled);
+  const isPilotPlan = activeMembership?.planTier === 'pilot';
+  const isPilotReadOnly = Boolean(
+    portal.context?.isPilotReadOnly || (isPilotPlan && activeMembership?.isPilotExpired),
+  );
+  const showCommercialPilotBanner = Boolean(
+    isPilotPlan &&
+      (isPilotReadOnly ||
+        (activeMembership?.pilotDaysRemaining !== null &&
+          activeMembership?.pilotDaysRemaining !== undefined &&
+          activeMembership.pilotDaysRemaining <= 7)),
+  );
 
   const handleCreateMission = async (deptId: string, input: CreateMissionInput) => {
     const result = await portal.createMission(deptId, input);
@@ -348,6 +368,40 @@ export function InstitutionalPortalView() {
                 </span>
               )}
             </div>
+            {isPilotPlan && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium ${
+                    isPilotReadOnly
+                      ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      : activeMembership.pilotDaysRemaining !== null &&
+                          activeMembership.pilotDaysRemaining <= 7
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                        : 'border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)]'
+                  }`}
+                >
+                  {isPilotReadOnly ? (
+                    <Lock className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <Clock className="h-3 w-3 shrink-0" />
+                  )}
+                  <span>
+                    {isPilotReadOnly
+                      ? `Modo Piloto expirado · ${activeMembership.activeSeatsCount}/${activeMembership.maxSeats} lugares ocupados · Apenas leitura`
+                      : `Modo Piloto: ${
+                          activeMembership.pilotDaysRemaining ?? 30
+                        } ${
+                          activeMembership.pilotDaysRemaining === 1 ? 'dia restante' : 'dias restantes'
+                        } • ${activeMembership.activeSeatsCount}/${activeMembership.maxSeats} lugares ocupados`}
+                  </span>
+                </span>
+                {activeMembership.pilotExpiresAt && (
+                  <span className="text-[11px] text-[var(--color-text-muted)]">
+                    Validade: {formatShortDate(activeMembership.pilotExpiresAt)}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -401,15 +455,82 @@ export function InstitutionalPortalView() {
             {portal.context.canManageMissions && (
               <button
                 type="button"
-                onClick={() => setMissionModalOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                disabled={isPilotReadOnly}
+                title={
+                  isPilotReadOnly
+                    ? 'Modo Piloto expirado: apenas leitura. Contacte a equipa comercial para prolongar o piloto.'
+                    : undefined
+                }
+                onClick={() => {
+                  if (!isPilotReadOnly) setMissionModalOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Plus className="h-4 w-4 shrink-0" />
+                {isPilotReadOnly ? (
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Plus className="h-4 w-4 shrink-0" />
+                )}
                 <span>+ {labels.newMissionCta}</span>
               </button>
             )}
           </div>
         </div>
+
+        {/* Last 7 Days / Expired Pilot Commercial Contact Banner */}
+        {showCommercialPilotBanner && (
+          <div
+            role="status"
+            className={`mt-4 rounded-xl border p-3.5 sm:p-4 ${
+              isPilotReadOnly
+                ? 'border-rose-500/35 bg-rose-500/[0.07]'
+                : 'border-amber-500/35 bg-amber-500/[0.08]'
+            }`}
+          >
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-2.5 min-w-0">
+                {isPilotReadOnly ? (
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                )}
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-semibold text-[var(--color-text-primary)]">
+                    {isPilotReadOnly
+                      ? `O período piloto de ${activeMembership.organizationName} terminou — painel em modo apenas leitura`
+                      : `O Modo Piloto de ${activeMembership.organizationName} termina em ${
+                          activeMembership.pilotDaysRemaining
+                        } ${activeMembership.pilotDaysRemaining === 1 ? 'dia' : 'dias'}`}
+                  </p>
+                  <p className="leading-relaxed text-[var(--color-text-secondary)]">
+                    {isPilotReadOnly
+                      ? 'Todos os dados, relatórios executivos, histórico de avaliações e notas permanecem intactos para consulta e exportação. A criação de novas missões, uploads de PDFs oficiais e adição de novos membros estão pausados até o plano ou prazo ser actualizado.'
+                      : 'Contacte a nossa equipa comercial para prolongar o piloto ou activar o plano institucional definitivo sem interrupção das actividades da equipa.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={buildCommercialMailtoUrl(activeMembership.organizationName)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                  <span>{COMMERCIAL_EMAIL}</span>
+                </a>
+                <a
+                  href={buildCommercialWhatsAppUrl(activeMembership.organizationName)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  <span>WhatsApp ({formatWhatsAppDisplay()})</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Segmented Navigation Tabs (Managers / Supervisors / Admins) */}
         {!isMemberOnly && navTabs.length > 0 && (
@@ -627,10 +748,12 @@ export function InstitutionalPortalView() {
               error={portal.departmentError}
               accessibleDepartments={portal.context.accessibleDepartments}
               selectedDepartmentId={portal.selectedDepartmentId}
-              canManageMissions={portal.context.canManageMissions}
+              canManageMissions={portal.context.canManageMissions && !isPilotReadOnly}
               onSelectDepartment={portal.openDepartment}
               onSelectMission={portal.selectMission}
-              onOpenNewMission={() => setMissionModalOpen(true)}
+              onOpenNewMission={() => {
+                if (!isPilotReadOnly) setMissionModalOpen(true);
+              }}
               onRetry={() => void portal.refreshActiveView()}
             />
           )}
@@ -655,6 +778,7 @@ export function InstitutionalPortalView() {
               data={portal.teamData}
               loading={portal.teamLoading}
               error={portal.teamError}
+              pilotReadOnly={isPilotReadOnly}
               canUseUniversityModule={universityModuleEnabled}
               canManageJoinCodes={universityModuleEnabled && portal.context.canManageJoinCodes}
               canManageVouchers={universityModuleEnabled && portal.context.canManageVouchers}
@@ -678,6 +802,7 @@ export function InstitutionalPortalView() {
               data={portal.libraryData}
               loading={portal.libraryLoading}
               error={portal.libraryError}
+              pilotReadOnly={isPilotReadOnly}
               canFilterDepartments={portal.context.canViewExecutive}
               selectedDepartmentId={portal.libraryDepartmentFilter}
               onSelectDepartmentFilter={portal.setLibraryDepartmentFilter}

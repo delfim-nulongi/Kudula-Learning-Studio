@@ -47,7 +47,7 @@ function getApiErrorDetail(err: unknown, fallback: string): string {
 export function StudentUniversityAccessCard({
   compact = false,
 }: StudentUniversityAccessCardProps) {
-  const { navigate } = useApp();
+  const { navigate, hasInstitutionalAccess, refreshInstitutionalAccess } = useApp();
   const { refreshBillingStatus } = useCommercial();
 
   // Extension 1 — Join Class by Code
@@ -88,6 +88,7 @@ export function StudentUniversityAccessCard({
       setJoinSuccess(res.data);
       setJoinCode('');
       setUrlDetectedInvite(false);
+      await refreshInstitutionalAccess().catch(() => undefined);
       // Clean ?codigo=... from URL once enrolled
       if (typeof window !== 'undefined' && window.location.search.includes('codigo=')) {
         const url = new URL(window.location.href);
@@ -120,7 +121,10 @@ export function StudentUniversityAccessCard({
       const res = await kudulaApi.redeemInstitutionalVoucher(cleaned);
       setVoucherSuccess(res.data);
       setVoucherCode('');
-      await refreshBillingStatus().catch(() => undefined);
+      await Promise.all([
+        refreshBillingStatus().catch(() => undefined),
+        refreshInstitutionalAccess().catch(() => undefined),
+      ]);
     } catch (err) {
       setVoucherError(
         getApiErrorDetail(err, 'Não foi possível resgatar este voucher institucional.'),
@@ -152,25 +156,27 @@ export function StudentUniversityAccessCard({
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('institutional')}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
-        >
-          <span>Abrir Painel Institucional</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+        {hasInstitutionalAccess && (
+          <button
+            type="button"
+            onClick={() => navigate('institutional')}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-action-primary)] hover:underline cursor-pointer"
+          >
+            <span>Abrir Painel Institucional</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Form 1: Entrar numa Turma / Universidade */}
+        {/* Form 1: Entrar numa Turma / Organização */}
         <form
           onSubmit={handleJoinSubmit}
           className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] p-4 space-y-2.5"
         >
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-primary)]">
             <KeyRound className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
-            <span>Entrar numa Turma / Universidade</span>
+            <span>Entrar numa Turma / Organização</span>
           </div>
           <p className="text-[11px] text-[var(--color-text-muted)]">
             {urlDetectedInvite

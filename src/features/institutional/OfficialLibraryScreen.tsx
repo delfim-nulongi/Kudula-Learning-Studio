@@ -23,6 +23,7 @@ interface OfficialLibraryScreenProps {
   data: InstitutionalLibraryResponse | null;
   loading: boolean;
   error: string | null;
+  pilotReadOnly?: boolean;
   canFilterDepartments: boolean;
   selectedDepartmentId: string | null;
   onSelectDepartmentFilter: (deptId: string | null) => void;
@@ -57,6 +58,7 @@ export function OfficialLibraryScreen({
   data,
   loading,
   error,
+  pilotReadOnly = false,
   canFilterDepartments,
   selectedDepartmentId,
   onSelectDepartmentFilter,
@@ -296,8 +298,15 @@ export function OfficialLibraryScreen({
 
             <button
               type="button"
-              onClick={openUploadModal}
-              disabled={data.accessibleDepartments.length === 0}
+              onClick={() => {
+                if (!pilotReadOnly) openUploadModal();
+              }}
+              disabled={pilotReadOnly || data.accessibleDepartments.length === 0}
+              title={
+                pilotReadOnly
+                  ? 'Modo Piloto expirado: novos uploads de PDFs oficiais estão bloqueados até renovação.'
+                  : undefined
+              }
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
               <Upload className="h-3.5 w-3.5" />

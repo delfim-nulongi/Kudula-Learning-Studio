@@ -44,6 +44,7 @@ import {
 } from '../repositories/store.ts';
 import {
   assertOrgMembershipInternal,
+  assertPilotNotExpiredInternal,
   DEPT_UAN_FIN_ID,
   getInstitutionalMemoryDatasetInternal,
   resolveInstitutionalDatasetInternal,
@@ -903,6 +904,7 @@ export async function joinClassByCode(
   );
 
   if (!existingActive) {
+    assertPilotNotExpiredInternal(dataset, org.id);
     const activeSeats = dataset.members.filter(
       (m) => m.organizationId === org.id && m.isActive,
     ).length;

@@ -98,6 +98,8 @@ interface AppContextValue {
   user: UserProfile | null;
   sessionId: string | null;
   isAuthenticated: boolean;
+  hasInstitutionalAccess: boolean;
+  refreshInstitutionalAccess: () => Promise<boolean>;
   adoptAuthSession: (
     session: AuthSession,
     options?: { fromRegistration?: boolean; redirectTo?: RouteId },
@@ -340,6 +342,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // --- Member Pass Modal ---
   const [memberPassOpen, setMemberPassOpen] = useState(false);
   const autoOpenedMemberPassUserIdRef = useRef<string | null>(null);
+
+  // --- Institutional Membership Visibility ---
+  const [hasActiveOrgMembership, setHasActiveOrgMembership] = useState(false);
+
+  const refreshInstitutionalAccess = useCallback(async (): Promise<boolean> => {
+    if (!user || !sessionId) {
+      setHasActiveOrgMembership(false);
+      return false;
+    }
+    try {
+      const res = await kudulaApi.getInstitutionalContext();
+      const activeCount = (res.data.memberships ?? []).filter((m) => m.isActive).length;
+      const hasAccess = activeCount > 0;
+      setHasActiveOrgMembership(hasAccess);
+      return hasAccess || user.role === 'admin';
+    } catch {
+      setHasActiveOrgMembership(false);
+      return user.role === 'admin';
+    }
+  }, [user, sessionId]);
+
+  useEffect(() => {
+    if (!user || !sessionId) {
+      setHasActiveOrgMembership(false);
+      return;
+    }
+    let cancelled = false;
+    kudulaApi
+      .getInstitutionalContext()
+      .then((res) => {
+        if (cancelled) return;
+        const activeCount = (res.data.memberships ?? []).filter((m) => m.isActive).length;
+        setHasActiveOrgMembership(activeCount > 0);
+      })
+      .catch(() => {
+        if (!cancelled) setHasActiveOrgMembership(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.role, sessionId]);
+
+  const hasInstitutionalAccess = Boolean(
+    user && sessionId && (user.role === 'admin' || hasActiveOrgMembership),
+  );
 
   // --- Toasts ---
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -1236,6 +1283,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       sessionId,
       isAuthenticated: Boolean(user && sessionId),
+      hasInstitutionalAccess,
+      refreshInstitutionalAccess,
       adoptAuthSession,
       signInFoundation,
       signOut,
@@ -1328,6 +1377,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       bootstrapSystem,
       user,
       sessionId,
+      hasInstitutionalAccess,
+      refreshInstitutionalAccess,
       adoptAuthSession,
       signInFoundation,
       signOut,

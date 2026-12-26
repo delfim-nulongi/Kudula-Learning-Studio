@@ -2655,7 +2655,7 @@ export interface AdminTelemetryOverview {
 
 export type OrgType = 'corporate' | 'university' | 'academy';
 
-export type OrgPlanTier = 'pilot' | 'institutional' | 'enterprise';
+export type OrgPlanTier = 'pilot' | 'institutional' | 'corporate' | 'enterprise';
 
 /**
  * 4 níveis hierárquicos da Fase 1 + extensível na base para 'owner' e 'analyst'.
@@ -2682,6 +2682,10 @@ export interface InstitutionalMembership {
   orgType: OrgType;
   planTier: OrgPlanTier;
   maxSeats: number;
+  activeSeatsCount: number;
+  pilotExpiresAt: string | null;
+  pilotDaysRemaining: number | null;
+  isPilotExpired: boolean;
   departmentId: string | null;
   departmentName: string | null;
   role: OrgMemberRole;
@@ -2711,6 +2715,7 @@ export interface InstitutionalContextResponse {
   canManageJoinCodes: boolean;
   canManageVouchers: boolean;
   canViewThesisAudits: boolean;
+  isPilotReadOnly: boolean;
 }
 
 export interface DepartmentComparativeRow {
@@ -3351,6 +3356,40 @@ export interface SubmitPreDefenseAnswersInput {
     questionId: string;
     answer: string;
   }>;
+}
+
+// ============================================================================
+// Admin Console — Gestão Manual de Organizações & Pilotos
+// ============================================================================
+
+export interface AdminOrganizationRecord {
+  id: string;
+  name: string;
+  slug: string;
+  orgType: OrgType;
+  planTier: OrgPlanTier;
+  maxSeats: number;
+  activeSeatsCount: number;
+  departmentsCount: number;
+  missionsCount: number;
+  pilotExpiresAt: string | null;
+  pilotDaysRemaining: number | null;
+  isPilotExpired: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminOrganizationsListResponse {
+  organizations: AdminOrganizationRecord[];
+  generatedAt: string;
+}
+
+export interface UpdateAdminOrganizationInput {
+  maxSeats?: number;
+  planTier?: OrgPlanTier;
+  pilotExpiresAt?: string | null;
+  isActive?: boolean;
 }
 
 

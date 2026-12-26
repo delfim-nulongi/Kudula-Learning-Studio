@@ -13,6 +13,7 @@ import {
   Lightbulb,
   Lock,
   Mail,
+  MessageCircle,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -20,6 +21,12 @@ import {
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/Button';
 import { ErrorState } from '@/src/components/ui/States';
+import {
+  buildCommercialMailtoUrl,
+  buildCommercialWhatsAppUrl,
+  COMMERCIAL_EMAIL,
+  formatWhatsAppDisplay,
+} from '@/src/config/commercial';
 import { ENABLE_BASIC_EDUCATION } from '@/src/config/features';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { pickLocale } from '@/src/lib/i18n';
@@ -848,80 +855,129 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
             )}
 
             {isInstitutionalSignup && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 p-3.5">
-                <div className="space-y-1">
-                  <label
-                    htmlFor="reg-org-name"
-                    className="block text-xs font-medium text-[var(--color-text-primary)]"
-                  >
-                    {L({
-                      pt: 'Nome da Organização',
-                      en: 'Organization Name',
-                      fr: "Nom de l'Organisation",
-                    })}
-                  </label>
-                  <div className="relative">
-                    <Building2
-                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="reg-org-name"
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={120}
-                      value={organizationName}
-                      onChange={(e) => setOrganizationName(e.target.value)}
-                      placeholder={L({
-                        pt: 'Ex.: TW.TWINS ou Mundo da Tecnologia',
-                        en: 'e.g. TW.TWINS or Mundo da Tecnologia',
-                        fr: 'Ex. : TW.TWINS ou Mundo da Tecnologia',
+              <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/70 p-3.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="reg-org-name"
+                      className="block text-xs font-medium text-[var(--color-text-primary)]"
+                    >
+                      {L({
+                        pt: 'Nome da Organização',
+                        en: 'Organization Name',
+                        fr: "Nom de l'Organisation",
                       })}
-                      className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
-                    />
+                    </label>
+                    <div className="relative">
+                      <Building2
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-muted)]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="reg-org-name"
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={120}
+                        value={organizationName}
+                        onChange={(e) => setOrganizationName(e.target.value)}
+                        placeholder={L({
+                          pt: 'Ex.: TW.TWINS ou Mundo da Tecnologia',
+                          en: 'e.g. TW.TWINS or Mundo da Tecnologia',
+                          fr: 'Ex. : TW.TWINS ou Mundo da Tecnologia',
+                        })}
+                        className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="reg-org-type"
+                      className="block text-xs font-medium text-[var(--color-text-primary)]"
+                    >
+                      {L({
+                        pt: 'Tipo de Organização',
+                        en: 'Organization Type',
+                        fr: "Type d'Organisation",
+                      })}
+                    </label>
+                    <select
+                      id="reg-org-type"
+                      value={organizationType}
+                      onChange={(e) => setOrganizationType(e.target.value as OrgType)}
+                      className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    >
+                      <option value="corporate">
+                        {L({
+                          pt: 'Empresa / Corporativo',
+                          en: 'Company / Corporate',
+                          fr: 'Entreprise / Corporate',
+                        })}
+                      </option>
+                      <option value="university">
+                        {L({
+                          pt: 'Universidade',
+                          en: 'University',
+                          fr: 'Université',
+                        })}
+                      </option>
+                      <option value="academy">
+                        {L({
+                          pt: 'Centro de Formação',
+                          en: 'Training Center',
+                          fr: 'Centre de Formation',
+                        })}
+                      </option>
+                    </select>
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="reg-org-type"
-                    className="block text-xs font-medium text-[var(--color-text-primary)]"
-                  >
+                {/* Pilot terms & direct commercial contact block */}
+                <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-[var(--color-text-primary)]">
+                      {L({
+                        pt: 'Modo Piloto incluído: 30 dias · até 30 lugares',
+                        en: 'Pilot Mode included: 30 days · up to 30 seats',
+                        fr: 'Mode Pilote inclus : 30 jours · jusqu’à 30 places',
+                      })}
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                      {L({
+                        pt: 'Sem renovação automática',
+                        en: 'No auto-renewal',
+                        fr: 'Sans renouvellement auto',
+                      })}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[var(--color-text-secondary)]">
                     {L({
-                      pt: 'Tipo de Organização',
-                      en: 'Organization Type',
-                      fr: "Type d'Organisation",
+                      pt: 'Precisa de mais lugares, plano anual ou acompanhamento dedicado? Fale directamente com a equipa comercial:',
+                      en: 'Need more seats, an annual plan, or dedicated onboarding? Reach our commercial team directly:',
+                      fr: 'Besoin de plus de places ou d’un accompagnement dédié ? Contactez directement notre équipe commerciale :',
                     })}
-                  </label>
-                  <select
-                    id="reg-org-type"
-                    value={organizationType}
-                    onChange={(e) => setOrganizationType(e.target.value as OrgType)}
-                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
-                  >
-                    <option value="corporate">
-                      {L({
-                        pt: 'Empresa / Corporativo',
-                        en: 'Company / Corporate',
-                        fr: 'Entreprise / Corporate',
-                      })}
-                    </option>
-                    <option value="university">
-                      {L({
-                        pt: 'Universidade',
-                        en: 'University',
-                        fr: 'Université',
-                      })}
-                    </option>
-                    <option value="academy">
-                      {L({
-                        pt: 'Centro de Formação',
-                        en: 'Training Center',
-                        fr: 'Centre de Formation',
-                      })}
-                    </option>
-                  </select>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <a
+                      href={buildCommercialMailtoUrl(organizationName)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-2.5 text-[11px] font-medium text-[var(--color-text-primary)] hover:border-[var(--color-action-primary)] transition-colors"
+                    >
+                      <Mail className="h-3.5 w-3.5 text-[var(--color-action-primary)]" />
+                      <span>{COMMERCIAL_EMAIL}</span>
+                    </a>
+                    <a
+                      href={buildCommercialWhatsAppUrl(organizationName)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[11px] font-semibold text-white hover:bg-emerald-700 transition-colors"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>
+                        WhatsApp Comercial ({formatWhatsAppDisplay()})
+                      </span>
+                    </a>
+                  </div>
                 </div>
               </div>
             )}

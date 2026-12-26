@@ -16,6 +16,8 @@ import crypto from 'node:crypto';
 import type {
   AddOrganizationMemberInput,
   AddOrganizationMemberResponse,
+  AdminOrganizationRecord,
+  AdminOrganizationsListResponse,
   ArchiveOfficialManualResponse,
   CreateDepartmentInput,
   CreateDepartmentResponse,
@@ -56,6 +58,7 @@ import type {
   OrgType,
   ReadinessStatus,
   RiskAlertItem,
+  UpdateAdminOrganizationInput,
   UpdateMemberStatusResponse,
   UploadOfficialManualResponse,
   UserProfile,
@@ -86,7 +89,10 @@ export interface OrgRecord {
   orgType: OrgType;
   planTier: OrgPlanTier;
   maxSeats: number;
+  pilotExpiresAt: string | null;
   isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface DeptRecord {
@@ -230,8 +236,11 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         slug: 'tw-twins',
         orgType: 'corporate',
         planTier: 'pilot',
-        maxSeats: 50,
+        maxSeats: 30,
+        pilotExpiresAt: isoOffsetDays(5),
         isActive: true,
+        createdAt: isoOffsetDays(-25),
+        updatedAt: isoOffsetDays(-1),
       },
       {
         id: ISK_ORG_ID,
@@ -239,8 +248,11 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         slug: 'instituto-superior-kudula',
         orgType: 'university',
         planTier: 'pilot',
-        maxSeats: 120,
+        maxSeats: 30,
+        pilotExpiresAt: isoOffsetDays(22),
         isActive: true,
+        createdAt: isoOffsetDays(-8),
+        updatedAt: isoOffsetDays(-1),
       },
       {
         id: UAN_FEC_ORG_ID,
@@ -249,7 +261,10 @@ function createPilotMemoryDataset(): InstitutionalDataset {
         orgType: 'university',
         planTier: 'institutional',
         maxSeats: 250,
+        pilotExpiresAt: null,
         isActive: true,
+        createdAt: isoOffsetDays(-30),
+        updatedAt: isoOffsetDays(-1),
       },
     ],
     departments: [
@@ -612,8 +627,27 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           org_type: OrgType;
           plan_tier: OrgPlanTier;
           max_seats: number;
+          pilot_expires_at?: string | null;
           is_active: boolean;
-        }>('SELECT id, name, slug, org_type, plan_tier, max_seats, is_active FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC'),
+          created_at?: string | null;
+          updated_at?: string | null;
+        }>(
+          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+        ).catch(() =>
+          dbQuery<{
+            id: string;
+            name: string;
+            slug: string;
+            org_type: OrgType;
+            plan_tier: OrgPlanTier;
+            max_seats: number;
+            is_active: boolean;
+            created_at?: string | null;
+            updated_at?: string | null;
+          }>(
+            'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+          ),
+        ),
         dbQuery<{
           id: string;
           organization_id: string;
@@ -712,7 +746,13 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
         orgType: r.org_type,
         planTier: r.plan_tier,
         maxSeats: Number(r.max_seats),
+        pilotExpiresAt:
+          'pilot_expires_at' in r && r.pilot_expires_at
+            ? new Date(r.pilot_expires_at).toISOString()
+            : null,
         isActive: Boolean(r.is_active),
+        createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined,
+        updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
       })),
       departments: deptRes.rows.map((r) => ({
         id: r.id,
@@ -825,8 +865,14 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
       slug: String(r.slug),
       orgType: (r.org_type as OrgType) || 'corporate',
       planTier: (r.plan_tier as OrgPlanTier) || 'pilot',
-      maxSeats: Number(r.max_seats ?? 50),
+      maxSeats: Number(r.max_seats ?? 30),
+      pilotExpiresAt:
+        typeof r.pilot_expires_at === 'string' && r.pilot_expires_at.trim()
+          ? new Date(r.pilot_expires_at).toISOString()
+          : null,
       isActive: Boolean(r.is_active ?? true),
+      createdAt: typeof r.created_at === 'string' ? r.created_at : undefined,
+      updatedAt: typeof r.updated_at === 'string' ? r.updated_at : undefined,
     })),
     departments: depts.map((r) => ({
       id: String(r.id),
@@ -966,12 +1012,81 @@ function daysSince(iso: string | null): number | null {
   return Math.max(0, Math.floor(ms / (24 * 60 * 60 * 1000)));
 }
 
+function computePilotState(org: OrgRecord): {
+  pilotExpiresAt: string | null;
+  pilotDaysRemaining: number | null;
+  isPilotExpired: boolean;
+} {
+  if (org.planTier !== 'pilot') {
+    return {
+      pilotExpiresAt: org.pilotExpiresAt ?? null,
+      pilotDaysRemaining: null,
+      isPilotExpired: false,
+    };
+  }
+  const effectiveExpiresAt =
+    org.pilotExpiresAt ??
+    (org.createdAt
+      ? new Date(new Date(org.createdAt).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
+      : null);
+  if (!effectiveExpiresAt) {
+    return {
+      pilotExpiresAt: null,
+      pilotDaysRemaining: null,
+      isPilotExpired: false,
+    };
+  }
+  const expiresMs = new Date(effectiveExpiresAt).getTime();
+  if (!Number.isFinite(expiresMs)) {
+    return {
+      pilotExpiresAt: null,
+      pilotDaysRemaining: null,
+      isPilotExpired: false,
+    };
+  }
+  const diffMs = expiresMs - Date.now();
+  const isPilotExpired = diffMs <= 0;
+  const pilotDaysRemaining = isPilotExpired
+    ? 0
+    : Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+  return {
+    pilotExpiresAt: effectiveExpiresAt,
+    pilotDaysRemaining,
+    isPilotExpired,
+  };
+}
+
+export function assertPilotNotExpired(
+  dataset: InstitutionalDataset,
+  organizationId: string,
+): void {
+  const org = dataset.organizations.find((o) => o.id === organizationId);
+  if (!org) return;
+  const pilotState = computePilotState(org);
+  if (org.planTier === 'pilot' && pilotState.isPilotExpired) {
+    throw new ApiProblemError({
+      status: 403,
+      code: 'PILOT_EXPIRED_READ_ONLY',
+      title: 'Modo Piloto expirado — acesso em modo apenas leitura',
+      detail:
+        'O período piloto desta organização terminou. Todos os dados, relatórios e notas estão preservados em modo de consulta. Contacte a equipa comercial da Kudula para prolongar o piloto ou activar o plano institucional.',
+    });
+  }
+}
+
 function getEffectiveMembershipsForUser(
   dataset: InstitutionalDataset,
   user: UserProfile,
 ): InstitutionalMembership[] {
   const orgById = new Map(dataset.organizations.map((o) => [o.id, o]));
   const deptById = new Map(dataset.departments.map((d) => [d.id, d]));
+
+  const activeSeatsByOrg = new Map<string, number>();
+  for (const m of dataset.members) {
+    if (m.isActive) {
+      activeSeatsByOrg.set(m.organizationId, (activeSeatsByOrg.get(m.organizationId) ?? 0) + 1);
+    }
+  }
 
   const rows = dataset.members.filter(
     (m) => m.isActive && m.userId === user.id && orgById.has(m.organizationId),
@@ -980,26 +1095,34 @@ function getEffectiveMembershipsForUser(
   // If the authenticated user is a platform-level super admin without explicit org_members rows,
   // expose active organizations in org_admin mode so the platform owner can inspect pilot tenants.
   if (rows.length === 0 && user.role === 'admin' && dataset.organizations.length > 0) {
-    return dataset.organizations.map((org) => ({
-      membershipId: `platform_admin_${org.id}`,
-      organizationId: org.id,
-      organizationName: org.name,
-      organizationSlug: org.slug,
-      orgType: org.orgType,
-      planTier: org.planTier,
-      maxSeats: org.maxSeats,
-      departmentId: null,
-      departmentName: null,
-      role: 'org_admin' as OrgMemberRole,
-      supervisorId: null,
-      isActive: true,
-      joinedAt: user.createdAt,
-    }));
+    return dataset.organizations.map((org) => {
+      const pilot = computePilotState(org);
+      return {
+        membershipId: `platform_admin_${org.id}`,
+        organizationId: org.id,
+        organizationName: org.name,
+        organizationSlug: org.slug,
+        orgType: org.orgType,
+        planTier: org.planTier,
+        maxSeats: org.maxSeats,
+        activeSeatsCount: activeSeatsByOrg.get(org.id) ?? 0,
+        pilotExpiresAt: pilot.pilotExpiresAt,
+        pilotDaysRemaining: pilot.pilotDaysRemaining,
+        isPilotExpired: pilot.isPilotExpired,
+        departmentId: null,
+        departmentName: null,
+        role: 'org_admin' as OrgMemberRole,
+        supervisorId: null,
+        isActive: true,
+        joinedAt: user.createdAt,
+      };
+    });
   }
 
   return rows.map((m) => {
     const org = orgById.get(m.organizationId)!;
     const dept = m.departmentId ? deptById.get(m.departmentId) ?? null : null;
+    const pilot = computePilotState(org);
     return {
       membershipId: m.id,
       organizationId: org.id,
@@ -1008,6 +1131,10 @@ function getEffectiveMembershipsForUser(
       orgType: org.orgType,
       planTier: org.planTier,
       maxSeats: org.maxSeats,
+      activeSeatsCount: activeSeatsByOrg.get(org.id) ?? 0,
+      pilotExpiresAt: pilot.pilotExpiresAt,
+      pilotDaysRemaining: pilot.pilotDaysRemaining,
+      isPilotExpired: pilot.isPilotExpired,
       departmentId: dept?.id ?? m.departmentId,
       departmentName: dept?.name ?? null,
       role: m.role,
@@ -1108,6 +1235,7 @@ export async function getInstitutionalContextForUser(
       canManageJoinCodes: false,
       canManageVouchers: false,
       canViewThesisAudits: false,
+      isPilotReadOnly: false,
     };
   }
 
@@ -1134,6 +1262,8 @@ export async function getInstitutionalContextForUser(
   const canManageVouchers =
     canUseUniversityModule && canManageTeamRole(activeMembership.role);
   const canViewThesisAudits = canUseUniversityModule;
+  const isPilotReadOnly =
+    activeMembership.planTier === 'pilot' && activeMembership.isPilotExpired;
 
   return {
     memberships,
@@ -1152,6 +1282,7 @@ export async function getInstitutionalContextForUser(
     canManageJoinCodes,
     canManageVouchers,
     canViewThesisAudits,
+    isPilotReadOnly,
   };
 }
 
@@ -1699,6 +1830,7 @@ export async function createDepartmentMission(
 ): Promise<CreateMissionResponse> {
   const { dataset, source } = await resolveDataset();
   const membership = assertOrgMembership(dataset, user, organizationId);
+  assertPilotNotExpired(dataset, organizationId);
 
   if (!canCreateMissionRole(membership.role)) {
     throw new ApiProblemError({
@@ -2028,17 +2160,27 @@ export async function createOrganizationForNewAdmin(input: {
   const organizationId = crypto.randomUUID();
   const membershipId = crypto.randomUUID();
   const slug = buildOrgSlug(cleanName);
-  const now = new Date().toISOString();
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+  const pilotExpiresAt = new Date(nowDate.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
 
   let persistedRemotely = false;
 
   if (isDatabaseReady()) {
     await withDbTransaction(async (client) => {
-      await client.query(
-        `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, 'pilot', 50, TRUE, $5::timestamptz, $5::timestamptz)`,
-        [organizationId, cleanName, slug, orgType, now],
-      );
+      try {
+        await client.query(
+          `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, 'pilot', 30, $5::timestamptz, TRUE, $6::timestamptz, $6::timestamptz)`,
+          [organizationId, cleanName, slug, orgType, pilotExpiresAt, now],
+        );
+      } catch {
+        await client.query(
+          `INSERT INTO public.organizations (id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, 'pilot', 30, TRUE, $5::timestamptz, $5::timestamptz)`,
+          [organizationId, cleanName, slug, orgType, now],
+        );
+      }
       await client.query(
         `INSERT INTO public.organization_members (id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at, updated_at)
          VALUES ($1, $2, NULL, $3, 'org_admin', NULL, TRUE, $4::timestamptz, $4::timestamptz)
@@ -2048,17 +2190,31 @@ export async function createOrganizationForNewAdmin(input: {
     });
     persistedRemotely = true;
   } else if (getSupabaseServiceConfig() !== null) {
-    const orgInserted = await supabaseRestInsert('organizations', {
+    let orgInserted = await supabaseRestInsert('organizations', {
       id: organizationId,
       name: cleanName,
       slug,
       org_type: orgType,
       plan_tier: 'pilot',
-      max_seats: 50,
+      max_seats: 30,
+      pilot_expires_at: pilotExpiresAt,
       is_active: true,
       created_at: now,
       updated_at: now,
     });
+    if (!orgInserted) {
+      orgInserted = await supabaseRestInsert('organizations', {
+        id: organizationId,
+        name: cleanName,
+        slug,
+        org_type: orgType,
+        plan_tier: 'pilot',
+        max_seats: 30,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+      });
+    }
     if (orgInserted) {
       const memberInserted = await supabaseRestInsert('organization_members', {
         id: membershipId,
@@ -2086,8 +2242,11 @@ export async function createOrganizationForNewAdmin(input: {
       slug,
       orgType,
       planTier: 'pilot',
-      maxSeats: 50,
+      maxSeats: 30,
+      pilotExpiresAt,
       isActive: true,
+      createdAt: now,
+      updatedAt: now,
     });
     mem.members.push({
       id: membershipId,
@@ -2311,6 +2470,7 @@ export async function createInstitutionalDepartment(
 ): Promise<CreateDepartmentResponse> {
   const { dataset, source } = await resolveDataset();
   const membership = assertOrgMembership(dataset, user, organizationId);
+  assertPilotNotExpired(dataset, organizationId);
 
   if (!canCreateDepartmentsRole(membership.role)) {
     throw new ApiProblemError({
@@ -2411,6 +2571,7 @@ export async function addInstitutionalMember(
 ): Promise<AddOrganizationMemberResponse> {
   const { dataset, source } = await resolveDataset();
   const membership = assertOrgMembership(dataset, user, organizationId);
+  assertPilotNotExpired(dataset, organizationId);
 
   if (!canManageTeamRole(membership.role)) {
     throw new ApiProblemError({
@@ -3069,6 +3230,7 @@ export async function uploadOfficialManual(
 ): Promise<UploadOfficialManualResponse> {
   const { dataset, source } = await resolveDataset();
   const membership = assertOrgMembership(dataset, user, organizationId);
+  assertPilotNotExpired(dataset, organizationId);
 
   if (!canManageLibraryRole(membership.role)) {
     throw new ApiProblemError({
@@ -3921,6 +4083,364 @@ export async function getInstitutionalHeatmap(
   };
 }
 
+// ============================================================================
+// PLATFORM ADMIN: Manual Control of Organizations & Pilots (/admin)
+// ============================================================================
+
+const VALID_ADMIN_ORG_PLANS = new Set<OrgPlanTier>([
+  'pilot',
+  'institutional',
+  'corporate',
+  'enterprise',
+]);
+
+async function loadAllOrganizationsForAdmin(): Promise<{
+  source: 'postgres' | 'supabase_rest' | 'memory';
+  organizations: OrgRecord[];
+  activeSeatsByOrg: Map<string, number>;
+  departmentsByOrg: Map<string, number>;
+  missionsByOrg: Map<string, number>;
+}> {
+  if (isDatabaseReady()) {
+    try {
+      const [orgRes, seatRes, deptRes, missionRes] = await Promise.all([
+        dbQuery<{
+          id: string;
+          name: string;
+          slug: string;
+          org_type: OrgType;
+          plan_tier: OrgPlanTier;
+          max_seats: number;
+          pilot_expires_at?: string | null;
+          is_active: boolean;
+          created_at?: string | null;
+          updated_at?: string | null;
+        }>(
+          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+        ).catch(() =>
+          dbQuery<{
+            id: string;
+            name: string;
+            slug: string;
+            org_type: OrgType;
+            plan_tier: OrgPlanTier;
+            max_seats: number;
+            is_active: boolean;
+            created_at?: string | null;
+            updated_at?: string | null;
+          }>(
+            'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+          ),
+        ),
+        dbQuery<{ organization_id: string; cnt: string }>(
+          'SELECT organization_id, COUNT(*)::text AS cnt FROM public.organization_members WHERE is_active = TRUE GROUP BY organization_id',
+        ),
+        dbQuery<{ organization_id: string; cnt: string }>(
+          'SELECT organization_id, COUNT(*)::text AS cnt FROM public.departments WHERE is_active = TRUE GROUP BY organization_id',
+        ),
+        dbQuery<{ organization_id: string; cnt: string }>(
+          'SELECT organization_id, COUNT(*)::text AS cnt FROM public.missions WHERE is_active = TRUE GROUP BY organization_id',
+        ),
+      ]);
+
+      const activeSeatsByOrg = new Map<string, number>(
+        seatRes.rows.map((r) => [r.organization_id, Number(r.cnt ?? 0)]),
+      );
+      const departmentsByOrg = new Map<string, number>(
+        deptRes.rows.map((r) => [r.organization_id, Number(r.cnt ?? 0)]),
+      );
+      const missionsByOrg = new Map<string, number>(
+        missionRes.rows.map((r) => [r.organization_id, Number(r.cnt ?? 0)]),
+      );
+
+      return {
+        source: 'postgres',
+        organizations: orgRes.rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          orgType: r.org_type,
+          planTier: r.plan_tier,
+          maxSeats: Number(r.max_seats),
+          pilotExpiresAt:
+            'pilot_expires_at' in r && r.pilot_expires_at
+              ? new Date(r.pilot_expires_at).toISOString()
+              : null,
+          isActive: Boolean(r.is_active),
+          createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+          updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : new Date().toISOString(),
+        })),
+        activeSeatsByOrg,
+        departmentsByOrg,
+        missionsByOrg,
+      };
+    } catch {
+      // Fall through to Supabase REST / Memory
+    }
+  }
+
+  if (getSupabaseServiceConfig() !== null) {
+    const [orgs, members, depts, missions] = await Promise.all([
+      supabaseRestGet<Record<string, unknown>>('organizations?order=created_at.desc'),
+      supabaseRestGet<Record<string, unknown>>('organization_members?is_active=eq.true&select=organization_id'),
+      supabaseRestGet<Record<string, unknown>>('departments?is_active=eq.true&select=organization_id'),
+      supabaseRestGet<Record<string, unknown>>('missions?is_active=eq.true&select=organization_id'),
+    ]);
+
+    if (orgs) {
+      const activeSeatsByOrg = new Map<string, number>();
+      for (const m of members ?? []) {
+        const oid = String(m.organization_id);
+        activeSeatsByOrg.set(oid, (activeSeatsByOrg.get(oid) ?? 0) + 1);
+      }
+      const departmentsByOrg = new Map<string, number>();
+      for (const d of depts ?? []) {
+        const oid = String(d.organization_id);
+        departmentsByOrg.set(oid, (departmentsByOrg.get(oid) ?? 0) + 1);
+      }
+      const missionsByOrg = new Map<string, number>();
+      for (const m of missions ?? []) {
+        const oid = String(m.organization_id);
+        missionsByOrg.set(oid, (missionsByOrg.get(oid) ?? 0) + 1);
+      }
+
+      return {
+        source: 'supabase_rest',
+        organizations: orgs.map((r) => ({
+          id: String(r.id),
+          name: String(r.name),
+          slug: String(r.slug),
+          orgType: (r.org_type as OrgType) || 'corporate',
+          planTier: (r.plan_tier as OrgPlanTier) || 'pilot',
+          maxSeats: Number(r.max_seats ?? 30),
+          pilotExpiresAt:
+            typeof r.pilot_expires_at === 'string' && r.pilot_expires_at.trim()
+              ? new Date(r.pilot_expires_at).toISOString()
+              : null,
+          isActive: Boolean(r.is_active ?? true),
+          createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
+          updatedAt: typeof r.updated_at === 'string' ? r.updated_at : new Date().toISOString(),
+        })),
+        activeSeatsByOrg,
+        departmentsByOrg,
+        missionsByOrg,
+      };
+    }
+  }
+
+  const mem = getMemoryDataset();
+  const activeSeatsByOrg = new Map<string, number>();
+  for (const m of mem.members) {
+    if (m.isActive) {
+      activeSeatsByOrg.set(m.organizationId, (activeSeatsByOrg.get(m.organizationId) ?? 0) + 1);
+    }
+  }
+  const departmentsByOrg = new Map<string, number>();
+  for (const d of mem.departments) {
+    if (d.isActive) {
+      departmentsByOrg.set(d.organizationId, (departmentsByOrg.get(d.organizationId) ?? 0) + 1);
+    }
+  }
+  const missionsByOrg = new Map<string, number>();
+  for (const m of mem.missions) {
+    if (m.isActive) {
+      missionsByOrg.set(m.organizationId, (missionsByOrg.get(m.organizationId) ?? 0) + 1);
+    }
+  }
+
+  return {
+    source: 'memory',
+    organizations: mem.organizations,
+    activeSeatsByOrg,
+    departmentsByOrg,
+    missionsByOrg,
+  };
+}
+
+function toAdminOrganizationRecord(
+  org: OrgRecord,
+  counts: { activeSeats: number; departments: number; missions: number },
+): AdminOrganizationRecord {
+  const pilot = computePilotState(org);
+  const nowIso = new Date().toISOString();
+  return {
+    id: org.id,
+    name: org.name,
+    slug: org.slug,
+    orgType: org.orgType,
+    planTier: org.planTier,
+    maxSeats: org.maxSeats,
+    activeSeatsCount: counts.activeSeats,
+    departmentsCount: counts.departments,
+    missionsCount: counts.missions,
+    pilotExpiresAt: pilot.pilotExpiresAt,
+    pilotDaysRemaining: pilot.pilotDaysRemaining,
+    isPilotExpired: pilot.isPilotExpired,
+    isActive: org.isActive,
+    createdAt: org.createdAt ?? nowIso,
+    updatedAt: org.updatedAt ?? nowIso,
+  };
+}
+
+export async function listAdminOrganizations(): Promise<AdminOrganizationsListResponse> {
+  const loaded = await loadAllOrganizationsForAdmin();
+  return {
+    organizations: loaded.organizations.map((org) =>
+      toAdminOrganizationRecord(org, {
+        activeSeats: loaded.activeSeatsByOrg.get(org.id) ?? 0,
+        departments: loaded.departmentsByOrg.get(org.id) ?? 0,
+        missions: loaded.missionsByOrg.get(org.id) ?? 0,
+      }),
+    ),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export async function updateAdminOrganization(
+  organizationId: string,
+  input: UpdateAdminOrganizationInput,
+): Promise<AdminOrganizationRecord> {
+  const loaded = await loadAllOrganizationsForAdmin();
+  const existing = loaded.organizations.find((o) => o.id === organizationId);
+  if (!existing) {
+    throw new ApiProblemError({
+      status: 404,
+      code: 'ORGANIZATION_NOT_FOUND',
+      title: 'Organização não encontrada',
+      detail: 'A organização solicitada não existe.',
+    });
+  }
+
+  const nextMaxSeats =
+    typeof input.maxSeats === 'number' ? Math.round(input.maxSeats) : existing.maxSeats;
+  if (!Number.isFinite(nextMaxSeats) || nextMaxSeats < 1 || nextMaxSeats > 100000) {
+    throw new ApiProblemError({
+      status: 422,
+      code: 'INVALID_MAX_SEATS',
+      title: 'Limite de lugares inválido',
+      detail: 'Indique um número de lugares entre 1 e 100.000.',
+    });
+  }
+
+  const nextPlanTier: OrgPlanTier = input.planTier ?? existing.planTier;
+  if (!VALID_ADMIN_ORG_PLANS.has(nextPlanTier)) {
+    throw new ApiProblemError({
+      status: 422,
+      code: 'INVALID_PLAN_TIER',
+      title: 'Plano institucional inválido',
+      detail: 'Escolha um plano válido: pilot, institutional, corporate ou enterprise.',
+    });
+  }
+
+  let nextPilotExpiresAt: string | null = existing.pilotExpiresAt;
+  if (input.pilotExpiresAt !== undefined) {
+    if (input.pilotExpiresAt === null || input.pilotExpiresAt === '') {
+      nextPilotExpiresAt = null;
+    } else {
+      const parsed = new Date(input.pilotExpiresAt);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new ApiProblemError({
+          status: 422,
+          code: 'INVALID_PILOT_EXPIRY',
+          title: 'Data de expiração do piloto inválida',
+          detail: 'Indique uma data válida para a expiração do piloto.',
+        });
+      }
+      nextPilotExpiresAt = parsed.toISOString();
+    }
+  }
+
+  const nextIsActive =
+    typeof input.isActive === 'boolean' ? input.isActive : existing.isActive;
+  const now = new Date().toISOString();
+
+  if (loaded.source === 'postgres' && isDatabaseReady()) {
+    try {
+      await dbQuery(
+        `UPDATE public.organizations
+            SET max_seats = $2,
+                plan_tier = $3,
+                pilot_expires_at = $4::timestamptz,
+                is_active = $5,
+                updated_at = $6::timestamptz
+          WHERE id = $1`,
+        [organizationId, nextMaxSeats, nextPlanTier, nextPilotExpiresAt, nextIsActive, now],
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('pilot_expires_at')) {
+        await dbQuery(
+          `UPDATE public.organizations
+              SET max_seats = $2,
+                  plan_tier = $3,
+                  is_active = $4,
+                  updated_at = $5::timestamptz
+            WHERE id = $1`,
+          [organizationId, nextMaxSeats, nextPlanTier, nextIsActive, now],
+        );
+      } else {
+        throw err;
+      }
+    }
+  } else if (loaded.source === 'supabase_rest') {
+    let patched = await supabaseRestPatch(
+      `organizations?id=eq.${encodeURIComponent(organizationId)}`,
+      {
+        max_seats: nextMaxSeats,
+        plan_tier: nextPlanTier,
+        pilot_expires_at: nextPilotExpiresAt,
+        is_active: nextIsActive,
+        updated_at: now,
+      },
+    );
+    if (!patched) {
+      patched = await supabaseRestPatch(
+        `organizations?id=eq.${encodeURIComponent(organizationId)}`,
+        {
+          max_seats: nextMaxSeats,
+          plan_tier: nextPlanTier,
+          is_active: nextIsActive,
+          updated_at: now,
+        },
+      );
+    }
+    if (!patched) {
+      throw new ApiProblemError({
+        status: 500,
+        code: 'ORGANIZATION_UPDATE_FAILED',
+        title: 'Falha ao actualizar organização',
+        detail:
+          'Não foi possível actualizar os dados da organização no Supabase. Confirme se a migração 012 foi aplicada.',
+      });
+    }
+  } else {
+    const mem = getMemoryDataset();
+    const target = mem.organizations.find((o) => o.id === organizationId);
+    if (target) {
+      target.maxSeats = nextMaxSeats;
+      target.planTier = nextPlanTier;
+      target.pilotExpiresAt = nextPilotExpiresAt;
+      target.isActive = nextIsActive;
+      target.updatedAt = now;
+    }
+  }
+
+  const updatedOrg: OrgRecord = {
+    ...existing,
+    maxSeats: nextMaxSeats,
+    planTier: nextPlanTier,
+    pilotExpiresAt: nextPilotExpiresAt,
+    isActive: nextIsActive,
+    updatedAt: now,
+  };
+
+  return toAdminOrganizationRecord(updatedOrg, {
+    activeSeats: loaded.activeSeatsByOrg.get(organizationId) ?? 0,
+    departments: loaded.departmentsByOrg.get(organizationId) ?? 0,
+    missions: loaded.missionsByOrg.get(organizationId) ?? 0,
+  });
+}
+
 // ----------------------------------------------------------------------------
 // Internal exports for universityExtensionsService.ts
 // ----------------------------------------------------------------------------
@@ -3928,6 +4448,7 @@ export async function getInstitutionalHeatmap(
 export const resolveInstitutionalDatasetInternal = resolveDataset;
 export const getInstitutionalMemoryDatasetInternal = getMemoryDataset;
 export const assertOrgMembershipInternal = assertOrgMembership;
+export const assertPilotNotExpiredInternal = assertPilotNotExpired;
 export const resolveUserLiteInternal = resolveUserLite;
 export const supabaseRestGetInternal = supabaseRestGet;
 export const supabaseRestInsertInternal = supabaseRestInsert;
