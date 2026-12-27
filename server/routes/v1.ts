@@ -4368,7 +4368,15 @@ export function createV1Router(): Router {
         const orgId = uuidParamSchema.parse(String(req.params.orgId || '').trim());
         const bodySchema = z.object({
           name: z.string().trim().min(2, 'Indique o nome completo do membro.').max(120),
-          email: z.string().trim().email('Introduza um endereço de e-mail válido.').max(160),
+          email: z
+            .string()
+            .trim()
+            .email('Introduza um endereço de e-mail válido.')
+            .regex(
+              /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/,
+              'Introduza um e-mail completo com domínio válido (ex.: nome@gmail.com).',
+            )
+            .max(160),
           role: z.enum(['org_admin', 'dept_manager', 'dept_supervisor', 'member']),
           departmentId: z.string().uuid().nullable().optional(),
           supervisorId: z.string().trim().max(120).nullable().optional(),

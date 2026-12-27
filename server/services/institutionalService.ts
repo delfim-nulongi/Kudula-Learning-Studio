@@ -611,9 +611,120 @@ async function supabaseRestGet<T>(tableAndQuery: string): Promise<T[] | null> {
   }
 }
 
-async function supabaseRestInsert<T>(table: string, payload: unknown): Promise<T[] | null> {
+export interface SupabaseRestErrorInfo {
+  status: number;
+  code: string | null;
+  message: string;
+  details: string | null;
+  hint: string | null;
+}
+
+function generateUniqueReferralCode(): string {
+  const suffix = `${Math.random().toString(36).substring(2, 6)}${crypto
+    .randomBytes(2)
+    .toString('hex')}`
+    .replace(/[^a-z0-9]/gi, '')
+    .substring(0, 6)
+    .toUpperCase();
+  return `KDL-${suffix.padEnd(6, 'X')}`;
+}
+
+function extractDbErrorInfo(err: unknown): {
+  code: string | null;
+  message: string;
+  details: string | null;
+  hint: string | null;
+} {
+  if (err && typeof err === 'object') {
+    const rec = err as Record<string, unknown>;
+    return {
+      code: typeof rec.code === 'string' && rec.code.trim() ? rec.code.trim() : null,
+      message:
+        typeof rec.message === 'string' && rec.message.trim()
+          ? rec.message.trim()
+          : 'Erro desconhecido na base de dados.',
+      details:
+        typeof rec.detail === 'string' && rec.detail.trim()
+          ? rec.detail.trim()
+          : typeof rec.details === 'string' && rec.details.trim()
+            ? rec.details.trim()
+            : null,
+      hint: typeof rec.hint === 'string' && rec.hint.trim() ? rec.hint.trim() : null,
+    };
+  }
+  return {
+    code: null,
+    message: err instanceof Error ? err.message : String(err ?? 'Erro desconhecido'),
+    details: null,
+    hint: null,
+  };
+}
+
+function formatDbErrorDetail(
+  fallback: string,
+  err: { code: string | null; message: string; details: string | null; hint: string | null } | null,
+): string {
+  if (!err) return fallback;
+  const parts = [
+    err.code ? `[${err.code}]` : null,
+    err.message || null,
+    err.details ? `(${err.details})` : null,
+    err.hint ? `Dica: ${err.hint}` : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : fallback;
+}
+
+async function parseSupabaseRestError(res: Response): Promise<SupabaseRestErrorInfo> {
+  const rawText = await res.text().catch(() => '');
+  if (rawText) {
+    try {
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      return {
+        status: res.status,
+        code: typeof parsed.code === 'string' ? parsed.code : String(res.status),
+        message:
+          typeof parsed.message === 'string' && parsed.message.trim()
+            ? parsed.message.trim()
+            : rawText.slice(0, 400),
+        details: typeof parsed.details === 'string' && parsed.details.trim() ? parsed.details.trim() : null,
+        hint: typeof parsed.hint === 'string' && parsed.hint.trim() ? parsed.hint.trim() : null,
+      };
+    } catch {
+      return {
+        status: res.status,
+        code: String(res.status),
+        message: rawText.slice(0, 400),
+        details: null,
+        hint: null,
+      };
+    }
+  }
+  return {
+    status: res.status,
+    code: String(res.status),
+    message: res.statusText || `HTTP ${res.status}`,
+    details: null,
+    hint: null,
+  };
+}
+
+async function supabaseRestInsertWithError<T>(
+  table: string,
+  payload: unknown,
+): Promise<{ data: T[] | null; error: SupabaseRestErrorInfo | null }> {
   const cfg = getSupabaseServiceConfig();
-  if (!cfg) return null;
+  if (!cfg) {
+    return {
+      data: null,
+      error: {
+        status: 500,
+        code: 'SUPABASE_NOT_CONFIGURED',
+        message: 'Supabase service role não está configurado no servidor.',
+        details: null,
+        hint: null,
+      },
+    };
+  }
   try {
     const res = await fetch(`${cfg.url}/rest/v1/${table}`, {
       method: 'POST',
@@ -625,20 +736,43 @@ async function supabaseRestInsert<T>(table: string, payload: unknown): Promise<T
       },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const error = await parseSupabaseRestError(res);
+      return { data: null, error };
+    }
     const json = (await res.json()) as unknown;
-    return Array.isArray(json) ? (json as T[]) : null;
-  } catch {
-    return null;
+    return { data: Array.isArray(json) ? (json as T[]) : [], error: null };
+  } catch (err) {
+    return {
+      data: null,
+      error: {
+        status: 500,
+        code: 'SUPABASE_FETCH_ERROR',
+        message: err instanceof Error ? err.message : 'Erro de ligação ao Supabase REST.',
+        details: null,
+        hint: null,
+      },
+    };
   }
 }
 
-async function supabaseRestPatch<T>(
+async function supabaseRestPatchWithError<T>(
   tableAndQuery: string,
   payload: unknown,
-): Promise<T[] | null> {
+): Promise<{ data: T[] | null; error: SupabaseRestErrorInfo | null }> {
   const cfg = getSupabaseServiceConfig();
-  if (!cfg) return null;
+  if (!cfg) {
+    return {
+      data: null,
+      error: {
+        status: 500,
+        code: 'SUPABASE_NOT_CONFIGURED',
+        message: 'Supabase service role não está configurado no servidor.',
+        details: null,
+        hint: null,
+      },
+    };
+  }
   try {
     const res = await fetch(`${cfg.url}/rest/v1/${tableAndQuery}`, {
       method: 'PATCH',
@@ -650,12 +784,37 @@ async function supabaseRestPatch<T>(
       },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      const error = await parseSupabaseRestError(res);
+      return { data: null, error };
+    }
     const json = (await res.json()) as unknown;
-    return Array.isArray(json) ? (json as T[]) : null;
-  } catch {
-    return null;
+    return { data: Array.isArray(json) ? (json as T[]) : [], error: null };
+  } catch (err) {
+    return {
+      data: null,
+      error: {
+        status: 500,
+        code: 'SUPABASE_FETCH_ERROR',
+        message: err instanceof Error ? err.message : 'Erro de ligação ao Supabase REST.',
+        details: null,
+        hint: null,
+      },
+    };
   }
+}
+
+async function supabaseRestInsert<T>(table: string, payload: unknown): Promise<T[] | null> {
+  const res = await supabaseRestInsertWithError<T>(table, payload);
+  return res.data;
+}
+
+async function supabaseRestPatch<T>(
+  tableAndQuery: string,
+  payload: unknown,
+): Promise<T[] | null> {
+  const res = await supabaseRestPatchWithError<T>(tableAndQuery, payload);
+  return res.data;
 }
 
 async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
@@ -2862,27 +3021,61 @@ export async function addInstitutionalMember(
   if (!targetUserId) {
     targetUserId = `usr_inst_${crypto.randomBytes(8).toString('hex')}`;
     createdNewUserAccount = true;
-    const baseRole = targetRole === 'member' ? 'student' : 'researcher';
+    const memoryRole = targetRole === 'member' ? 'student' : 'researcher';
+    const profileType = org.orgType === 'university' ? 'university' : 'professional';
+    const courseOrFocus = resolvedDepartmentId
+      ? dataset.departments.find((d) => d.id === resolvedDepartmentId)?.name ?? org.name
+      : org.name;
+    const onboarding = createDefaultOnboardingState(profileType);
+    onboarding.status = 'completed';
+    onboarding.currentStep = 5;
+    onboarding.completedAt = now;
+    const referralCode = generateUniqueReferralCode();
 
     if (source === 'postgres' && isDatabaseReady()) {
-      await dbQuery(
-        `INSERT INTO public.users (
-          id, email, name, role, profile_type, institution, course_or_focus,
-          onboarding_completed, onboarding_step, onboarding_data, created_at, updated_at
-        ) VALUES ($1, $2, $3, $4, 'professional', $5, $6, TRUE, 5, '{"profileType":"professional","completed":true}'::jsonb, $7::timestamptz, $7::timestamptz)
-        ON CONFLICT (email) DO NOTHING`,
-        [
-          targetUserId,
-          normalizedEmail,
-          cleanName,
-          baseRole,
-          org.name,
-          resolvedDepartmentId
-            ? dataset.departments.find((d) => d.id === resolvedDepartmentId)?.name ?? org.name
-            : org.name,
-          now,
-        ],
-      );
+      try {
+        await dbQuery(
+          `INSERT INTO public.users (
+            id, email, name, role, profile_type, institution, course_or_focus,
+            preferences, safety_profile, onboarding,
+            onboarding_completed, onboarding_step, onboarding_data,
+            referral_code, referrals_count, welcome_card_seen,
+            created_at, updated_at
+          ) VALUES (
+            $1, $2, $3, 'user', $4, $5, $6,
+            $7::jsonb, $8::jsonb, $9::jsonb,
+            TRUE, 5, $9::jsonb,
+            $10, 0, TRUE,
+            $11::timestamptz, $11::timestamptz
+          )
+          ON CONFLICT (email) DO NOTHING`,
+          [
+            targetUserId,
+            normalizedEmail,
+            cleanName,
+            profileType,
+            org.name,
+            courseOrFocus,
+            JSON.stringify(DEFAULT_USER_PREFERENCES),
+            JSON.stringify(DEFAULT_SAFETY_PROFILE),
+            JSON.stringify(onboarding),
+            referralCode,
+            now,
+          ],
+        );
+      } catch (err) {
+        const dbErr = extractDbErrorInfo(err);
+        console.error('[institutional.addMember] public.users INSERT failed (postgres):', dbErr);
+        throw new ApiProblemError({
+          status: 500,
+          code: 'USER_PROVISION_FAILED',
+          title: 'Falha ao registar utilizador',
+          detail: formatDbErrorDetail(
+            'Não foi possível criar o registo do utilizador no Supabase.',
+            dbErr,
+          ),
+        });
+      }
       const lookup = await dbQuery<{ id: string; name: string }>(
         'SELECT id, name FROM public.users WHERE lower(email) = lower($1) LIMIT 1',
         [normalizedEmail],
@@ -2893,53 +3086,68 @@ export async function addInstitutionalMember(
       }
     } else if (source === 'supabase_rest') {
       const existingRest = await supabaseRestGet<{ id: string; name: string }>(
-        `users?email=eq.${encodeURIComponent(normalizedEmail)}&select=id,name&limit=1`,
+        `users?email=ilike.${encodeURIComponent(normalizedEmail)}&select=id,name&limit=1`,
       );
       if (existingRest && existingRest[0]) {
         targetUserId = existingRest[0].id;
         targetUserName = existingRest[0].name || cleanName;
         createdNewUserAccount = false;
       } else {
-        const userIns = await supabaseRestInsert('users', {
+        const userIns = await supabaseRestInsertWithError<Record<string, unknown>>('users', {
           id: targetUserId,
           email: normalizedEmail,
           name: cleanName,
-          role: baseRole,
-          profile_type: 'professional',
+          role: 'user',
+          profile_type: profileType,
           institution: org.name,
+          course_or_focus: courseOrFocus,
+          preferences: DEFAULT_USER_PREFERENCES,
+          safety_profile: DEFAULT_SAFETY_PROFILE,
+          onboarding,
           onboarding_completed: true,
           onboarding_step: 5,
-          onboarding_data: { profileType: 'professional', completed: true },
+          onboarding_data: onboarding,
+          referral_code: referralCode,
+          referrals_count: 0,
+          welcome_card_seen: true,
           created_at: now,
           updated_at: now,
         });
-        if (!userIns) {
+        if (!userIns.data) {
+          console.error('[institutional.addMember] Supabase public.users INSERT failed:', {
+            code: userIns.error?.code ?? null,
+            message: userIns.error?.message ?? 'Unknown error',
+            details: userIns.error?.details ?? null,
+            hint: userIns.error?.hint ?? null,
+          });
           throw new ApiProblemError({
             status: 500,
             code: 'USER_PROVISION_FAILED',
             title: 'Falha ao registar utilizador',
-            detail: 'Não foi possível criar o registo do utilizador no Supabase.',
+            detail: formatDbErrorDetail(
+              'Não foi possível criar o registo do utilizador no Supabase.',
+              userIns.error,
+            ),
           });
         }
       }
     } else {
-      const onboarding = createDefaultOnboardingState('professional');
-      onboarding.status = 'completed';
-      onboarding.currentStep = 5;
-      onboarding.completedAt = now;
       foundationStore.userRepo.upsert({
         id: targetUserId,
         name: cleanName,
         email: normalizedEmail,
-        role: baseRole,
-        profileType: 'professional',
+        role: memoryRole,
+        profileType,
         institution: org.name,
+        courseOrFocus,
         preferences: { ...DEFAULT_USER_PREFERENCES },
         safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
         onboarding,
         onboardingCompleted: true,
         onboardingStep: 5,
         onboardingData: onboarding,
+        referralCode,
+        referralsCount: 0,
         welcomeCardSeen: true,
         createdAt: now,
       });
@@ -2954,30 +3162,47 @@ export async function addInstitutionalMember(
   const membershipId = existingMembership?.id ?? crypto.randomUUID();
 
   if (source === 'postgres' && isDatabaseReady()) {
-    await dbQuery(
-      `INSERT INTO public.organization_members (
-         id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7::timestamptz, $7::timestamptz)
-       ON CONFLICT (organization_id, user_id)
-       DO UPDATE SET
-         department_id = EXCLUDED.department_id,
-         role = EXCLUDED.role,
-         supervisor_id = EXCLUDED.supervisor_id,
-         is_active = TRUE,
-         updated_at = EXCLUDED.updated_at`,
-      [
-        membershipId,
-        organizationId,
-        resolvedDepartmentId,
-        targetUserId,
-        targetRole,
-        resolvedSupervisorId,
-        now,
-      ],
-    );
+    try {
+      await dbQuery(
+        `INSERT INTO public.organization_members (
+           id, organization_id, department_id, user_id, role, supervisor_id, is_active, joined_at, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7::timestamptz, $7::timestamptz)
+         ON CONFLICT (organization_id, user_id)
+         DO UPDATE SET
+           department_id = EXCLUDED.department_id,
+           role = EXCLUDED.role,
+           supervisor_id = EXCLUDED.supervisor_id,
+           is_active = TRUE,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          membershipId,
+          organizationId,
+          resolvedDepartmentId,
+          targetUserId,
+          targetRole,
+          resolvedSupervisorId,
+          now,
+        ],
+      );
+    } catch (err) {
+      const dbErr = extractDbErrorInfo(err);
+      console.error(
+        '[institutional.addMember] public.organization_members INSERT failed (postgres):',
+        dbErr,
+      );
+      throw new ApiProblemError({
+        status: 500,
+        code: 'USER_PROVISION_FAILED',
+        title: 'Falha ao adicionar membro',
+        detail: formatDbErrorDetail(
+          'Não foi possível gravar o novo membro no Supabase.',
+          dbErr,
+        ),
+      });
+    }
   } else if (source === 'supabase_rest') {
     if (existingMembership) {
-      const patched = await supabaseRestPatch(
+      const patched = await supabaseRestPatchWithError<Record<string, unknown>>(
         `organization_members?id=eq.${encodeURIComponent(membershipId)}&organization_id=eq.${encodeURIComponent(organizationId)}`,
         {
           department_id: resolvedDepartmentId,
@@ -2987,32 +3212,53 @@ export async function addInstitutionalMember(
           updated_at: now,
         },
       );
-      if (!patched) {
+      if (!patched.data) {
+        console.error('[institutional.addMember] Supabase organization_members PATCH failed:', {
+          code: patched.error?.code ?? null,
+          message: patched.error?.message ?? 'Unknown error',
+          details: patched.error?.details ?? null,
+          hint: patched.error?.hint ?? null,
+        });
         throw new ApiProblemError({
           status: 500,
-          code: 'MEMBER_PERSIST_FAILED',
+          code: 'USER_PROVISION_FAILED',
           title: 'Falha ao actualizar membro',
-          detail: 'Não foi possível reativar/actualizar o membro no Supabase.',
+          detail: formatDbErrorDetail(
+            'Não foi possível reativar/actualizar o membro no Supabase.',
+            patched.error,
+          ),
         });
       }
     } else {
-      const inserted = await supabaseRestInsert('organization_members', {
-        id: membershipId,
-        organization_id: organizationId,
-        department_id: resolvedDepartmentId,
-        user_id: targetUserId,
-        role: targetRole,
-        supervisor_id: resolvedSupervisorId,
-        is_active: true,
-        joined_at: now,
-        updated_at: now,
-      });
-      if (!inserted) {
+      const inserted = await supabaseRestInsertWithError<Record<string, unknown>>(
+        'organization_members',
+        {
+          id: membershipId,
+          organization_id: organizationId,
+          department_id: resolvedDepartmentId,
+          user_id: targetUserId,
+          role: targetRole,
+          supervisor_id: resolvedSupervisorId,
+          is_active: true,
+          joined_at: now,
+          updated_at: now,
+        },
+      );
+      if (!inserted.data) {
+        console.error('[institutional.addMember] Supabase organization_members INSERT failed:', {
+          code: inserted.error?.code ?? null,
+          message: inserted.error?.message ?? 'Unknown error',
+          details: inserted.error?.details ?? null,
+          hint: inserted.error?.hint ?? null,
+        });
         throw new ApiProblemError({
           status: 500,
-          code: 'MEMBER_PERSIST_FAILED',
+          code: 'USER_PROVISION_FAILED',
           title: 'Falha ao adicionar membro',
-          detail: 'Não foi possível gravar o novo membro no Supabase.',
+          detail: formatDbErrorDetail(
+            'Não foi possível gravar o novo membro no Supabase.',
+            inserted.error,
+          ),
         });
       }
     }
@@ -4770,7 +5016,11 @@ export const assertPilotNotExpiredInternal = assertPilotNotExpired;
 export const resolveUserLiteInternal = resolveUserLite;
 export const supabaseRestGetInternal = supabaseRestGet;
 export const supabaseRestInsertInternal = supabaseRestInsert;
+export const supabaseRestInsertWithErrorInternal = supabaseRestInsertWithError;
 export const supabaseRestPatchInternal = supabaseRestPatch;
+export const generateUniqueReferralCodeInternal = generateUniqueReferralCode;
+export const extractDbErrorInfoInternal = extractDbErrorInfo;
+export const formatDbErrorDetailInternal = formatDbErrorDetail;
 export const normalizeEnabledModulesInternal = normalizeEnabledModules;
 export const defaultEnabledModulesForOrgTypeInternal = defaultEnabledModulesForOrgType;
 export const loadAllOrganizationsForAdminInternal = loadAllOrganizationsForAdmin;

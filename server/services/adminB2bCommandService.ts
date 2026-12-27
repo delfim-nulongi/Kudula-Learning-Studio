@@ -38,10 +38,14 @@ import {
   buildOrgSlugInternal,
   computePilotStateInternal,
   defaultEnabledModulesForOrgTypeInternal,
+  extractDbErrorInfoInternal,
+  formatDbErrorDetailInternal,
+  generateUniqueReferralCodeInternal,
   getInstitutionalMemoryDatasetInternal,
   loadAllOrganizationsForAdminInternal,
   supabaseRestGetInternal,
   supabaseRestInsertInternal,
+  supabaseRestInsertWithErrorInternal,
   supabaseRestPatchInternal,
   toAdminOrganizationRecordInternal,
   updateAdminOrganization,
@@ -357,37 +361,53 @@ async function findOrProvisionUserByEmail(params: {
     }
 
     const userId = `usr_${crypto.randomBytes(8).toString('hex')}`;
+    const referralCode = generateUniqueReferralCodeInternal();
     const passwordHash = hashRandomPassword();
-    await withDbTransaction(async (client) => {
-      await client.query(
-        `INSERT INTO public.users (
-           id, name, email, role, profile_type, institution, course_or_focus,
-           preferences, safety_profile, onboarding, onboarding_completed, onboarding_step,
-           onboarding_data, welcome_card_seen, created_at, updated_at
-         ) VALUES (
-           $1, $2, $3, 'researcher', $4, $5, 'Gestão Institucional',
-           $6::jsonb, $7::jsonb, $8::jsonb, TRUE, 5,
-           $8::jsonb, TRUE, $9::timestamptz, $9::timestamptz
-         )`,
-        [
-          userId,
-          displayName,
-          email,
-          profileType,
-          params.organizationName,
-          JSON.stringify(DEFAULT_USER_PREFERENCES),
-          JSON.stringify(DEFAULT_SAFETY_PROFILE),
-          JSON.stringify(onboarding),
-          now,
-        ],
-      );
-      await client.query(
-        `INSERT INTO public.user_credentials (user_id, password_hash, password_history, updated_at)
-         VALUES ($1, $2, '[]'::jsonb, $3::timestamptz)
-         ON CONFLICT (user_id) DO NOTHING`,
-        [userId, passwordHash, now],
-      );
-    });
+    try {
+      await withDbTransaction(async (client) => {
+        await client.query(
+          `INSERT INTO public.users (
+             id, name, email, role, profile_type, institution, course_or_focus,
+             preferences, safety_profile, onboarding, onboarding_completed, onboarding_step,
+             onboarding_data, referral_code, referrals_count, welcome_card_seen, created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, 'user', $4, $5, 'Gestão Institucional',
+             $6::jsonb, $7::jsonb, $8::jsonb, TRUE, 5,
+             $8::jsonb, $9, 0, TRUE, $10::timestamptz, $10::timestamptz
+           )`,
+          [
+            userId,
+            displayName,
+            email,
+            profileType,
+            params.organizationName,
+            JSON.stringify(DEFAULT_USER_PREFERENCES),
+            JSON.stringify(DEFAULT_SAFETY_PROFILE),
+            JSON.stringify(onboarding),
+            referralCode,
+            now,
+          ],
+        );
+        await client.query(
+          `INSERT INTO public.user_credentials (user_id, password_hash, password_history, updated_at)
+           VALUES ($1, $2, '[]'::jsonb, $3::timestamptz)
+           ON CONFLICT (user_id) DO NOTHING`,
+          [userId, passwordHash, now],
+        );
+      });
+    } catch (err) {
+      const dbErr = extractDbErrorInfoInternal(err);
+      console.error('[adminB2b.findOrProvisionUser] public.users INSERT failed (postgres):', dbErr);
+      throw new ApiProblemError({
+        status: 500,
+        code: 'USER_PROVISION_FAILED',
+        title: 'Falha ao provisionar utilizador',
+        detail: formatDbErrorDetailInternal(
+          'Não foi possível criar a conta do utilizador no Supabase.',
+          dbErr,
+        ),
+      });
+    }
     return { userId, name: displayName, email, createdNewUserAccount: true };
   }
 
@@ -405,11 +425,12 @@ async function findOrProvisionUserByEmail(params: {
     }
 
     const userId = `usr_${crypto.randomBytes(8).toString('hex')}`;
-    const inserted = await supabaseRestInsertInternal('users', {
+    const referralCode = generateUniqueReferralCodeInternal();
+    const inserted = await supabaseRestInsertWithErrorInternal<Record<string, unknown>>('users', {
       id: userId,
       name: displayName,
       email,
-      role: 'researcher',
+      role: 'user',
       profile_type: profileType,
       institution: params.organizationName,
       course_or_focus: 'Gestão Institucional',
@@ -419,16 +440,27 @@ async function findOrProvisionUserByEmail(params: {
       onboarding_completed: true,
       onboarding_step: 5,
       onboarding_data: onboarding,
+      referral_code: referralCode,
+      referrals_count: 0,
       welcome_card_seen: true,
       created_at: now,
       updated_at: now,
     });
-    if (!inserted) {
+    if (!inserted.data) {
+      console.error('[adminB2b.findOrProvisionUser] Supabase public.users INSERT failed:', {
+        code: inserted.error?.code ?? null,
+        message: inserted.error?.message ?? 'Unknown error',
+        details: inserted.error?.details ?? null,
+        hint: inserted.error?.hint ?? null,
+      });
       throw new ApiProblemError({
         status: 500,
         code: 'USER_PROVISION_FAILED',
         title: 'Falha ao provisionar utilizador',
-        detail: 'Não foi possível criar a conta do utilizador no Supabase.',
+        detail: formatDbErrorDetailInternal(
+          'Não foi possível criar a conta do utilizador no Supabase.',
+          inserted.error,
+        ),
       });
     }
     await supabaseRestInsertInternal('user_credentials', {

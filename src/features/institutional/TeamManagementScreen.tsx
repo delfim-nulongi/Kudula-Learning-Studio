@@ -19,6 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { KudulaApiError } from '@/src/lib/api/client';
 import {
   getOrgVisualLabels,
   getRoleDisplayLabel,
@@ -66,6 +67,14 @@ function formatShortDate(iso: string | null): string {
     month: '2-digit',
     year: 'numeric',
   });
+}
+
+const FULL_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/;
+
+function isValidFullEmail(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 160) return false;
+  return FULL_EMAIL_REGEX.test(trimmed);
 }
 
 export function TeamManagementScreen({
@@ -222,8 +231,11 @@ export function TeamManagementScreen({
       setMemberError('Indique o nome completo do membro (mínimo 2 caracteres).');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberEmail.trim())) {
-      setMemberError('Introduza um endereço de e-mail válido.');
+    const cleanEmail = memberEmail.trim();
+    if (!isValidFullEmail(cleanEmail)) {
+      setMemberError(
+        'Introduza um e-mail completo com @ e domínio válido (ex.: nome@gmail.com).',
+      );
       return;
     }
     const effectiveDept = data?.canCreateDepartments
@@ -241,16 +253,20 @@ export function TeamManagementScreen({
     try {
       await onAddMember({
         name: memberName.trim(),
-        email: memberEmail.trim(),
+        email: cleanEmail,
         role: memberRole,
         departmentId: effectiveDept,
         supervisorId: memberRole === 'member' && memberSupervisorId ? memberSupervisorId : null,
       });
       setMemberModalOpen(false);
     } catch (err) {
-      setMemberError(
-        err instanceof Error ? err.message : 'Não foi possível adicionar o membro.',
-      );
+      if (err instanceof KudulaApiError) {
+        setMemberError(err.problem.detail || err.problem.title || 'Não foi possível adicionar o membro.');
+      } else {
+        setMemberError(
+          err instanceof Error ? err.message : 'Não foi possível adicionar o membro.',
+        );
+      }
     } finally {
       setMemberSubmitting(false);
     }
@@ -975,7 +991,7 @@ export function TeamManagementScreen({
               </button>
             </div>
 
-            <form onSubmit={handleSubmitMember} className="space-y-4 p-5">
+            <form onSubmit={handleSubmitMember} noValidate className="space-y-4 p-5">
               {memberError && (
                 <div
                   role="alert"
@@ -1019,10 +1035,23 @@ export function TeamManagementScreen({
                     required
                     maxLength={160}
                     value={memberEmail}
-                    onChange={(e) => setMemberEmail(e.target.value)}
+                    onChange={(e) => {
+                      setMemberEmail(e.target.value);
+                      if (memberError) setMemberError(null);
+                    }}
                     placeholder="nome@empresa.ao"
-                    className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    aria-invalid={Boolean(memberEmail.trim() && !isValidFullEmail(memberEmail))}
+                    className={`h-10 w-full rounded-lg border bg-[var(--color-bg-canvas)] px-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none ${
+                      memberEmail.trim() && !isValidFullEmail(memberEmail)
+                        ? 'border-[var(--color-status-error)] focus:border-[var(--color-status-error)]'
+                        : 'border-[var(--color-border-strong)] focus:border-[var(--color-action-primary)]'
+                    }`}
                   />
+                  {memberEmail.trim().length > 0 && !isValidFullEmail(memberEmail) && (
+                    <p className="text-[11px] text-[var(--color-status-error)]">
+                      Indique um domínio completo com ponto (ex.: @gmail.com).
+                    </p>
+                  )}
                 </div>
               </div>
 
