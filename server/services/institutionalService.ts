@@ -85,6 +85,11 @@ import {
   mergePilotLimits,
   normalizePilotLimits,
 } from './pilotSoftCapsService.ts';
+import {
+  isDemoOrTestOrganization,
+  matchesAdminOrgScope,
+  type AdminAccountScope,
+} from './demoDataClassifier.ts';
 import { putStorageObject } from './storageService.ts';
 import { getSupabaseServiceConfig } from './supabaseAccountPersistence.ts';
 
@@ -103,6 +108,8 @@ export interface OrgRecord {
   enabledModules: OrgEnabledModules;
   pilotLimits: PilotLimitsConfig;
   isActive: boolean;
+  isDemo?: boolean;
+  expiresAt?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -4506,10 +4513,12 @@ async function loadAllOrganizationsForAdmin(): Promise<{
           enabled_modules?: unknown;
           pilot_limits?: unknown;
           is_active: boolean;
+          is_demo?: boolean | null;
+          expires_at?: string | null;
           created_at?: string | null;
           updated_at?: string | null;
         }>(
-          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, pilot_limits, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, pilot_limits, is_active, is_demo, expires_at, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
         ).catch(() =>
           dbQuery<{
             id: string;
@@ -4520,11 +4529,12 @@ async function loadAllOrganizationsForAdmin(): Promise<{
             max_seats: number;
             pilot_expires_at?: string | null;
             enabled_modules?: unknown;
+            pilot_limits?: unknown;
             is_active: boolean;
             created_at?: string | null;
             updated_at?: string | null;
           }>(
-            'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+            'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, pilot_limits, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
           ).catch(() =>
             dbQuery<{
               id: string;
@@ -4533,11 +4543,27 @@ async function loadAllOrganizationsForAdmin(): Promise<{
               org_type: OrgType;
               plan_tier: OrgPlanTier;
               max_seats: number;
+              pilot_expires_at?: string | null;
+              enabled_modules?: unknown;
               is_active: boolean;
               created_at?: string | null;
               updated_at?: string | null;
             }>(
-              'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+              'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+            ).catch(() =>
+              dbQuery<{
+                id: string;
+                name: string;
+                slug: string;
+                org_type: OrgType;
+                plan_tier: OrgPlanTier;
+                max_seats: number;
+                is_active: boolean;
+                created_at?: string | null;
+                updated_at?: string | null;
+              }>(
+                'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations ORDER BY created_at DESC',
+              ),
             ),
           ),
         ),
@@ -4587,6 +4613,9 @@ async function loadAllOrganizationsForAdmin(): Promise<{
           ),
           pilotLimits: normalizePilotLimits('pilot_limits' in r ? r.pilot_limits : undefined),
           isActive: Boolean(r.is_active),
+          isDemo: 'is_demo' in r ? Boolean(r.is_demo) : undefined,
+          expiresAt:
+            'expires_at' in r && r.expires_at ? new Date(r.expires_at).toISOString() : null,
           createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
           updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : new Date().toISOString(),
         })),
@@ -4649,6 +4678,11 @@ async function loadAllOrganizationsForAdmin(): Promise<{
             enabledModules: normalizeEnabledModules(r.enabled_modules, orgType),
             pilotLimits: normalizePilotLimits(r.pilot_limits),
             isActive: Boolean(r.is_active ?? true),
+            isDemo: typeof r.is_demo === 'boolean' ? r.is_demo : undefined,
+            expiresAt:
+              typeof r.expires_at === 'string' && r.expires_at.trim()
+                ? new Date(r.expires_at).toISOString()
+                : null,
             createdAt: typeof r.created_at === 'string' ? r.created_at : new Date().toISOString(),
             updatedAt: typeof r.updated_at === 'string' ? r.updated_at : new Date().toISOString(),
           };
@@ -4708,6 +4742,12 @@ function toAdminOrganizationRecord(
 ): AdminOrganizationRecord {
   const pilot = computePilotState(org);
   const nowIso = new Date().toISOString();
+  const isDemo = isDemoOrTestOrganization({
+    id: org.id,
+    name: org.name,
+    slug: org.slug,
+    isDemo: org.isDemo,
+  });
   return {
     id: org.id,
     name: org.name,
@@ -4725,18 +4765,43 @@ function toAdminOrganizationRecord(
     pilotLimits: org.pilotLimits,
     pilotUsage: counts.pilotUsage,
     isActive: org.isActive,
+    isDemo,
+    expiresAt: org.expiresAt ?? null,
     createdAt: org.createdAt ?? nowIso,
     updatedAt: org.updatedAt ?? nowIso,
   };
 }
 
-export async function listAdminOrganizations(): Promise<AdminOrganizationsListResponse> {
+export async function listAdminOrganizations(
+  scope: AdminAccountScope = 'all',
+): Promise<AdminOrganizationsListResponse> {
   const loaded = await loadAllOrganizationsForAdmin();
   const mem = loaded.source === 'memory' ? getMemoryDataset() : null;
   const monthMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
 
+  let realCount = 0;
+  let demoCount = 0;
+  for (const org of loaded.organizations) {
+    if (
+      isDemoOrTestOrganization({
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        isDemo: org.isDemo,
+      })
+    ) {
+      demoCount += 1;
+    } else {
+      realCount += 1;
+    }
+  }
+
+  const scopedOrgs = loaded.organizations.filter((org) =>
+    matchesAdminOrgScope({ id: org.id, name: org.name, slug: org.slug, isDemo: org.isDemo }, scope),
+  );
+
   const organizations = await Promise.all(
-    loaded.organizations.map(async (org) => {
+    scopedOrgs.map(async (org) => {
       const fallbackQ = mem
         ? mem.events.filter(
             (e) =>
@@ -4762,6 +4827,9 @@ export async function listAdminOrganizations(): Promise<AdminOrganizationsListRe
 
   return {
     organizations,
+    realCount,
+    demoCount,
+    scope,
     generatedAt: new Date().toISOString(),
   };
 }

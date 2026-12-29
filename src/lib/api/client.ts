@@ -3,6 +3,7 @@ import {
   type AccountDeletionResponse,
   type AccountProfileType,
   AgeBand,
+  AdminAccountScope,
   AdminB2bHealthResponse,
   AdminGlobalVoucherRecord,
   AdminGlobalVouchersResponse,
@@ -2013,22 +2014,33 @@ export const kudulaApi = {
     ),
 
   // --- Admin Console (/admin) ---
-  getAdminOverview: (includeTest = false) =>
-    request<AdminOverviewMetrics>(
-      `/admin/overview?includeTest=${includeTest ? 'true' : 'false'}`,
-    ),
+  getAdminOverview: (scopeOrIncludeTest: AdminAccountScope | boolean = 'real') => {
+    const scope: AdminAccountScope =
+      typeof scopeOrIncludeTest === 'boolean'
+        ? scopeOrIncludeTest
+          ? 'all'
+          : 'real'
+        : scopeOrIncludeTest;
+    return request<AdminOverviewMetrics>(
+      `/admin/overview?scope=${encodeURIComponent(scope)}&includeTest=${scope !== 'real' ? 'true' : 'false'}`,
+    );
+  },
 
   listAdminUsers: (params?: {
     search?: string;
     role?: string;
     includeTest?: boolean;
+    scope?: AdminAccountScope;
     limit?: number;
     offset?: number;
   }) => {
     const qs = new URLSearchParams();
     if (params?.search) qs.set('search', params.search);
     if (params?.role && params.role !== 'all') qs.set('role', params.role);
-    if (params?.includeTest) qs.set('includeTest', 'true');
+    const scope: AdminAccountScope =
+      params?.scope ?? (params?.includeTest ? 'all' : 'real');
+    qs.set('scope', scope);
+    if (scope !== 'real') qs.set('includeTest', 'true');
     if (params?.limit) qs.set('limit', String(params.limit));
     if (params?.offset) qs.set('offset', String(params.offset));
     const queryStr = qs.toString();
@@ -2047,13 +2059,22 @@ export const kudulaApi = {
       body: input,
     }),
 
-  getAdminTelemetry: (includeTest = false) =>
-    request<AdminTelemetryOverview>(
-      `/admin/telemetry?includeTest=${includeTest ? 'true' : 'false'}`,
-    ),
+  getAdminTelemetry: (scopeOrIncludeTest: AdminAccountScope | boolean = 'real') => {
+    const scope: AdminAccountScope =
+      typeof scopeOrIncludeTest === 'boolean'
+        ? scopeOrIncludeTest
+          ? 'all'
+          : 'real'
+        : scopeOrIncludeTest;
+    return request<AdminTelemetryOverview>(
+      `/admin/telemetry?scope=${encodeURIComponent(scope)}&includeTest=${scope !== 'real' ? 'true' : 'false'}`,
+    );
+  },
 
-  listAdminOrganizations: () =>
-    request<AdminOrganizationsListResponse>('/admin/organizations'),
+  listAdminOrganizations: (scope: AdminAccountScope = 'real') =>
+    request<AdminOrganizationsListResponse>(
+      `/admin/organizations?scope=${encodeURIComponent(scope)}`,
+    ),
 
   createAdminOrganization: (input: CreateAdminOrganizationInput) =>
     request<CreateAdminOrganizationResponse>('/admin/organizations', {
@@ -2101,10 +2122,18 @@ export const kudulaApi = {
       },
     ),
 
-  getAdminB2bHealth: () =>
-    request<AdminB2bHealthResponse>('/admin/b2b-health'),
+  getAdminB2bHealth: (scope: AdminAccountScope = 'real') =>
+    request<AdminB2bHealthResponse>(`/admin/b2b-health?scope=${encodeURIComponent(scope)}`),
 
-  downloadAdminTelemetryCsv: async (includeTest = false): Promise<void> => {
+  downloadAdminTelemetryCsv: async (
+    scopeOrIncludeTest: AdminAccountScope | boolean = 'real',
+  ): Promise<void> => {
+    const scope: AdminAccountScope =
+      typeof scopeOrIncludeTest === 'boolean'
+        ? scopeOrIncludeTest
+          ? 'all'
+          : 'real'
+        : scopeOrIncludeTest;
     const requestId = generateClientId('csv');
     const headers: Record<string, string> = {
       'X-Request-ID': requestId,
@@ -2116,7 +2145,7 @@ export const kudulaApi = {
       headers.Authorization = `Bearer ${inMemoryBearerToken}`;
     }
 
-    const endpoint = `/api/v1/admin/telemetry/export.csv?includeTest=${includeTest ? 'true' : 'false'}`;
+    const endpoint = `/api/v1/admin/telemetry/export.csv?scope=${encodeURIComponent(scope)}&includeTest=${scope !== 'real' ? 'true' : 'false'}`;
     const response = await fetch(endpoint, {
       method: 'GET',
       credentials: 'include',

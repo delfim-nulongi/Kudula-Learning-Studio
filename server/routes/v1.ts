@@ -117,6 +117,9 @@ import {
   submitMulticaixaPaymentProof,
 } from '../services/monetizationService.ts';
 import {
+  normalizeAdminScope,
+} from '../services/demoDataClassifier.ts';
+import {
   buildAdminTelemetryCsv,
   getAdminAcademicTelemetry,
   getAdminOverviewMetrics,
@@ -708,6 +711,7 @@ export function createV1Router(): Router {
             : undefined;
 
       // Explicitly pick allowed fields (prevents mass assignment of role/ownerId/memberNumber/referralsCount)
+      const e2eDemoHeader = String(req.header('X-Kudula-E2E-Demo') || '').toLowerCase() === 'true';
       const session = await registerAccount({
         name: parsed.name,
         email: parsed.email,
@@ -726,6 +730,7 @@ export function createV1Router(): Router {
         createOrganization: parsed.createOrganization,
         organizationName: parsed.organizationName,
         organizationType: parsed.organizationType,
+        e2eDemoHeader,
       });
       setSessionCookie(req, res, session);
       sendEnvelope(res, 201, session);
@@ -3835,8 +3840,11 @@ export function createV1Router(): Router {
   // --- Admin Console (/admin): Overview, Users & Roles, Grants, Academic Telemetry ---
   router.get('/admin/overview', requireAuth, requireAdmin, async (req, res, next) => {
     try {
-      const includeTest = String(req.query.includeTest || '').toLowerCase() === 'true';
-      const metrics = await getAdminOverviewMetrics(includeTest);
+      const scope = normalizeAdminScope(
+        typeof req.query.scope === 'string' ? req.query.scope : undefined,
+        typeof req.query.includeTest === 'string' ? req.query.includeTest : undefined,
+      );
+      const metrics = await getAdminOverviewMetrics(scope);
       sendEnvelope(res, 200, metrics);
     } catch (err) {
       next(err);
@@ -3847,13 +3855,17 @@ export function createV1Router(): Router {
     try {
       const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 120) : '';
       const role = typeof req.query.role === 'string' ? req.query.role.trim() : 'all';
-      const includeTestAccounts = String(req.query.includeTest || '').toLowerCase() === 'true';
+      const scope = normalizeAdminScope(
+        typeof req.query.scope === 'string' ? req.query.scope : undefined,
+        typeof req.query.includeTest === 'string' ? req.query.includeTest : undefined,
+      );
       const parsedLimit = Number.parseInt(String(req.query.limit || '100'), 10);
       const parsedOffset = Number.parseInt(String(req.query.offset || '0'), 10);
       const list = await listAdminUsers({
         search,
         role,
-        includeTestAccounts,
+        scope,
+        includeTestAccounts: scope !== 'real',
         limit: Number.isFinite(parsedLimit) ? parsedLimit : 100,
         offset: Number.isFinite(parsedOffset) ? parsedOffset : 0,
       });
@@ -3966,8 +3978,11 @@ export function createV1Router(): Router {
 
   router.get('/admin/telemetry', requireAuth, requireAdmin, async (req, res, next) => {
     try {
-      const includeTest = String(req.query.includeTest || '').toLowerCase() === 'true';
-      const telemetry = await getAdminAcademicTelemetry(includeTest);
+      const scope = normalizeAdminScope(
+        typeof req.query.scope === 'string' ? req.query.scope : undefined,
+        typeof req.query.includeTest === 'string' ? req.query.includeTest : undefined,
+      );
+      const telemetry = await getAdminAcademicTelemetry(scope);
       sendEnvelope(res, 200, telemetry);
     } catch (err) {
       next(err);
@@ -3976,8 +3991,11 @@ export function createV1Router(): Router {
 
   router.get('/admin/telemetry/export.csv', requireAuth, requireAdmin, async (req, res, next) => {
     try {
-      const includeTest = String(req.query.includeTest || '').toLowerCase() === 'true';
-      const csv = await buildAdminTelemetryCsv(includeTest);
+      const scope = normalizeAdminScope(
+        typeof req.query.scope === 'string' ? req.query.scope : undefined,
+        typeof req.query.includeTest === 'string' ? req.query.includeTest : undefined,
+      );
+      const csv = await buildAdminTelemetryCsv(scope);
       const dateStamp = new Date().toISOString().slice(0, 10);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader(
@@ -4040,9 +4058,16 @@ export function createV1Router(): Router {
     isActive: z.boolean(),
   });
 
-  router.get('/admin/organizations', requireAuth, requireAdmin, async (_req, res, next) => {
+  router.get('/admin/organizations', requireAuth, requireAdmin, async (req, res, next) => {
     try {
-      const data = await listAdminOrganizations();
+      const scope =
+        typeof req.query.scope === 'string' || typeof req.query.includeTest === 'string'
+          ? normalizeAdminScope(
+              typeof req.query.scope === 'string' ? req.query.scope : undefined,
+              typeof req.query.includeTest === 'string' ? req.query.includeTest : undefined,
+            )
+          : 'all';
+      const data = await listAdminOrganizations(scope);
       sendEnvelope(res, 200, data);
     } catch (err) {
       next(err);
@@ -4164,7 +4189,11 @@ export function createV1Router(): Router {
 
   router.get('/admin/b2b-health', requireAuth, requireAdmin, async (req, res, next) => {
     try {
-      const health = await getAdminB2bHealth(req.authUser!);
+      const scope = normalizeAdminScope(
+        typeof req.query.scope === 'string' ? req.query.scope : undefined,
+        typeof req.query.includeTest === 'string' ? req.query.includeTest : undefined,
+      );
+      const health = await getAdminB2bHealth(req.authUser!, scope);
       sendEnvelope(res, 200, health);
     } catch (err) {
       next(err);

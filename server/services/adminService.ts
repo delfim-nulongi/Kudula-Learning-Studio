@@ -16,6 +16,7 @@
  */
 import crypto from 'node:crypto';
 import type {
+  AdminAccountScope,
   AdminDailySignupPoint,
   AdminDisciplineStat,
   AdminOverviewMetrics,
@@ -34,6 +35,12 @@ import type {
 import { dbQuery, isDatabaseReady, withDbTransaction } from '../db/postgres.ts';
 import { ApiProblemError } from '../middleware/errorHandler.ts';
 import { foundationStore } from '../repositories/store.ts';
+import {
+  buildDemoUserSqlCondition,
+  buildUserScopeWhereClause,
+  isDemoOrTestUser,
+  matchesAdminUserScope,
+} from './demoDataClassifier.ts';
 import { structuredLogger } from './logger.ts';
 import {
   getMemorySubscription,
@@ -42,8 +49,6 @@ import {
   syncMemorySubscription,
 } from './monetizationService.ts';
 import { getSupabaseServiceConfig, type SupabaseRestConfig } from './supabaseAccountPersistence.ts';
-
-const TEST_EMAIL_DOMAIN = '@kudula.ao';
 
 const PLAN_LABELS: Record<MonetizationPlanId, string> = {
   free: 'Plano Grátis (Free)',
@@ -55,8 +60,60 @@ const PLAN_LABELS: Record<MonetizationPlanId, string> = {
 
 const ALLOWED_ADMIN_ROLES: readonly UserRole[] = ['student', 'teacher', 'researcher', 'admin'];
 
-function isTestEmail(email: string | null | undefined): boolean {
-  return Boolean(email && email.trim().toLowerCase().endsWith(TEST_EMAIL_DOMAIN));
+let cachedPgHasDemoColumns: { value: boolean; checkedAt: number } | null = null;
+const DEMO_COLUMN_CHECK_TTL_MS = 60_000;
+
+async function hasUsersDemoColumnsInPg(): Promise<boolean> {
+  const now = Date.now();
+  if (cachedPgHasDemoColumns && now - cachedPgHasDemoColumns.checkedAt < DEMO_COLUMN_CHECK_TTL_MS) {
+    return cachedPgHasDemoColumns.value;
+  }
+  try {
+    const res = await dbQuery<{ exists: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+           FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'users'
+            AND column_name = 'is_demo'
+       ) AS exists`,
+    );
+    const hasCol = Boolean(res.rows[0]?.exists);
+    cachedPgHasDemoColumns = { value: hasCol, checkedAt: now };
+    return hasCol;
+  } catch {
+    return false;
+  }
+}
+
+async function supabaseRestSelectUsersWithOptionalDemo<T>(
+  cfg: SupabaseRestConfig,
+  baseColumns: string,
+  tailQuery: string,
+): Promise<T[]> {
+  try {
+    const withDemoRes = await fetch(
+      `${cfg.url}/rest/v1/users?select=${baseColumns},is_demo,expires_at${tailQuery}`,
+      {
+        method: 'GET',
+        headers: buildRestHeaders(cfg.serviceRoleKey),
+      },
+    );
+    if (withDemoRes.ok) {
+      const data = await withDemoRes.json().catch(() => []);
+      return Array.isArray(data) ? (data as T[]) : [];
+    }
+  } catch {
+    // Fall through to pre-migration query without is_demo / expires_at
+  }
+  return supabaseRestSelect<T>(cfg, `users?select=${baseColumns}${tailQuery}`);
+}
+
+function resolveScopeFromInput(scopeOrIncludeTest: AdminAccountScope | boolean): AdminAccountScope {
+  if (typeof scopeOrIncludeTest === 'boolean') {
+    return scopeOrIncludeTest ? 'all' : 'real';
+  }
+  return scopeOrIncludeTest;
 }
 
 function normalizePlanCode(value: string | null | undefined): MonetizationPlanId {
@@ -192,11 +249,18 @@ function buildLast7DaysSkeleton(): Map<string, number> {
  * Tab 1 — Real-time pitch metrics from PostgreSQL or Supabase REST.
  */
 export async function getAdminOverviewMetrics(
-  includeTestAccounts: boolean,
+  scopeOrIncludeTest: AdminAccountScope | boolean,
 ): Promise<AdminOverviewMetrics> {
+  const scope = resolveScopeFromInput(scopeOrIncludeTest);
+  const includeTestAccounts = scope !== 'real';
   const nowIso = new Date().toISOString();
 
   if (isDatabaseReady()) {
+    const includeIsDemoColumn = await hasUsersDemoColumnsInPg();
+    const demoExprNoAlias = buildDemoUserSqlCondition('', { includeIsDemoColumn });
+    const scopeClauseNoAlias = buildUserScopeWhereClause(scope, '', { includeIsDemoColumn });
+    const scopeClauseU = buildUserScopeWhereClause(scope, 'u', { includeIsDemoColumn });
+
     const [
       userCountsRes,
       docsCountRes,
@@ -216,52 +280,46 @@ export async function getAdminOverviewMetrics(
         new_last_7d: string;
       }>(
         `SELECT
-           COUNT(*) FILTER (WHERE $1::boolean OR LOWER(email) NOT LIKE '%@kudula.ao') AS total_users,
-           COUNT(*) FILTER (WHERE LOWER(email) NOT LIKE '%@kudula.ao') AS real_users,
-           COUNT(*) FILTER (WHERE LOWER(email) LIKE '%@kudula.ao') AS test_users,
+           COUNT(*) FILTER (WHERE ${scopeClauseNoAlias}) AS total_users,
+           COUNT(*) FILTER (WHERE NOT ${demoExprNoAlias}) AS real_users,
+           COUNT(*) FILTER (WHERE ${demoExprNoAlias}) AS test_users,
            COUNT(*) FILTER (
              WHERE created_at >= NOW() - INTERVAL '7 days'
-               AND ($1::boolean OR LOWER(email) NOT LIKE '%@kudula.ao')
+               AND (${scopeClauseNoAlias})
            ) AS new_last_7d
          FROM public.users`,
-        [includeTestAccounts],
       ),
       dbQuery<{ total_docs: string }>(
         `SELECT COUNT(*) AS total_docs
          FROM public.documents d
          JOIN public.users u ON u.id = d.owner_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'`,
-        [includeTestAccounts],
+         WHERE ${scopeClauseU}`,
       ),
       dbQuery<{ exam_generations: string }>(
         `SELECT COUNT(*) AS exam_generations
          FROM public.billing_usage_events e
          JOIN public.users u ON u.id = e.user_id
          WHERE e.event_type IN ('exam_solve', 'exam_material')
-           AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')`,
-        [includeTestAccounts],
+           AND (${scopeClauseU})`,
       ),
       dbQuery<{ sessions_count: string }>(
         `SELECT COUNT(*) AS sessions_count
          FROM public.studio_sessions s
          JOIN public.users u ON u.id = s.owner_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'`,
-        [includeTestAccounts],
+         WHERE ${scopeClauseU}`,
       ),
       dbQuery<{ telemetry_count: string }>(
         `SELECT COUNT(*) AS telemetry_count
          FROM public.learning_telemetry_events t
          JOIN public.users u ON u.id = t.user_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'`,
-        [includeTestAccounts],
+         WHERE ${scopeClauseU}`,
       ),
       dbQuery<{ confirmed_revenue_kz: string }>(
         `SELECT COALESCE(SUM(p.amount_kz), 0) AS confirmed_revenue_kz
          FROM public.payment_proofs p
          JOIN public.users u ON u.id = p.user_id
          WHERE p.status = 'approved'
-           AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')`,
-        [includeTestAccounts],
+           AND (${scopeClauseU})`,
       ),
       dbQuery<{ active_subs: string }>(
         `SELECT COUNT(*) AS active_subs
@@ -270,16 +328,14 @@ export async function getAdminOverviewMetrics(
          WHERE s.status = 'active'
            AND s.plan_code <> 'free'
            AND (s.expires_at IS NULL OR s.expires_at > NOW())
-           AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')`,
-        [includeTestAccounts],
+           AND (${scopeClauseU})`,
       ),
       dbQuery<{ pending_proofs: string }>(
         `SELECT COUNT(*) AS pending_proofs
          FROM public.payment_proofs p
          JOIN public.users u ON u.id = p.user_id
          WHERE p.status = 'pending_verification'
-           AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')`,
-        [includeTestAccounts],
+           AND (${scopeClauseU})`,
       ),
       dbQuery<{ plan_code: string; active_count: string; revenue_kz: string }>(
         `SELECT
@@ -295,7 +351,7 @@ export async function getAdminOverviewMetrics(
            JOIN public.users u ON u.id = s.user_id
            WHERE s.status = 'active'
              AND (s.expires_at IS NULL OR s.expires_at > NOW())
-             AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')
+             AND (${scopeClauseU})
            GROUP BY s.plan_code
          ) sub_counts ON sub_counts.plan_code = plans.plan_code
          LEFT JOIN (
@@ -303,10 +359,9 @@ export async function getAdminOverviewMetrics(
            FROM public.payment_proofs p
            JOIN public.users u ON u.id = p.user_id
            WHERE p.status = 'approved'
-             AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')
+             AND (${scopeClauseU})
            GROUP BY p.plan_id
          ) proof_rev ON proof_rev.plan_code = plans.plan_code`,
-        [includeTestAccounts],
       ),
       dbQuery<{ signup_day: string; count: string }>(
         `SELECT
@@ -319,10 +374,9 @@ export async function getAdminOverviewMetrics(
          ) AS gs(day)
          LEFT JOIN public.users u
            ON DATE_TRUNC('day', u.created_at) = gs.day
-          AND ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')
+          AND (${scopeClauseU})
          GROUP BY gs.day
          ORDER BY gs.day ASC`,
-        [includeTestAccounts],
       ),
     ]);
 
@@ -339,6 +393,7 @@ export async function getAdminOverviewMetrics(
 
     return {
       includeTestAccounts,
+      scope,
       totalUsers: toInt(uc?.total_users),
       realUsersCount: toInt(uc?.real_users),
       testUsersCount: toInt(uc?.test_users),
@@ -364,14 +419,16 @@ export async function getAdminOverviewMetrics(
   if (supabaseCfg) {
     const [usersRows, docsRows, billingEventsRows, sessionsRows, telemetryRows, proofsRows, subsRows] =
       await Promise.all([
-        supabaseRestSelect<{
+        supabaseRestSelectUsersWithOptionalDemo<{
           id: string;
           email: string;
           created_at: string;
           plan_code?: string | null;
           plan_status?: string | null;
           plan_expires_at?: string | null;
-        }>(supabaseCfg, 'users?select=id,email,created_at,plan_code,plan_status,plan_expires_at&limit=5000'),
+          is_demo?: boolean | null;
+          expires_at?: string | null;
+        }>(supabaseCfg, 'id,email,created_at,plan_code,plan_status,plan_expires_at', '&limit=5000'),
         supabaseRestSelect<{ id: string; owner_id: string }>(
           supabaseCfg,
           'documents?select=id,owner_id&limit=10000',
@@ -403,9 +460,11 @@ export async function getAdminOverviewMetrics(
         }>(supabaseCfg, 'user_subscriptions?select=user_id,plan_code,status,expires_at&limit=5000'),
       ]);
 
-    const realUsers = usersRows.filter((u) => !isTestEmail(u.email));
-    const testUsers = usersRows.filter((u) => isTestEmail(u.email));
-    const scopedUsers = includeTestAccounts ? usersRows : realUsers;
+    const realUsers = usersRows.filter((u) => !isDemoOrTestUser({ id: u.id, email: u.email, isDemo: u.is_demo }));
+    const testUsers = usersRows.filter((u) => isDemoOrTestUser({ id: u.id, email: u.email, isDemo: u.is_demo }));
+    const scopedUsers = usersRows.filter((u) =>
+      matchesAdminUserScope({ id: u.id, email: u.email, isDemo: u.is_demo }, scope),
+    );
     const scopedUserIds = new Set(scopedUsers.map((u) => u.id));
     const nowMs = Date.now();
     const sevenDaysAgo = nowMs - 7 * 24 * 60 * 60 * 1000;
@@ -476,6 +535,7 @@ export async function getAdminOverviewMetrics(
 
     return {
       includeTestAccounts,
+      scope,
       totalUsers: scopedUsers.length,
       realUsersCount: realUsers.length,
       testUsersCount: testUsers.length,
@@ -495,9 +555,11 @@ export async function getAdminOverviewMetrics(
 
   // Fallback for local/test environments without PostgreSQL or Supabase
   const allUsers = foundationStore.userRepo.listAll();
-  const realUsers = allUsers.filter((u) => !isTestEmail(u.email));
-  const testUsers = allUsers.filter((u) => isTestEmail(u.email));
-  const scopedUsers = includeTestAccounts ? allUsers : realUsers;
+  const realUsers = allUsers.filter((u) => !isDemoOrTestUser({ id: u.id, email: u.email, isDemo: u.isDemo }));
+  const testUsers = allUsers.filter((u) => isDemoOrTestUser({ id: u.id, email: u.email, isDemo: u.isDemo }));
+  const scopedUsers = allUsers.filter((u) =>
+    matchesAdminUserScope({ id: u.id, email: u.email, isDemo: u.isDemo }, scope),
+  );
   const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
   const newLast7d = scopedUsers.filter((u) => Date.parse(u.createdAt) >= sevenDaysAgo).length;
 
@@ -508,6 +570,7 @@ export async function getAdminOverviewMetrics(
 
   return {
     includeTestAccounts,
+    scope,
     totalUsers: scopedUsers.length,
     realUsersCount: realUsers.length,
     testUsersCount: testUsers.length,
@@ -538,10 +601,14 @@ export async function getAdminOverviewMetrics(
 export async function listAdminUsers(params: {
   search?: string;
   role?: string;
-  includeTestAccounts: boolean;
+  includeTestAccounts?: boolean;
+  scope?: AdminAccountScope;
   limit?: number;
   offset?: number;
 }): Promise<AdminUsersListResponse> {
+  const scope: AdminAccountScope =
+    params.scope ?? (params.includeTestAccounts ? 'all' : 'real');
+  const includeTestAccounts = scope !== 'real';
   const search = params.search?.trim() || '';
   const roleFilter =
     params.role &&
@@ -553,22 +620,27 @@ export async function listAdminUsers(params: {
   const offset = Math.max(params.offset ?? 0, 0);
 
   if (isDatabaseReady()) {
+    const includeIsDemoColumn = await hasUsersDemoColumnsInPg();
+    const scopeClauseU = buildUserScopeWhereClause(scope, 'u', { includeIsDemoColumn });
+    const demoColsSelect = includeIsDemoColumn
+      ? 'COALESCE(u.is_demo, FALSE) AS is_demo, u.expires_at AS demo_expires_at,'
+      : 'FALSE AS is_demo, NULL::timestamptz AS demo_expires_at,';
     const searchLike = search ? `%${search}%` : '';
 
     const [countRes, rowsRes] = await Promise.all([
       dbQuery<{ total: string }>(
         `SELECT COUNT(*) AS total
          FROM public.users u
-         WHERE ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')
-           AND ($2::text IS NULL OR u.role = $2)
+         WHERE (${scopeClauseU})
+           AND ($1::text IS NULL OR u.role = $1)
            AND (
-             $3::text = ''
-             OR u.name ILIKE $3
-             OR u.email ILIKE $3
-             OR COALESCE(u.phone, '') ILIKE $3
-             OR CAST(COALESCE(u.member_number, 0) AS TEXT) ILIKE $3
+             $2::text = ''
+             OR u.name ILIKE $2
+             OR u.email ILIKE $2
+             OR COALESCE(u.phone, '') ILIKE $2
+             OR CAST(COALESCE(u.member_number, 0) AS TEXT) ILIKE $2
            )`,
-        [params.includeTestAccounts, roleFilter, searchLike],
+        [roleFilter, searchLike],
       ),
       dbQuery<{
         id: string;
@@ -579,6 +651,8 @@ export async function listAdminUsers(params: {
         role: string;
         institution: string;
         created_at: Date | string;
+        is_demo: boolean | null;
+        demo_expires_at: Date | string | null;
         plan_code: string | null;
         plan_status: string | null;
         plan_started_at: Date | string | null;
@@ -596,6 +670,7 @@ export async function listAdminUsers(params: {
            u.role,
            u.institution,
            u.created_at,
+           ${demoColsSelect}
            COALESCE(s.plan_code, u.plan_code, 'free') AS plan_code,
            COALESCE(s.status, u.plan_status, 'free') AS plan_status,
            COALESCE(s.started_at, u.plan_started_at) AS plan_started_at,
@@ -608,18 +683,18 @@ export async function listAdminUsers(params: {
            (SELECT COUNT(*) FROM public.documents d WHERE d.owner_id = u.id) AS documents_count
          FROM public.users u
          LEFT JOIN public.user_subscriptions s ON s.user_id = u.id
-         WHERE ($1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao')
-           AND ($2::text IS NULL OR u.role = $2)
+         WHERE (${scopeClauseU})
+           AND ($1::text IS NULL OR u.role = $1)
            AND (
-             $3::text = ''
-             OR u.name ILIKE $3
-             OR u.email ILIKE $3
-             OR COALESCE(u.phone, '') ILIKE $3
-             OR CAST(COALESCE(u.member_number, 0) AS TEXT) ILIKE $3
+             $2::text = ''
+             OR u.name ILIKE $2
+             OR u.email ILIKE $2
+             OR COALESCE(u.phone, '') ILIKE $2
+             OR CAST(COALESCE(u.member_number, 0) AS TEXT) ILIKE $2
            )
          ORDER BY u.created_at DESC
-         LIMIT $4 OFFSET $5`,
-        [params.includeTestAccounts, roleFilter, searchLike, limit, offset],
+         LIMIT $3 OFFSET $4`,
+        [roleFilter, searchLike, limit, offset],
       ),
     ]);
 
@@ -643,6 +718,12 @@ export async function listAdminUsers(params: {
         planStatus = 'expired';
       }
 
+      const isDemo = isDemoOrTestUser({
+        id: row.id,
+        email: row.email,
+        isDemo: row.is_demo,
+      });
+
       return {
         id: row.id,
         memberNumber: toNullableInt(row.member_number),
@@ -660,14 +741,17 @@ export async function listAdminUsers(params: {
         isUnlimited,
         subscriptionSource: row.sub_source,
         documentsCount: toInt(row.documents_count),
-        isTestAccount: isTestEmail(row.email),
+        isTestAccount: isDemo,
+        isDemo,
+        expiresAt: toIso(row.demo_expires_at),
       };
     });
 
     return {
       items,
       total: toInt(countRes.rows[0]?.total),
-      includeTestAccounts: params.includeTestAccounts,
+      includeTestAccounts,
+      scope,
     };
   }
 
@@ -709,7 +793,7 @@ export async function listAdminUsers(params: {
     };
 
     const [usersRows, subsRows, docsRows] = await Promise.all([
-      supabaseRestSelect<{
+      supabaseRestSelectUsersWithOptionalDemo<{
         id: string;
         member_number?: number | null;
         name: string;
@@ -722,9 +806,12 @@ export async function listAdminUsers(params: {
         plan_status?: string | null;
         plan_started_at?: string | null;
         plan_expires_at?: string | null;
+        is_demo?: boolean | null;
+        expires_at?: string | null;
       }>(
         supabaseCfg,
-        'users?select=id,member_number,name,email,phone,role,institution,created_at,plan_code,plan_status,plan_started_at,plan_expires_at&order=created_at.desc&limit=5000',
+        'id,member_number,name,email,phone,role,institution,created_at,plan_code,plan_status,plan_started_at,plan_expires_at',
+        '&order=created_at.desc&limit=5000',
       ),
       fetchSubsWithOptionalUnlimited(),
       supabaseRestSelect<{ owner_id: string }>(supabaseCfg, 'documents?select=owner_id&limit=10000'),
@@ -739,7 +826,7 @@ export async function listAdminUsers(params: {
     const searchLower = search.toLowerCase();
     const nowMs = Date.now();
     const filtered = usersRows
-      .filter((u) => params.includeTestAccounts || !isTestEmail(u.email))
+      .filter((u) => matchesAdminUserScope({ id: u.id, email: u.email, isDemo: u.is_demo }, scope))
       .filter((u) => !roleFilter || u.role === roleFilter)
       .filter((u) => {
         if (!searchLower) return true;
@@ -772,6 +859,7 @@ export async function listAdminUsers(params: {
         ) {
           planStatus = 'expired';
         }
+        const isDemo = isDemoOrTestUser({ id: row.id, email: row.email, isDemo: row.is_demo });
         return {
           id: row.id,
           memberNumber: toNullableInt(row.member_number),
@@ -789,11 +877,14 @@ export async function listAdminUsers(params: {
           isUnlimited,
           subscriptionSource: sub?.source ?? null,
           documentsCount: docCounts.get(row.id) ?? 0,
-          isTestAccount: isTestEmail(row.email),
+          isTestAccount: isDemo,
+          isDemo,
+          expiresAt: toIso(row.expires_at),
         };
       }),
       total: filtered.length,
-      includeTestAccounts: params.includeTestAccounts,
+      includeTestAccounts,
+      scope,
     };
   }
 
@@ -801,7 +892,7 @@ export async function listAdminUsers(params: {
   const searchLower = search.toLowerCase();
   const filtered = foundationStore.userRepo
     .listAll()
-    .filter((u) => params.includeTestAccounts || !isTestEmail(u.email))
+    .filter((u) => matchesAdminUserScope({ id: u.id, email: u.email, isDemo: u.isDemo }, scope))
     .filter((u) => !roleFilter || u.role === roleFilter)
     .filter((u) => {
       if (!searchLower) return true;
@@ -821,6 +912,7 @@ export async function listAdminUsers(params: {
       const planCode = memSub?.planCode ?? 'free';
       const planStatus = memSub?.planStatus ?? 'free';
       const isUnlimited = Boolean(memSub?.isUnlimited && planStatus === 'active' && planCode !== 'free');
+      const isDemo = isDemoOrTestUser({ id: u.id, email: u.email, isDemo: u.isDemo });
       return {
         id: u.id,
         memberNumber: u.memberNumber ?? null,
@@ -838,11 +930,14 @@ export async function listAdminUsers(params: {
         isUnlimited,
         subscriptionSource: planCode !== 'free' ? 'admin_grant' : null,
         documentsCount: foundationStore.documentRepo.listByOwner(u.id).length,
-        isTestAccount: isTestEmail(u.email),
+        isTestAccount: isDemo,
+        isDemo,
+        expiresAt: u.expiresAt ?? null,
       };
     }),
     total: filtered.length,
-    includeTestAccounts: params.includeTestAccounts,
+    includeTestAccounts,
+    scope,
   };
 }
 
@@ -1357,11 +1452,16 @@ export async function grantAdminUserSubscription(params: {
  * - courses: owner_id, topic, title
  */
 export async function getAdminAcademicTelemetry(
-  includeTestAccounts: boolean,
+  scopeOrIncludeTest: AdminAccountScope | boolean,
 ): Promise<AdminTelemetryOverview> {
+  const scope = resolveScopeFromInput(scopeOrIncludeTest);
+  const includeTestAccounts = scope !== 'real';
   const nowIso = new Date().toISOString();
 
   if (isDatabaseReady()) {
+    const includeIsDemoColumn = await hasUsersDemoColumnsInPg();
+    const scopeClauseU = buildUserScopeWhereClause(scope, 'u', { includeIsDemoColumn });
+
     const [
       telemetrySummaryRes,
       lessonSummaryRes,
@@ -1374,8 +1474,7 @@ export async function getAdminAcademicTelemetry(
         `SELECT COUNT(*) AS total_events
          FROM public.learning_telemetry_events t
          JOIN public.users u ON u.id = t.user_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'`,
-        [includeTestAccounts],
+         WHERE ${scopeClauseU}`,
       ),
       dbQuery<{
         total_lessons: string;
@@ -1388,8 +1487,7 @@ export async function getAdminAcademicTelemetry(
            AVG(lp.best_quiz_score_percent) FILTER (WHERE lp.best_quiz_score_percent IS NOT NULL) AS avg_quiz_score
          FROM public.lesson_progress lp
          JOIN public.users u ON u.id = lp.owner_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'`,
-        [includeTestAccounts],
+         WHERE ${scopeClauseU}`,
       ),
       dbQuery<{ discipline: string; doc_count: string }>(
         `SELECT
@@ -1397,11 +1495,10 @@ export async function getAdminAcademicTelemetry(
            COUNT(*) AS doc_count
          FROM public.documents d
          JOIN public.users u ON u.id = d.owner_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'
+         WHERE ${scopeClauseU}
          GROUP BY 1
          ORDER BY doc_count DESC, discipline ASC
          LIMIT 8`,
-        [includeTestAccounts],
       ),
       dbQuery<{ topic: string; course_count: string }>(
         `SELECT
@@ -1409,11 +1506,10 @@ export async function getAdminAcademicTelemetry(
            COUNT(*) AS course_count
          FROM public.courses c
          JOIN public.users u ON u.id = c.owner_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'
+         WHERE ${scopeClauseU}
          GROUP BY 1
          ORDER BY course_count DESC, topic ASC
          LIMIT 8`,
-        [includeTestAccounts],
       ),
       dbQuery<{ event_type: string; event_count: string }>(
         `SELECT
@@ -1421,11 +1517,10 @@ export async function getAdminAcademicTelemetry(
            COUNT(*) AS event_count
          FROM public.learning_telemetry_events t
          JOIN public.users u ON u.id = t.user_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'
+         WHERE ${scopeClauseU}
          GROUP BY t.event_type
          ORDER BY event_count DESC, t.event_type ASC
          LIMIT 10`,
-        [includeTestAccounts],
       ),
       dbQuery<{
         id: string;
@@ -1454,10 +1549,9 @@ export async function getAdminAcademicTelemetry(
          JOIN public.users u ON u.id = t.user_id
          LEFT JOIN public.courses c ON c.id = t.course_id
          LEFT JOIN public.course_lessons cl ON cl.id = t.lesson_id
-         WHERE $1::boolean OR LOWER(u.email) NOT LIKE '%@kudula.ao'
+         WHERE ${scopeClauseU}
          ORDER BY t.timestamp DESC
          LIMIT 50`,
-        [includeTestAccounts],
       ),
     ]);
 
@@ -1490,6 +1584,7 @@ export async function getAdminAcademicTelemetry(
 
     return {
       includeTestAccounts,
+      scope,
       totalEvents: toInt(telemetrySummaryRes.rows[0]?.total_events),
       totalLessonsTracked: toInt(lessonSummary?.total_lessons),
       completedLessonsCount: toInt(lessonSummary?.completed_lessons),
@@ -1510,10 +1605,12 @@ export async function getAdminAcademicTelemetry(
   if (supabaseCfg) {
     const [usersRows, docsRows, coursesRows, lessonsRows, progressRows, telemetryRows] =
       await Promise.all([
-        supabaseRestSelect<{ id: string; name: string; email: string }>(
-          supabaseCfg,
-          'users?select=id,name,email&limit=5000',
-        ),
+        supabaseRestSelectUsersWithOptionalDemo<{
+          id: string;
+          name: string;
+          email: string;
+          is_demo?: boolean | null;
+        }>(supabaseCfg, 'id,name,email', '&limit=5000'),
         supabaseRestSelect<{ owner_id: string; discipline?: string | null }>(
           supabaseCfg,
           'documents?select=owner_id,discipline&limit=10000',
@@ -1552,7 +1649,7 @@ export async function getAdminAcademicTelemetry(
     const userMap = new Map(usersRows.map((u) => [u.id, u]));
     const scopedUserIds = new Set(
       usersRows
-        .filter((u) => includeTestAccounts || !isTestEmail(u.email))
+        .filter((u) => matchesAdminUserScope({ id: u.id, email: u.email, isDemo: u.is_demo }, scope))
         .map((u) => u.id),
     );
     const courseMap = new Map(coursesRows.map((c) => [c.id, c.title]));
@@ -1590,6 +1687,7 @@ export async function getAdminAcademicTelemetry(
 
     return {
       includeTestAccounts,
+      scope,
       totalEvents: scopedEvents.length,
       totalLessonsTracked: scopedProgress.length,
       completedLessonsCount,
@@ -1630,6 +1728,7 @@ export async function getAdminAcademicTelemetry(
 
   return {
     includeTestAccounts,
+    scope,
     totalEvents: 0,
     totalLessonsTracked: 0,
     completedLessonsCount: 0,
@@ -1645,10 +1744,13 @@ export async function getAdminAcademicTelemetry(
 /**
  * Tab 4 — Investor-ready CSV export (UTF-8 BOM + strict CSV formula-injection escaping).
  */
-export async function buildAdminTelemetryCsv(includeTestAccounts: boolean): Promise<string> {
+export async function buildAdminTelemetryCsv(
+  scopeOrIncludeTest: AdminAccountScope | boolean,
+): Promise<string> {
+  const scope = resolveScopeFromInput(scopeOrIncludeTest);
   const [overview, telemetry] = await Promise.all([
-    getAdminOverviewMetrics(includeTestAccounts),
-    getAdminAcademicTelemetry(includeTestAccounts),
+    getAdminOverviewMetrics(scope),
+    getAdminAcademicTelemetry(scope),
   ]);
 
   const lines: string[] = [];
@@ -1660,9 +1762,11 @@ export async function buildAdminTelemetryCsv(includeTestAccounts: boolean): Prom
   pushRow(['Gerado em (UTC)', overview.generatedAt]);
   pushRow([
     'Âmbito de Contas',
-    includeTestAccounts
-      ? 'Todos os utilizadores (inclui @kudula.ao)'
-      : 'Apenas utilizadores reais (exclui @kudula.ao)',
+    scope === 'demo'
+      ? 'Apenas contas Demo / Teste'
+      : scope === 'all'
+        ? 'Todas as contas (reais + demo/teste)'
+        : 'Apenas contas reais (exclui demo/teste)',
   ]);
   pushRow([]);
 

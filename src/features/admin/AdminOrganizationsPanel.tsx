@@ -24,6 +24,7 @@ import {
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { useApp } from '@/src/stores/appContext';
 import type {
+  AdminAccountScope,
   AdminB2bHealthResponse,
   AdminGlobalVouchersResponse,
   AdminOrganizationRecord,
@@ -171,9 +172,13 @@ function deriveOrgStatus(org: AdminOrganizationRecord): Exclude<OrgStatusFilter,
 
 interface AdminOrganizationsPanelProps {
   refreshSignal?: number;
+  accountScope?: AdminAccountScope;
 }
 
-export function AdminOrganizationsPanel({ refreshSignal = 0 }: AdminOrganizationsPanelProps) {
+export function AdminOrganizationsPanel({
+  refreshSignal = 0,
+  accountScope = 'real',
+}: AdminOrganizationsPanelProps) {
   const { pushToast, enterAdminSupportMode } = useApp();
 
   const [subTab, setSubTab] = useState<B2bSubTab>('organizations');
@@ -204,8 +209,8 @@ export function AdminOrganizationsPanel({ refreshSignal = 0 }: AdminOrganization
     setError(null);
     try {
       const [orgRes, healthRes] = await Promise.all([
-        kudulaApi.listAdminOrganizations(),
-        kudulaApi.getAdminB2bHealth(),
+        kudulaApi.listAdminOrganizations(accountScope),
+        kudulaApi.getAdminB2bHealth(accountScope),
       ]);
       setOrganizations(orgRes.data.organizations);
       setHealth(healthRes.data);
@@ -219,7 +224,7 @@ export function AdminOrganizationsPanel({ refreshSignal = 0 }: AdminOrganization
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [accountScope]);
 
   const loadGlobalVouchers = useCallback(async () => {
     setVouchersLoading(true);
@@ -249,12 +254,12 @@ export function AdminOrganizationsPanel({ refreshSignal = 0 }: AdminOrganization
 
   const refreshHealthSilently = useCallback(async () => {
     try {
-      const res = await kudulaApi.getAdminB2bHealth();
+      const res = await kudulaApi.getAdminB2bHealth(accountScope);
       setHealth(res.data);
     } catch {
       // Non-blocking refresh
     }
-  }, []);
+  }, [accountScope]);
 
   const updateDraft = (orgId: string, patch: Partial<OrgRowDraft>) => {
     setDrafts((prev) => {

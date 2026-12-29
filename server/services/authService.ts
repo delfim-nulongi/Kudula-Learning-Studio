@@ -37,6 +37,7 @@ import { deleteUserAvatarFileByUrl } from './avatarService.ts';
 import { purgeAllUserDocumentFiles } from './documentService.ts';
 import { sendPasswordRecoveryEmail, sendWelcomeMemberPassEmail } from './emailService.ts';
 import { structuredLogger } from './logger.ts';
+import { shouldAutoMarkRegistrationAsDemoTest } from './demoDataClassifier.ts';
 import { createOrganizationForNewAdmin } from './institutionalService.ts';
 import { ensurePrepaidPlanNotExpired } from './monetizationService.ts';
 import {
@@ -260,6 +261,8 @@ export async function createFoundationSession(input?: {
     referredBy: null,
     referralsCount: 0,
     welcomeCardSeen: true,
+    isDemo: true,
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     createdAt: now,
   });
 
@@ -293,6 +296,7 @@ export async function registerAccount(input: {
   createOrganization?: boolean;
   organizationName?: string;
   organizationType?: OrgType;
+  e2eDemoHeader?: boolean;
 }): Promise<AuthSession> {
   if (input.termsAccepted !== true) {
     throw new ApiProblemError({
@@ -392,6 +396,11 @@ export async function registerAccount(input: {
       : {}),
   });
 
+  const demoMeta = shouldAutoMarkRegistrationAsDemoTest({
+    email: normalizedEmail,
+    e2eDemoHeader: input.e2eDemoHeader,
+  });
+
   const user: UserProfile = {
     id: newUserId,
     name: input.name.trim(),
@@ -421,6 +430,8 @@ export async function registerAccount(input: {
     referredBy: validReferrer?.referralCode ?? null,
     referralsCount: existing?.referralsCount ?? 0,
     welcomeCardSeen: false,
+    isDemo: demoMeta.isDemo,
+    expiresAt: demoMeta.expiresAt,
     createdAt: existing?.createdAt ?? now,
   };
 

@@ -192,7 +192,27 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
   });
 
   test.afterAll(async () => {
-    await context?.close();
+    const deleteTestAccount = async (token: string, label: string) => {
+      if (!token || !api) return;
+      try {
+        const res = await api.delete(`${baseUrl}/api/v1/users/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+          data: { password },
+        });
+        if (!res.ok() && res.status() !== 401 && res.status() !== 404) {
+          console.warn(`[G9 teardown] Falha ao remover ${label}: HTTP ${res.status()}`);
+        }
+      } catch (err) {
+        console.warn(`[G9 teardown] Erro ao remover ${label}:`, err);
+      }
+    };
+
+    try {
+      await deleteTestAccount(user2Token, user2Email);
+      await deleteTestAccount(user1Token, user1Email);
+    } finally {
+      await context?.close();
+    }
   });
 
   test('1. Identidade e Workspace: registo de conta real e carregamento do workspace pessoal', async () => {
@@ -213,7 +233,11 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
         const res = await fetch('/api/v1/auth/register', {
           method: 'POST',
           credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json', 'X-Kudula-Locale': 'pt-AO' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Kudula-Locale': 'pt-AO',
+            'X-Kudula-E2E-Demo': 'true',
+          },
           body: JSON.stringify({
             name: 'Estudante Golden Path',
             email,
@@ -235,6 +259,8 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
     const session = regResult.json.data;
     expect(session.token).toBeTruthy();
     expect(session.user.email).toBe(user1Email.toLowerCase());
+    expect(session.user.isDemo).toBe(true);
+    expect(session.user.expiresAt).toBeTruthy();
     expect(session.user.termsAcceptedAt).toBeTruthy();
     expect(session.user.termsVersion).toBe('1.0');
     user1Token = session.token;
@@ -701,6 +727,9 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
   test('6. Isolamento Anti-IDOR: 2.o utilizador recebe 403 ou 404 em todos os recursos do 1.o utilizador', async () => {
     // Register User 2 with a distinct Bearer token (explicit Bearer overrides any cookie)
     const reg2Res = await api.post(`${baseUrl}/api/v1/auth/register`, {
+      headers: {
+        'X-Kudula-E2E-Demo': 'true',
+      },
       data: {
         name: 'Utilizador Externo Anti-IDOR',
         email: user2Email,
@@ -713,8 +742,11 @@ test.describe.serial('Quality Gate G9 — Golden Path E2E', () => {
       },
     });
     expect(reg2Res.status()).toBe(201);
-    user2Token = ((await reg2Res.json()) as ApiEnvelope<{ token: string }>).data.token;
+    const reg2Data = ((await reg2Res.json()) as ApiEnvelope<{ token: string; user: { isDemo?: boolean; expiresAt?: string | null } }>).data;
+    user2Token = reg2Data.token;
     expect(user2Token).toBeTruthy();
+    expect(reg2Data.user.isDemo).toBe(true);
+    expect(reg2Data.user.expiresAt).toBeTruthy();
 
     // Create a chunked upload session & an async task owned by User 1 to test Anti-IDOR on those too
     const uploadInit1 = await api.post(`${baseUrl}/api/v1/documents/uploads/init`, {

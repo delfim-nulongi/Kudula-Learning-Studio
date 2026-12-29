@@ -103,14 +103,16 @@ async function parsePostgrestError(response: Response): Promise<PostgrestErrorBo
   }
 }
 
-function isMissingOnboardingColumnError(errBody: PostgrestErrorBody): boolean {
+function isMissingOptionalUserColumnError(errBody: PostgrestErrorBody): boolean {
   const code = (errBody.code ?? '').toUpperCase();
   const combined = `${errBody.message ?? ''} ${errBody.details ?? ''} ${errBody.hint ?? ''}`.toLowerCase();
   if (code === 'PGRST204' || code === '42703') {
     return (
       combined.includes('onboarding_completed') ||
       combined.includes('onboarding_step') ||
-      combined.includes('onboarding_data')
+      combined.includes('onboarding_data') ||
+      combined.includes('is_demo') ||
+      combined.includes('expires_at')
     );
   }
   return false;
@@ -253,6 +255,8 @@ async function persistViaSupabaseRest(
     referred_by: user.referredBy ?? null,
     referrals_count: Math.max(0, user.referralsCount ?? 0),
     welcome_card_seen: Boolean(user.welcomeCardSeen),
+    ...(user.isDemo ? { is_demo: true } : {}),
+    ...(user.expiresAt ? { expires_at: user.expiresAt } : {}),
     created_at: user.createdAt,
     updated_at: user.createdAt,
   };
@@ -268,19 +272,41 @@ async function persistViaSupabaseRest(
 
   if (!userInsertRes.ok) {
     const initialErr = await parsePostgrestError(userInsertRes);
-    if (isMissingOnboardingColumnError(initialErr)) {
-      structuredLogger.warn('auth.register.supabase_onboarding_columns_pending_migration', {
+    if (isMissingOptionalUserColumnError(initialErr)) {
+      structuredLogger.warn('auth.register.supabase_optional_columns_pending_migration', {
         meta: { userId: user.id, code: initialErr.code, message: initialErr.message },
       });
       const fallbackPayload = { ...userRowPayload };
-      delete fallbackPayload.onboarding_completed;
-      delete fallbackPayload.onboarding_step;
-      delete fallbackPayload.onboarding_data;
+      const combined = `${initialErr.message ?? ''} ${initialErr.details ?? ''}`.toLowerCase();
+      if (combined.includes('is_demo') || combined.includes('expires_at')) {
+        delete fallbackPayload.is_demo;
+        delete fallbackPayload.expires_at;
+      }
+      if (combined.includes('onboarding_')) {
+        delete fallbackPayload.onboarding_completed;
+        delete fallbackPayload.onboarding_step;
+        delete fallbackPayload.onboarding_data;
+      }
       userInsertRes = await fetch(`${baseRest}/users`, {
         method: 'POST',
         headers: buildSupabaseHeaders(cfg.serviceRoleKey, 'return=representation'),
         body: JSON.stringify(fallbackPayload),
       });
+      if (!userInsertRes.ok) {
+        const secondErr = await parsePostgrestError(userInsertRes);
+        if (isMissingOptionalUserColumnError(secondErr)) {
+          delete fallbackPayload.is_demo;
+          delete fallbackPayload.expires_at;
+          delete fallbackPayload.onboarding_completed;
+          delete fallbackPayload.onboarding_step;
+          delete fallbackPayload.onboarding_data;
+          userInsertRes = await fetch(`${baseRest}/users`, {
+            method: 'POST',
+            headers: buildSupabaseHeaders(cfg.serviceRoleKey, 'return=representation'),
+            body: JSON.stringify(fallbackPayload),
+          });
+        }
+      }
     } else {
       structuredLogger.error('auth.register.supabase_users_insert_failed', {
         meta: {
@@ -461,50 +487,156 @@ async function persistViaPostgresTransaction(
         user.onboardingData,
       );
 
-      const userInsert = await client.query<{ member_number: number }>(
-        `INSERT INTO public.users (
-           id, email, phone, name, role, profile_type, institution, course_or_focus,
-           avatar_url, email_avatar_url, preferences, safety_profile,
-           onboarding, onboarding_completed, onboarding_step, onboarding_data,
-           terms_accepted_at, terms_version,
-           member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
-           created_at, updated_at
-         ) VALUES (
-           $1, $2, $3, $4, $5, $6, $7, $8,
-           $9, $10, $11::jsonb, $12::jsonb,
-           $13::jsonb, $14, $15, $16::jsonb,
-           $17::timestamptz, $18,
-           $19, $20, $21, $22, $23,
-           $24::timestamptz, NOW()
-         )
-         RETURNING member_number`,
-        [
-          user.id,
-          user.email,
-          user.phone ?? null,
-          user.name,
-          user.role,
-          user.profileType,
-          user.institution,
-          user.courseOrFocus ?? null,
-          user.avatarUrl ?? null,
-          user.emailAvatarUrl ?? null,
-          JSON.stringify(user.preferences),
-          JSON.stringify(user.safetyProfile),
-          JSON.stringify(derivedOnboarding.onboarding),
-          derivedOnboarding.onboardingCompleted,
-          derivedOnboarding.onboardingStep,
-          JSON.stringify(derivedOnboarding.onboardingData),
-          user.termsAcceptedAt ?? null,
-          user.termsVersion ?? null,
-          user.memberNumber,
-          user.referralCode,
-          user.referredBy ?? null,
-          Math.max(0, user.referralsCount ?? 0),
-          Boolean(user.welcomeCardSeen),
-          user.createdAt,
-        ],
-      );
+      let userInsert: { rows: Array<{ member_number: number }> };
+      if (user.isDemo || user.expiresAt) {
+        await client.query('SAVEPOINT sp_user_insert_demo');
+        try {
+          userInsert = await client.query<{ member_number: number }>(
+            `INSERT INTO public.users (
+               id, email, phone, name, role, profile_type, institution, course_or_focus,
+               avatar_url, email_avatar_url, preferences, safety_profile,
+               onboarding, onboarding_completed, onboarding_step, onboarding_data,
+               terms_accepted_at, terms_version,
+               member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
+               is_demo, expires_at,
+               created_at, updated_at
+             ) VALUES (
+               $1, $2, $3, $4, $5, $6, $7, $8,
+               $9, $10, $11::jsonb, $12::jsonb,
+               $13::jsonb, $14, $15, $16::jsonb,
+               $17::timestamptz, $18,
+               $19, $20, $21, $22, $23,
+               $24, $25::timestamptz,
+               $26::timestamptz, NOW()
+             )
+             RETURNING member_number`,
+            [
+              user.id,
+              user.email,
+              user.phone ?? null,
+              user.name,
+              user.role,
+              user.profileType,
+              user.institution,
+              user.courseOrFocus ?? null,
+              user.avatarUrl ?? null,
+              user.emailAvatarUrl ?? null,
+              JSON.stringify(user.preferences),
+              JSON.stringify(user.safetyProfile),
+              JSON.stringify(derivedOnboarding.onboarding),
+              derivedOnboarding.onboardingCompleted,
+              derivedOnboarding.onboardingStep,
+              JSON.stringify(derivedOnboarding.onboardingData),
+              user.termsAcceptedAt ?? null,
+              user.termsVersion ?? null,
+              user.memberNumber,
+              user.referralCode,
+              user.referredBy ?? null,
+              Math.max(0, user.referralsCount ?? 0),
+              Boolean(user.welcomeCardSeen),
+              Boolean(user.isDemo),
+              user.expiresAt ?? null,
+              user.createdAt,
+            ],
+          );
+          await client.query('RELEASE SAVEPOINT sp_user_insert_demo');
+        } catch (demoErr) {
+          const pgErr = demoErr as { code?: string };
+          if (pgErr.code !== '42703') {
+            throw demoErr;
+          }
+          await client.query('ROLLBACK TO SAVEPOINT sp_user_insert_demo');
+          userInsert = await client.query<{ member_number: number }>(
+            `INSERT INTO public.users (
+               id, email, phone, name, role, profile_type, institution, course_or_focus,
+               avatar_url, email_avatar_url, preferences, safety_profile,
+               onboarding, onboarding_completed, onboarding_step, onboarding_data,
+               terms_accepted_at, terms_version,
+               member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
+               created_at, updated_at
+             ) VALUES (
+               $1, $2, $3, $4, $5, $6, $7, $8,
+               $9, $10, $11::jsonb, $12::jsonb,
+               $13::jsonb, $14, $15, $16::jsonb,
+               $17::timestamptz, $18,
+               $19, $20, $21, $22, $23,
+               $24::timestamptz, NOW()
+             )
+             RETURNING member_number`,
+            [
+              user.id,
+              user.email,
+              user.phone ?? null,
+              user.name,
+              user.role,
+              user.profileType,
+              user.institution,
+              user.courseOrFocus ?? null,
+              user.avatarUrl ?? null,
+              user.emailAvatarUrl ?? null,
+              JSON.stringify(user.preferences),
+              JSON.stringify(user.safetyProfile),
+              JSON.stringify(derivedOnboarding.onboarding),
+              derivedOnboarding.onboardingCompleted,
+              derivedOnboarding.onboardingStep,
+              JSON.stringify(derivedOnboarding.onboardingData),
+              user.termsAcceptedAt ?? null,
+              user.termsVersion ?? null,
+              user.memberNumber,
+              user.referralCode,
+              user.referredBy ?? null,
+              Math.max(0, user.referralsCount ?? 0),
+              Boolean(user.welcomeCardSeen),
+              user.createdAt,
+            ],
+          );
+        }
+      } else {
+        userInsert = await client.query<{ member_number: number }>(
+          `INSERT INTO public.users (
+             id, email, phone, name, role, profile_type, institution, course_or_focus,
+             avatar_url, email_avatar_url, preferences, safety_profile,
+             onboarding, onboarding_completed, onboarding_step, onboarding_data,
+             terms_accepted_at, terms_version,
+             member_number, referral_code, referred_by, referrals_count, welcome_card_seen,
+             created_at, updated_at
+           ) VALUES (
+             $1, $2, $3, $4, $5, $6, $7, $8,
+             $9, $10, $11::jsonb, $12::jsonb,
+             $13::jsonb, $14, $15, $16::jsonb,
+             $17::timestamptz, $18,
+             $19, $20, $21, $22, $23,
+             $24::timestamptz, NOW()
+           )
+           RETURNING member_number`,
+          [
+            user.id,
+            user.email,
+            user.phone ?? null,
+            user.name,
+            user.role,
+            user.profileType,
+            user.institution,
+            user.courseOrFocus ?? null,
+            user.avatarUrl ?? null,
+            user.emailAvatarUrl ?? null,
+            JSON.stringify(user.preferences),
+            JSON.stringify(user.safetyProfile),
+            JSON.stringify(derivedOnboarding.onboarding),
+            derivedOnboarding.onboardingCompleted,
+            derivedOnboarding.onboardingStep,
+            JSON.stringify(derivedOnboarding.onboardingData),
+            user.termsAcceptedAt ?? null,
+            user.termsVersion ?? null,
+            user.memberNumber,
+            user.referralCode,
+            user.referredBy ?? null,
+            Math.max(0, user.referralsCount ?? 0),
+            Boolean(user.welcomeCardSeen),
+            user.createdAt,
+          ],
+        );
+      }
 
       await client.query(
         `INSERT INTO public.user_credentials (user_id, password_hash, password_history, updated_at)
@@ -665,6 +797,8 @@ interface RawDbUserRow {
   referred_by?: string | null;
   referrals_count?: number | string | null;
   welcome_card_seen?: boolean | null;
+  is_demo?: boolean | null;
+  expires_at?: Date | string | null;
   created_at?: Date | string | null;
 }
 
@@ -763,6 +897,8 @@ function mapRawUserRowToProfile(row: RawDbUserRow): UserProfile {
     referredBy: row.referred_by ?? null,
     referralsCount: Math.max(0, Number(row.referrals_count) || 0),
     welcomeCardSeen: typeof row.welcome_card_seen === 'boolean' ? row.welcome_card_seen : false,
+    isDemo: typeof row.is_demo === 'boolean' ? row.is_demo : undefined,
+    expiresAt: row.expires_at ? toIsoStringSafe(row.expires_at) : null,
     createdAt: toIsoStringSafe(row.created_at),
   };
 }
@@ -1366,7 +1502,7 @@ export async function persistUserOnboardingToSupabaseOrPostgres(
 
       if (!res.ok) {
         const errBody = await parsePostgrestError(res);
-        if (isMissingOnboardingColumnError(errBody)) {
+        if (isMissingOptionalUserColumnError(errBody)) {
           structuredLogger.warn('onboarding.supabase_columns_pending_migration', {
             userId: user.id,
             meta: { code: errBody.code, message: errBody.message },
@@ -1614,7 +1750,17 @@ export async function deleteUserFromSupabaseRest(userId: string): Promise<void> 
   if (!supabaseCfg) return;
   const baseRest = `${supabaseCfg.url}/rest/v1`;
   const headers = buildSupabaseHeaders(supabaseCfg.serviceRoleKey, 'return=minimal');
-  await fetch(`${baseRest}/users?id=eq.${encodeURIComponent(userId)}`, {
+  const encodedId = encodeURIComponent(userId);
+  // Delete FK RESTRICT / non-cascading dependent records first so user erasure always succeeds
+  await fetch(`${baseRest}/missions?created_by=eq.${encodedId}`, {
+    method: 'DELETE',
+    headers,
+  }).catch(() => {});
+  await fetch(`${baseRest}/organization_members?user_id=eq.${encodedId}`, {
+    method: 'DELETE',
+    headers,
+  }).catch(() => {});
+  await fetch(`${baseRest}/users?id=eq.${encodedId}`, {
     method: 'DELETE',
     headers,
   }).catch(() => {});

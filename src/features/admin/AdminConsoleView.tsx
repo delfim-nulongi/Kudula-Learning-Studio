@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  FlaskConical,
   Gift,
   Infinity as InfinityIcon,
   RefreshCw,
@@ -27,6 +28,8 @@ import {
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import { useApp } from '@/src/stores/appContext';
 import type {
+  AdminAccountScope,
+  AdminOrganizationRecord,
   AdminOverviewMetrics,
   AdminPaymentProofRecord,
   AdminSubscriptionDuration,
@@ -39,7 +42,39 @@ import type {
 } from '@/src/types/contracts';
 import { AdminOrganizationsPanel } from './AdminOrganizationsPanel';
 
-type AdminTabId = 'overview' | 'payments' | 'users' | 'organizations' | 'telemetry';
+type AdminTabId = 'overview' | 'payments' | 'users' | 'organizations' | 'telemetry' | 'demo';
+
+const FRONTEND_DEMO_DOMAINS = [
+  '@kudula.ao',
+  '@demo.kudula.ao',
+  '@test.kudula.ao',
+  '@preview.kudula.local',
+  '@twtwins.ao',
+  '@fec.uan.ao',
+  '@estudante.uan.ao',
+];
+
+const FRONTEND_LEGACY_DEMO_EMAILS = new Set([
+  'reitoria@uan.ao',
+  'coordenador.financas@uan.ao',
+  'orientador.financas@uan.ao',
+  'claudia.ndala@uan.ao',
+  'mateus.kiala@uan.ao',
+  'diag@kudula.ao',
+]);
+
+function isDemoOrTestClientAccount(email: string, userId?: string): boolean {
+  const idLower = (userId ?? '').trim().toLowerCase();
+  if (idLower.startsWith('usr_uan_') || idLower.startsWith('usr_tw_')) {
+    return true;
+  }
+  const emailLower = (email ?? '').trim().toLowerCase();
+  if (!emailLower) return false;
+  if (FRONTEND_LEGACY_DEMO_EMAILS.has(emailLower)) return true;
+  if (FRONTEND_DEMO_DOMAINS.some((d) => emailLower.endsWith(d))) return true;
+  if (/^(g9\.student|smoke\.verify|compliance_|gestor\.\d+@)/i.test(emailLower)) return true;
+  return false;
+}
 
 const USERS_PAGE_SIZE = 25;
 
@@ -276,7 +311,7 @@ export function AdminConsoleView() {
   const { user, navigate, pushToast } = useApp();
 
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
-  const [includeTestAccounts, setIncludeTestAccounts] = useState(false);
+  const [accountScope, setAccountScope] = useState<AdminAccountScope>('real');
 
   // Tab 1 — Overview
   const [overview, setOverview] = useState<AdminOverviewMetrics | null>(null);
@@ -322,6 +357,14 @@ export function AdminConsoleView() {
   const [telemetryError, setTelemetryError] = useState<string | null>(null);
   const [exportingCsv, setExportingCsv] = useState(false);
 
+  // Tab 6 — Dedicated Contas Demo / Teste (isolated from real KPIs)
+  const [demoUsers, setDemoUsers] = useState<AdminUserRecord[]>([]);
+  const [demoUsersTotal, setDemoUsersTotal] = useState(0);
+  const [demoOrgs, setDemoOrgs] = useState<AdminOrganizationRecord[]>([]);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [demoSearch, setDemoSearch] = useState('');
+
   // Security guard: immediately redirect non-admin callers to main Workspace
   useEffect(() => {
     if (user && user.role !== 'admin') {
@@ -352,14 +395,14 @@ export function AdminConsoleView() {
     setOverviewLoading(true);
     setOverviewError(null);
     try {
-      const res = await kudulaApi.getAdminOverview(includeTestAccounts);
+      const res = await kudulaApi.getAdminOverview(accountScope);
       setOverview(res.data);
     } catch (err) {
       setOverviewError(extractErrorMessage(err, 'Não foi possível carregar as métricas gerais.'));
     } finally {
       setOverviewLoading(false);
     }
-  }, [includeTestAccounts]);
+  }, [accountScope]);
 
   const loadProofs = useCallback(async () => {
     setProofsLoading(true);
@@ -382,7 +425,7 @@ export function AdminConsoleView() {
       const res = await kudulaApi.listAdminUsers({
         search: debouncedUserSearch || undefined,
         role: userRoleFilter,
-        includeTest: includeTestAccounts,
+        scope: accountScope,
         limit: USERS_PAGE_SIZE,
         offset,
       });
@@ -393,13 +436,13 @@ export function AdminConsoleView() {
     } finally {
       setUsersLoading(false);
     }
-  }, [debouncedUserSearch, userRoleFilter, includeTestAccounts, usersPage]);
+  }, [debouncedUserSearch, userRoleFilter, accountScope, usersPage]);
 
   const loadTelemetry = useCallback(async () => {
     setTelemetryLoading(true);
     setTelemetryError(null);
     try {
-      const res = await kudulaApi.getAdminTelemetry(includeTestAccounts);
+      const res = await kudulaApi.getAdminTelemetry(accountScope);
       setTelemetry(res.data);
     } catch (err) {
       setTelemetryError(
@@ -408,7 +451,32 @@ export function AdminConsoleView() {
     } finally {
       setTelemetryLoading(false);
     }
-  }, [includeTestAccounts]);
+  }, [accountScope]);
+
+  const loadDemoData = useCallback(async () => {
+    setDemoLoading(true);
+    setDemoError(null);
+    try {
+      const [usersRes, orgsRes] = await Promise.all([
+        kudulaApi.listAdminUsers({
+          search: demoSearch.trim() || undefined,
+          scope: 'demo',
+          limit: 100,
+          offset: 0,
+        }),
+        kudulaApi.listAdminOrganizations('demo'),
+      ]);
+      setDemoUsers(usersRes.data.items);
+      setDemoUsersTotal(usersRes.data.total);
+      setDemoOrgs(orgsRes.data.organizations);
+    } catch (err) {
+      setDemoError(
+        extractErrorMessage(err, 'Não foi possível carregar as contas e organizações demo/teste.'),
+      );
+    } finally {
+      setDemoLoading(false);
+    }
+  }, [demoSearch]);
 
   // Initial & scope-change fetches
   useEffect(() => {
@@ -431,6 +499,11 @@ export function AdminConsoleView() {
     loadTelemetry();
   }, [user?.role, activeTab, loadTelemetry]);
 
+  useEffect(() => {
+    if (user?.role !== 'admin' || activeTab !== 'demo') return;
+    loadDemoData();
+  }, [user?.role, activeTab, loadDemoData]);
+
   const [orgsRefreshSignal, setOrgsRefreshSignal] = useState(0);
 
   const handleRefreshActive = useCallback(() => {
@@ -439,7 +512,8 @@ export function AdminConsoleView() {
     if (activeTab === 'users') loadUsers();
     if (activeTab === 'organizations') setOrgsRefreshSignal((n) => n + 1);
     if (activeTab === 'telemetry') loadTelemetry();
-  }, [activeTab, loadOverview, loadProofs, loadUsers, loadTelemetry]);
+    if (activeTab === 'demo') loadDemoData();
+  }, [activeTab, loadOverview, loadProofs, loadUsers, loadTelemetry, loadDemoData]);
 
   const handleApproveProof = useCallback(
     async (proof: AdminPaymentProofRecord) => {
@@ -661,7 +735,7 @@ export function AdminConsoleView() {
   const handleExportCsv = useCallback(async () => {
     setExportingCsv(true);
     try {
-      await kudulaApi.downloadAdminTelemetryCsv(includeTestAccounts);
+      await kudulaApi.downloadAdminTelemetryCsv(accountScope);
       pushToast({
         tone: 'success',
         title: 'Relatório CSV exportado',
@@ -676,14 +750,14 @@ export function AdminConsoleView() {
     } finally {
       setExportingCsv(false);
     }
-  }, [includeTestAccounts, pushToast]);
+  }, [accountScope, pushToast]);
 
   const filteredProofs = useMemo(() => {
     const q = proofSearch.trim().toLowerCase();
     return proofs.filter((item) => {
-      if (!includeTestAccounts && item.userEmail.toLowerCase().endsWith('@kudula.ao')) {
-        return false;
-      }
+      const isDemo = isDemoOrTestClientAccount(item.userEmail, item.userId);
+      if (accountScope === 'real' && isDemo) return false;
+      if (accountScope === 'demo' && !isDemo) return false;
       if (!q) return true;
       return (
         item.userName.toLowerCase().includes(q) ||
@@ -692,7 +766,7 @@ export function AdminConsoleView() {
         item.planName.toLowerCase().includes(q)
       );
     });
-  }, [proofs, proofSearch, includeTestAccounts]);
+  }, [proofs, proofSearch, accountScope]);
 
   if (!user || user.role !== 'admin') {
     return null;
@@ -719,6 +793,12 @@ export function AdminConsoleView() {
     { id: 'users', label: 'Utilizadores & Roles', icon: <Users className="h-4 w-4" /> },
     { id: 'organizations', label: 'Organizações & B2B', icon: <Building2 className="h-4 w-4" /> },
     { id: 'telemetry', label: 'Telemetria Académica', icon: <Activity className="h-4 w-4" /> },
+    {
+      id: 'demo',
+      label: 'Contas Demo / Teste',
+      icon: <FlaskConical className="h-4 w-4" />,
+      count: overview?.testUsersCount ?? 0,
+    },
   ];
 
   return (
@@ -741,7 +821,7 @@ export function AdminConsoleView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Real vs Test account scope toggle */}
+          {/* Real vs Demo/Test account scope toggle */}
           <div
             role="group"
             aria-label="Âmbito de utilizadores"
@@ -750,11 +830,12 @@ export function AdminConsoleView() {
             <button
               type="button"
               onClick={() => {
-                setIncludeTestAccounts(false);
+                setAccountScope('real');
                 setUsersPage(1);
+                if (activeTab === 'demo') setActiveTab('overview');
               }}
               className={`rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
-                !includeTestAccounts
+                accountScope === 'real' && activeTab !== 'demo'
                   ? 'bg-[var(--color-action-primary)] text-white'
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
@@ -764,16 +845,30 @@ export function AdminConsoleView() {
             <button
               type="button"
               onClick={() => {
-                setIncludeTestAccounts(true);
-                setUsersPage(1);
+                setActiveTab('demo');
               }}
               className={`rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
-                includeTestAccounts
+                activeTab === 'demo' || accountScope === 'demo'
+                  ? 'bg-amber-600 text-white'
+                  : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              Contas Demo / Teste
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAccountScope('all');
+                setUsersPage(1);
+                if (activeTab === 'demo') setActiveTab('users');
+              }}
+              className={`rounded-md px-2.5 py-1.5 font-medium transition-colors cursor-pointer ${
+                accountScope === 'all' && activeTab !== 'demo'
                   ? 'bg-[var(--color-action-primary)] text-white'
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
-              Incluir @kudula.ao
+              Todas
             </button>
           </div>
 
@@ -797,7 +892,7 @@ export function AdminConsoleView() {
         </div>
       </div>
 
-      {/* 4-Tab Navigation Bar */}
+      {/* Navigation Bar */}
       <nav
         aria-label="Secções do Admin Console"
         className="mt-4 flex items-center gap-1 overflow-x-auto border-b border-[var(--color-border-default)]"
@@ -845,7 +940,7 @@ export function AdminConsoleView() {
               value={overviewLoading ? '—' : formatNumber(overview?.totalUsers ?? 0)}
               subline={
                 overview
-                  ? `+${formatNumber(overview.newUsersLast7Days)} últimos 7 dias · ${formatNumber(overview.testUsersCount)} contas @kudula.ao`
+                  ? `+${formatNumber(overview.newUsersLast7Days)} últimos 7 dias · ${formatNumber(overview.testUsersCount)} demo/teste isoladas`
                   : 'A carregar public.users...'
               }
               icon={<Users className="h-4 w-4 text-[var(--color-text-muted)]" />}
@@ -957,7 +1052,7 @@ export function AdminConsoleView() {
                 Novos Registos — Últimos 7 Dias
               </h2>
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                Crescimento diário em public.users ({includeTestAccounts ? 'todas as contas' : 'contas reais'}).
+                Crescimento diário em public.users ({accountScope === 'all' ? 'todas as contas' : accountScope === 'demo' ? 'contas demo/teste' : 'contas reais'}).
               </p>
 
               <div className="mt-4 space-y-2.5">
@@ -1770,7 +1865,193 @@ export function AdminConsoleView() {
       {/* TAB 5 — ORGANIZAÇÕES / PILOTOS (CONTROLO MANUAL DE LUGARES & PRAZO) */}
       {/* =================================================================== */}
       {activeTab === 'organizations' && (
-        <AdminOrganizationsPanel refreshSignal={orgsRefreshSignal} />
+        <AdminOrganizationsPanel
+          refreshSignal={orgsRefreshSignal}
+          accountScope={accountScope}
+        />
+      )}
+
+      {/* =================================================================== */}
+      {/* TAB 6 — CONTAS DEMO / TESTE (ISOLADAS DOS KPIS REAIS)               */}
+      {/* =================================================================== */}
+      {activeTab === 'demo' && (
+        <section className="mt-6 space-y-6">
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 font-semibold text-sm">
+                <FlaskConical className="h-4 w-4 shrink-0" />
+                <span>Ambiente Isolado — Contas Demo &amp; Testes Automáticos</span>
+              </div>
+              <p className="text-[var(--color-text-secondary)]">
+                Estes registos (organizações fictícias, contas seed <code>usr_uan_*</code> / <code>@twtwins.ao</code> e contas E2E/G9 com TTL automático de 24h) estão excluídos dos KPIs reais em &ldquo;Contas reais&rdquo;.
+              </p>
+            </div>
+            <div className="relative shrink-0">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-muted)]" />
+              <input
+                type="search"
+                value={demoSearch}
+                onChange={(e) => setDemoSearch(e.target.value)}
+                placeholder="Filtrar contas demo..."
+                className="h-9 w-56 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] pl-8 pr-3 text-xs text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {demoError && (
+            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-300">
+              {demoError}
+            </div>
+          )}
+
+          {/* Demo Organizations */}
+          <div className="overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
+            <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-4 py-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+                  Organizações Demo ({formatNumber(demoOrgs.length)})
+                </h2>
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Instituições fictícias usadas em demonstrações e testes (excluídas dos KPIs B2B reais).
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/50 text-[var(--color-text-muted)]">
+                    <th className="px-4 py-2.5 font-medium">Organização</th>
+                    <th className="px-3 py-2.5 font-medium">Tipo / Plano</th>
+                    <th className="px-3 py-2.5 font-medium">Lugares</th>
+                    <th className="px-3 py-2.5 font-medium">Expiração TTL</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Estado</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border-default)]">
+                  {demoLoading ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
+                        A carregar organizações demo...
+                      </td>
+                    </tr>
+                  ) : demoOrgs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
+                        Nenhuma organização demo encontrada.
+                      </td>
+                    </tr>
+                  ) : (
+                    demoOrgs.map((org) => (
+                      <tr key={org.id} className="hover:bg-[var(--color-bg-subtle)]/35">
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2 font-semibold text-[var(--color-text-primary)]">
+                            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                              DEMO
+                            </span>
+                            <span>{org.name}</span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                            {org.slug} · {org.id}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-[var(--color-text-secondary)]">
+                          {org.orgType} · <span className="font-mono">{org.planTier}</span>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--color-text-primary)]">
+                          {org.activeSeatsCount} / {org.maxSeats}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                          {org.expiresAt ? formatDateTime(org.expiresAt) : 'Persistente (seed)'}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <span
+                            className={`font-medium ${
+                              org.isActive
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-[var(--color-text-muted)]'
+                            }`}
+                          >
+                            {org.isActive ? 'Activa' : 'Pausada'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Demo & Automated Test Users */}
+          <div className="overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)]">
+            <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-4 py-3">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+                  Utilizadores Demo &amp; Teste ({formatNumber(demoUsersTotal)})
+                </h2>
+                <p className="text-xs text-[var(--color-text-muted)]">
+                  Contas com <code>is_demo = true</code>, IDs <code>usr_uan_*</code>/<code>usr_tw_*</code>, domínios <code>@kudula.ao</code> / <code>@demo.kudula.ao</code> / <code>@test.kudula.ao</code> / <code>@twtwins.ao</code> e scripts <code>gestor.&lt;n&gt;@</code>.
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--color-border-default)] bg-[var(--color-bg-subtle)]/50 text-[var(--color-text-muted)]">
+                    <th className="px-4 py-2.5 font-medium">Utilizador / ID</th>
+                    <th className="px-3 py-2.5 font-medium">E-mail</th>
+                    <th className="px-3 py-2.5 font-medium">Perfil</th>
+                    <th className="px-3 py-2.5 font-medium">Criado em</th>
+                    <th className="px-4 py-2.5 font-medium text-right">TTL / Expiração</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border-default)]">
+                  {demoLoading ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
+                        A carregar utilizadores demo e de teste...
+                      </td>
+                    </tr>
+                  ) : demoUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
+                        Nenhuma conta demo ou de teste encontrada.
+                      </td>
+                    </tr>
+                  ) : (
+                    demoUsers.map((row) => (
+                      <tr key={row.id} className="hover:bg-[var(--color-bg-subtle)]/35">
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-2 font-semibold text-[var(--color-text-primary)]">
+                            <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                              DEMO/TESTE
+                            </span>
+                            <span>{row.name}</span>
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                            {row.id}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-[var(--color-text-secondary)]">
+                          {row.email}
+                        </td>
+                        <td className="px-3 py-2.5 text-[var(--color-text-secondary)]">
+                          {row.role}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-[11px] text-[var(--color-text-muted)]">
+                          {formatDateTime(row.createdAt)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-[11px] text-[var(--color-text-muted)]">
+                          {row.expiresAt ? formatDateTime(row.expiresAt) : 'Sem TTL'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Payment Proof Receipt Inline Viewer Modal */}

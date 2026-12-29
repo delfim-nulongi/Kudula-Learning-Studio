@@ -370,6 +370,8 @@ export interface UserProfile {
   referredBy?: string | null;
   referralsCount?: number;
   welcomeCardSeen?: boolean;
+  isDemo?: boolean;
+  expiresAt?: string | null;
   createdAt: string;
 }
 
@@ -2553,8 +2555,11 @@ export interface AdminDailySignupPoint {
   count: number;
 }
 
+export type AdminAccountScope = 'real' | 'demo' | 'all';
+
 export interface AdminOverviewMetrics {
   includeTestAccounts: boolean;
+  scope?: AdminAccountScope;
   totalUsers: number;
   realUsersCount: number;
   testUsersCount: number;
@@ -2609,12 +2614,15 @@ export interface AdminUserRecord {
   subscriptionSource: string | null;
   documentsCount: number;
   isTestAccount: boolean;
+  isDemo?: boolean;
+  expiresAt?: string | null;
 }
 
 export interface AdminUsersListResponse {
   items: AdminUserRecord[];
   total: number;
   includeTestAccounts: boolean;
+  scope?: AdminAccountScope;
 }
 
 export interface AdminDisciplineStat {
@@ -2638,6 +2646,7 @@ export interface AdminTelemetryEventRow {
 
 export interface AdminTelemetryOverview {
   includeTestAccounts: boolean;
+  scope?: AdminAccountScope;
   totalEvents: number;
   totalLessonsTracked: number;
   completedLessonsCount: number;
@@ -3409,12 +3418,17 @@ export interface AdminOrganizationRecord {
   pilotLimits: PilotLimitsConfig;
   pilotUsage?: PilotUsageSnapshot;
   isActive: boolean;
+  isDemo?: boolean;
+  expiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface AdminOrganizationsListResponse {
   organizations: AdminOrganizationRecord[];
+  realCount?: number;
+  demoCount?: number;
+  scope?: AdminAccountScope;
   generatedAt: string;
 }
 

@@ -3398,6 +3398,15 @@ class PostgresFoundationStore {
     // 1. Purge PostgreSQL atomically first (if connected)
     if (isDatabaseReady()) {
       await withDbTransaction(async (client) => {
+        // Guard optional institutional tables (`missions.created_by` has ON DELETE RESTRICT)
+        await client.query('SAVEPOINT sp_purge_institutional');
+        try {
+          await client.query(`DELETE FROM missions WHERE created_by = $1`, [userId]);
+          await client.query(`DELETE FROM organization_members WHERE user_id = $1`, [userId]);
+          await client.query('RELEASE SAVEPOINT sp_purge_institutional');
+        } catch {
+          await client.query('ROLLBACK TO SAVEPOINT sp_purge_institutional');
+        }
         // Tables without FK ON DELETE CASCADE to users(id)
         await client.query(`DELETE FROM learning_telemetry_events WHERE user_id = $1`, [userId]);
         await client.query(`DELETE FROM lesson_progress WHERE owner_id = $1`, [userId]);

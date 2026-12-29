@@ -57,6 +57,10 @@ import {
   getPilotUsageForOrg,
 } from './pilotSoftCapsService.ts';
 import {
+  matchesAdminOrgScope,
+  type AdminAccountScope,
+} from './demoDataClassifier.ts';
+import {
   getMemoryThesisAuditsInternal,
   getMemoryVouchersInternal,
 } from './universityExtensionsService.ts';
@@ -1526,10 +1530,15 @@ export async function deactivateGlobalAdminVoucher(
 
 export async function getAdminB2bHealth(
   actor: UserProfile,
+  scope: AdminAccountScope = 'real',
 ): Promise<AdminB2bHealthResponse> {
   assertGlobalAdmin(actor);
 
   const loaded = await loadAllOrganizationsForAdminInternal();
+  const scopedOrganizations = loaded.organizations.filter((org) =>
+    matchesAdminOrgScope({ id: org.id, name: org.name, slug: org.slug, isDemo: org.isDemo }, scope),
+  );
+  const scopedOrgIds = new Set(scopedOrganizations.map((o) => o.id));
   const cutoffIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
 
@@ -1540,7 +1549,7 @@ export async function getAdminB2bHealth(
   let pilotExpiredCount = 0;
   let totalActiveB2bUsers = 0;
 
-  for (const org of loaded.organizations) {
+  for (const org of scopedOrganizations) {
     if (org.isActive) {
       totalActiveOrganizations += 1;
       totalActiveB2bUsers += loaded.activeSeatsByOrg.get(org.id) ?? 0;
@@ -1564,50 +1573,56 @@ export async function getAdminB2bHealth(
   let thesisAuditsLast30d = 0;
 
   if (loaded.source === 'postgres' && isDatabaseReady()) {
-    const [mRes, qRes, tRes] = await Promise.all([
-      dbQuery<{ cnt: string }>(
-        'SELECT COUNT(*)::text AS cnt FROM public.missions WHERE created_at >= $1::timestamptz',
-        [cutoffIso],
-      ).catch(() => ({ rows: [{ cnt: '0' }] })),
-      dbQuery<{ cnt: string }>(
-        "SELECT COUNT(*)::text AS cnt FROM public.department_learning_events WHERE event_type = 'question' AND created_at >= $1::timestamptz",
-        [cutoffIso],
-      ).catch(() => ({ rows: [{ cnt: '0' }] })),
-      dbQuery<{ cnt: string }>(
-        'SELECT COUNT(*)::text AS cnt FROM public.thesis_audits WHERE created_at >= $1::timestamptz',
-        [cutoffIso],
-      ).catch(() => ({ rows: [{ cnt: '0' }] })),
-    ]);
+    const orgIdList = Array.from(scopedOrgIds);
+    if (orgIdList.length > 0) {
+      const [mRes, qRes, tRes] = await Promise.all([
+        dbQuery<{ cnt: string }>(
+          'SELECT COUNT(*)::text AS cnt FROM public.missions WHERE organization_id = ANY($2::uuid[]) AND created_at >= $1::timestamptz',
+          [cutoffIso, orgIdList],
+        ).catch(() => ({ rows: [{ cnt: '0' }] })),
+        dbQuery<{ cnt: string }>(
+          "SELECT COUNT(*)::text AS cnt FROM public.department_learning_events WHERE organization_id = ANY($2::uuid[]) AND event_type = 'question' AND created_at >= $1::timestamptz",
+          [cutoffIso, orgIdList],
+        ).catch(() => ({ rows: [{ cnt: '0' }] })),
+        dbQuery<{ cnt: string }>(
+          'SELECT COUNT(*)::text AS cnt FROM public.thesis_audits WHERE organization_id = ANY($2::uuid[]) AND created_at >= $1::timestamptz',
+          [cutoffIso, orgIdList],
+        ).catch(() => ({ rows: [{ cnt: '0' }] })),
+      ]);
 
-    missionsCreatedLast30d = Number(mRes.rows[0]?.cnt ?? 0);
-    tutorQuestionsLast30d = Number(qRes.rows[0]?.cnt ?? 0);
-    thesisAuditsLast30d = Number(tRes.rows[0]?.cnt ?? 0);
+      missionsCreatedLast30d = Number(mRes.rows[0]?.cnt ?? 0);
+      tutorQuestionsLast30d = Number(qRes.rows[0]?.cnt ?? 0);
+      thesisAuditsLast30d = Number(tRes.rows[0]?.cnt ?? 0);
+    }
   } else if (loaded.source === 'supabase_rest') {
     const encodedCutoff = encodeURIComponent(cutoffIso);
     const [mRows, qRows, tRows] = await Promise.all([
       supabaseRestGetInternal<Record<string, unknown>>(
-        `missions?created_at=gte.${encodedCutoff}&select=id`,
+        `missions?created_at=gte.${encodedCutoff}&select=id,organization_id`,
       ),
       supabaseRestGetInternal<Record<string, unknown>>(
-        `department_learning_events?event_type=eq.question&created_at=gte.${encodedCutoff}&select=id`,
+        `department_learning_events?event_type=eq.question&created_at=gte.${encodedCutoff}&select=id,organization_id`,
       ),
       supabaseRestGetInternal<Record<string, unknown>>(
-        `thesis_audits?created_at=gte.${encodedCutoff}&select=id`,
+        `thesis_audits?created_at=gte.${encodedCutoff}&select=id,organization_id`,
       ),
     ]);
-    missionsCreatedLast30d = mRows?.length ?? 0;
-    tutorQuestionsLast30d = qRows?.length ?? 0;
-    thesisAuditsLast30d = tRows?.length ?? 0;
+    missionsCreatedLast30d = (mRows ?? []).filter((r) => scopedOrgIds.has(String(r.organization_id))).length;
+    tutorQuestionsLast30d = (qRows ?? []).filter((r) => scopedOrgIds.has(String(r.organization_id))).length;
+    thesisAuditsLast30d = (tRows ?? []).filter((r) => scopedOrgIds.has(String(r.organization_id))).length;
   } else {
     const mem = getInstitutionalMemoryDatasetInternal();
     missionsCreatedLast30d = mem.missions.filter(
-      (m) => new Date(m.createdAt).getTime() >= cutoffMs,
+      (m) => scopedOrgIds.has(m.organizationId) && new Date(m.createdAt).getTime() >= cutoffMs,
     ).length;
     tutorQuestionsLast30d = mem.events.filter(
-      (e) => e.eventType === 'question' && new Date(e.createdAt).getTime() >= cutoffMs,
+      (e) =>
+        scopedOrgIds.has(e.organizationId) &&
+        e.eventType === 'question' &&
+        new Date(e.createdAt).getTime() >= cutoffMs,
     ).length;
     thesisAuditsLast30d = getMemoryThesisAuditsInternal().filter(
-      (a) => new Date(a.createdAt).getTime() >= cutoffMs,
+      (a) => scopedOrgIds.has(a.organizationId) && new Date(a.createdAt).getTime() >= cutoffMs,
     ).length;
   }
 
@@ -1616,7 +1631,7 @@ export async function getAdminB2bHealth(
   return {
     kpis: {
       totalActiveOrganizations,
-      totalOrganizations: loaded.organizations.length,
+      totalOrganizations: scopedOrganizations.length,
       pilotOrganizationsCount,
       pilotExpiringSoonCount,
       pilotExpiredCount,
