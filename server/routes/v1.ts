@@ -132,7 +132,6 @@ import {
   archiveOfficialManual,
   createDepartmentMission,
   createInstitutionalDepartment,
-  ensureInstitutionalPilotAccountsSeeded,
   getDepartmentDetailForUser,
   getInstitutionalAlertsForUser,
   getInstitutionalContextForUser,
@@ -4201,9 +4200,14 @@ export function createV1Router(): Router {
   });
 
   // --------------------------------------------------------------------------
-  // Painel Institucional / Corporativo — FASE 1 (MVP Piloto, Multi-Org Nativo)
+  // Painel Institucional / Corporativo — Multi-Org Nativo (exclusivamente Supabase/PG)
   // --------------------------------------------------------------------------
-  ensureInstitutionalPilotAccountsSeeded();
+  router.use('/institutional', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
 
   const uuidParamSchema = z.string().uuid('Identificador institucional inválido.');
 

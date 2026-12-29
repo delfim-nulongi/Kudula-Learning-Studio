@@ -112,60 +112,9 @@ function deriveNameFromEmail(email: string): string {
 // Audit Logs (`public.audit_logs` — PG -> Supabase REST -> Memory)
 // ----------------------------------------------------------------------------
 
-function createSeededAuditLogs(): AdminAuditLogRecord[] {
-  const now = Date.now();
-  return [
-    {
-      id: '99999999-9999-4999-8999-999999999901',
-      actorUserId: 'usr_admin_root',
-      actorEmail: 'admin@kudula.ao',
-      actorName: 'Admin Global Kudula',
-      action: 'org_modules_updated',
-      targetType: 'organization',
-      targetId: '11111111-1111-4111-8111-111111111103',
-      organizationId: '11111111-1111-4111-8111-111111111103',
-      organizationName: 'UAN — Faculdade de Economia',
-      summary: 'Módulos B2B2C activados: Códigos de Turma, Vouchers e Auditoria TCC.',
-      metadata: { join_code: true, vouchers: true, thesis_audit: true },
-      createdAt: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: '99999999-9999-4999-8999-999999999902',
-      actorUserId: 'usr_admin_root',
-      actorEmail: 'admin@kudula.ao',
-      actorName: 'Admin Global Kudula',
-      action: 'org_pilot_extended',
-      targetType: 'organization',
-      targetId: '11111111-1111-4111-8111-111111111102',
-      organizationId: '11111111-1111-4111-8111-111111111102',
-      organizationName: 'Instituto Superior Kudula',
-      summary: 'Piloto configurado para 30 lugares e validade de 30 dias.',
-      metadata: { maxSeats: 30, planTier: 'pilot' },
-      createdAt: new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-    {
-      id: '99999999-9999-4999-8999-999999999903',
-      actorUserId: 'usr_admin_root',
-      actorEmail: 'admin@kudula.ao',
-      actorName: 'Admin Global Kudula',
-      action: 'org_created',
-      targetType: 'organization',
-      targetId: '11111111-1111-4111-8111-111111111101',
-      organizationId: '11111111-1111-4111-8111-111111111101',
-      organizationName: 'TW.TWINS',
-      summary: 'Organização piloto criada (corporate · 30 lugares).',
-      metadata: { orgType: 'corporate', planTier: 'pilot', maxSeats: 30 },
-      createdAt: new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString(),
-    },
-  ];
-}
-
-let memoryAuditLogs: AdminAuditLogRecord[] | null = null;
+const memoryAuditLogs: AdminAuditLogRecord[] = [];
 
 function getMemoryAuditLogs(): AdminAuditLogRecord[] {
-  if (!memoryAuditLogs) {
-    memoryAuditLogs = createSeededAuditLogs();
-  }
   return memoryAuditLogs;
 }
 

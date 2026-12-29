@@ -882,9 +882,9 @@ export function RegisterAccountScreen({ onGoLogin }: RegisterAccountScreenProps)
                         value={organizationName}
                         onChange={(e) => setOrganizationName(e.target.value)}
                         placeholder={L({
-                          pt: 'Ex.: TW.TWINS ou Mundo da Tecnologia',
-                          en: 'e.g. TW.TWINS or Mundo da Tecnologia',
-                          fr: 'Ex. : TW.TWINS ou Mundo da Tecnologia',
+                          pt: 'Ex.: Nulongi Tech ou Universidade Agostinho Neto',
+                          en: 'e.g. Nulongi Tech or Universidade Agostinho Neto',
+                          fr: 'Ex. : Nulongi Tech ou Universidade Agostinho Neto',
                         })}
                         className="h-10 w-full rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] pl-9 pr-3 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-action-primary)] focus:outline-none"
                       />

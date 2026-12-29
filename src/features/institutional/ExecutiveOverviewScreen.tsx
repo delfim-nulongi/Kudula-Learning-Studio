@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Building2, Search } from 'lucide-react';
+import { ArrowRight, Building2, Search, UserPlus } from 'lucide-react';
 import { getOrgVisualLabels } from '@/src/lib/institutional/orgLabels';
 import type { InstitutionalExecutiveOverview } from '@/src/types/contracts';
 
@@ -8,6 +8,7 @@ interface ExecutiveOverviewScreenProps {
   loading: boolean;
   error: string | null;
   onOpenDepartment: (departmentId: string) => void;
+  onManageTeam?: () => void;
   onRetry: () => void;
 }
 
@@ -16,6 +17,7 @@ export function ExecutiveOverviewScreen({
   loading,
   error,
   onOpenDepartment,
+  onManageTeam,
   onRetry,
 }: ExecutiveOverviewScreenProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -140,11 +142,25 @@ export function ExecutiveOverviewScreen({
           <div className="px-4 py-10 text-center">
             <Building2 className="mx-auto h-7 w-7 text-[var(--color-text-muted)]" />
             <p className="mt-2 text-sm font-medium text-[var(--color-text-primary)]">
-              Nenhum {labels.unitSingular.toLowerCase()} encontrado
+              {data.departments.length === 0
+                ? `Ainda não existem ${labels.unitPlural.toLowerCase()} nesta organização`
+                : `Nenhum ${labels.unitSingular.toLowerCase()} encontrado`}
             </p>
             <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-              Ajuste a pesquisa ou confirme os departamentos activos desta organização.
+              {data.departments.length === 0
+                ? 'Configure departamentos e adicione membros reais para acompanhar os indicadores da organização.'
+                : 'Ajuste a pesquisa ou confirme os departamentos activos desta organização.'}
             </p>
+            {data.departments.length === 0 && onManageTeam && (
+              <button
+                type="button"
+                onClick={onManageTeam}
+                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 transition-opacity cursor-pointer"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>+ {labels.addMemberCta}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">

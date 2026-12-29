@@ -10,7 +10,7 @@
  * Persistence priority:
  *   1. PostgreSQL via DATABASE_URL (`dbQuery` / `withDbTransaction`) — parameterized SQL
  *   2. Supabase Service Role REST (`SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`)
- *   3. Hydrated in-memory TW.TWINS pilot dataset (preview fallback when DB not migrated yet)
+ *   3. Empty in-memory store ONLY when neither PostgreSQL nor Supabase is configured (offline tests)
  */
 import crypto from 'node:crypto';
 import type {
@@ -216,386 +216,30 @@ export interface InstitutionalDataset {
   usersById: Map<string, UserLite>;
 }
 
-const TW_TWINS_ORG_ID = '11111111-1111-4111-8111-111111111101';
-const ISK_ORG_ID = '11111111-1111-4111-8111-111111111102';
-export const UAN_FEC_ORG_ID = '11111111-1111-4111-8111-111111111103';
-const DEPT_FIN_ID = '22222222-2222-4222-8222-222222222201';
-const DEPT_RH_ID = '22222222-2222-4222-8222-222222222202';
-const DEPT_COM_ID = '22222222-2222-4222-8222-222222222203';
-const DEPT_ENG_ID = '22222222-2222-4222-8222-222222222211';
-export const DEPT_UAN_FIN_ID = '22222222-2222-4222-8222-222222222221';
-
-// Precomputed scrypt hash matching 009_institutional_panel_phase1.sql (pilot demo preview only)
-const PILOT_DEMO_SCRYPT_HASH =
-  '7a9e4c1b2f8d0e5a6b3c9f1d4e8a2b7c:85738a6c52c926c0c2c78cc57b6cef98dea210d505159e4ca9767c1dd3730b0c65e6a402cfb6ed6805027f4c0771c01b1ae94d1e638df0c8ece9913a4350baae';
-
-const PILOT_USERS_SEED: Array<{
-  id: string;
-  email: string;
-  name: string;
-  role: 'researcher' | 'student';
-  courseOrFocus: string;
-  institution?: string;
-}> = [
-  { id: 'usr_tw_admin', email: 'director@twtwins.ao', name: 'Carlos Mateus', role: 'researcher', courseOrFocus: 'Direcção Geral' },
-  { id: 'usr_tw_mgr_fin', email: 'gestor.financas@twtwins.ao', name: 'Teresa Ndombaxi', role: 'researcher', courseOrFocus: 'Finanças' },
-  { id: 'usr_tw_sup_fin', email: 'supervisor.financas@twtwins.ao', name: 'João Bumba', role: 'researcher', courseOrFocus: 'Finanças' },
-  { id: 'usr_tw_mem_1', email: 'estagiario.ana@twtwins.ao', name: 'Ana Kiala', role: 'student', courseOrFocus: 'Finanças' },
-  { id: 'usr_tw_mem_2', email: 'colaborador.paulo@twtwins.ao', name: 'Paulo Chicoti', role: 'student', courseOrFocus: 'Finanças' },
-  { id: 'usr_tw_mem_3', email: 'estagiario.marta@twtwins.ao', name: 'Marta Lourenço', role: 'student', courseOrFocus: 'Finanças' },
-  { id: 'usr_tw_mem_4', email: 'colaborador.david@twtwins.ao', name: 'David Sungo', role: 'student', courseOrFocus: 'Finanças' },
-  { id: 'usr_tw_mgr_rh', email: 'gestor.rh@twtwins.ao', name: 'Helena Gaspar', role: 'researcher', courseOrFocus: 'Recursos Humanos' },
-  { id: 'usr_tw_mem_5', email: 'estagiario.sofia@twtwins.ao', name: 'Sofia Domingos', role: 'student', courseOrFocus: 'Recursos Humanos' },
-  { id: 'usr_tw_mem_6', email: 'colaborador.rui@twtwins.ao', name: 'Rui Teixeira', role: 'student', courseOrFocus: 'Recursos Humanos' },
-  { id: 'usr_tw_mgr_com', email: 'gestor.comercial@twtwins.ao', name: 'Ernesto Manuel', role: 'researcher', courseOrFocus: 'Comercial' },
-  { id: 'usr_tw_mem_7', email: 'comercial.ines@twtwins.ao', name: 'Inês Tavares', role: 'student', courseOrFocus: 'Comercial' },
-  { id: 'usr_tw_mem_8', email: 'comercial.andre@twtwins.ao', name: 'André Quissanga', role: 'student', courseOrFocus: 'Comercial' },
-  // University B2B2C Seed — UAN Faculdade de Economia
-  { id: 'usr_uan_reitor', email: 'reitoria@fec.uan.ao', name: 'Prof. Dr. Domingos Kiala', role: 'researcher', courseOrFocus: 'Direcção Académica', institution: 'UAN — Faculdade de Economia' },
-  { id: 'usr_uan_coord', email: 'coordenacao.financas@fec.uan.ao', name: 'Profa. Esperança Neto', role: 'researcher', courseOrFocus: 'Licenciatura em Finanças e Contabilidade', institution: 'UAN — Faculdade de Economia' },
-  { id: 'usr_uan_orientador', email: 'orientador.tcc@fec.uan.ao', name: 'Prof. Manuel Muxima', role: 'researcher', courseOrFocus: 'Orientação de Monografias (TCC)', institution: 'UAN — Faculdade de Economia' },
-  { id: 'usr_uan_est_1', email: 'beatriz.tcc@estudante.uan.ao', name: 'Beatriz Kambamba', role: 'student', courseOrFocus: 'Licenciatura em Finanças e Contabilidade', institution: 'UAN — Faculdade de Economia' },
-  { id: 'usr_uan_est_2', email: 'tomas.tcc@estudante.uan.ao', name: 'Tomás Luamba', role: 'student', courseOrFocus: 'Licenciatura em Finanças e Contabilidade', institution: 'UAN — Faculdade de Economia' },
-];
-
-function isoOffsetDays(daysDelta: number): string {
-  return new Date(Date.now() + daysDelta * 24 * 60 * 60 * 1000).toISOString();
-}
-
-function isoOffsetHours(hoursDelta: number): string {
-  return new Date(Date.now() + hoursDelta * 60 * 60 * 1000).toISOString();
-}
-
-function createPilotMemoryDataset(): InstitutionalDataset {
-  const usersById = new Map<string, UserLite>();
-  for (const u of PILOT_USERS_SEED) {
-    usersById.set(u.id, { id: u.id, name: u.name, email: u.email });
-  }
-
+function createEmptyMemoryDataset(): InstitutionalDataset {
   return {
-    organizations: [
-      {
-        id: TW_TWINS_ORG_ID,
-        name: 'TW.TWINS',
-        slug: 'tw-twins',
-        orgType: 'corporate',
-        planTier: 'pilot',
-        maxSeats: 30,
-        pilotExpiresAt: isoOffsetDays(5),
-        enabledModules: { join_code: false, vouchers: false, thesis_audit: false },
-        pilotLimits: { ...DEFAULT_PILOT_LIMITS },
-        isActive: true,
-        createdAt: isoOffsetDays(-25),
-        updatedAt: isoOffsetDays(-1),
-      },
-      {
-        id: ISK_ORG_ID,
-        name: 'Instituto Superior Kudula',
-        slug: 'instituto-superior-kudula',
-        orgType: 'university',
-        planTier: 'pilot',
-        maxSeats: 30,
-        pilotExpiresAt: isoOffsetDays(22),
-        enabledModules: { join_code: true, vouchers: true, thesis_audit: true },
-        pilotLimits: { ...DEFAULT_PILOT_LIMITS },
-        isActive: true,
-        createdAt: isoOffsetDays(-8),
-        updatedAt: isoOffsetDays(-1),
-      },
-      {
-        id: UAN_FEC_ORG_ID,
-        name: 'UAN — Faculdade de Economia',
-        slug: 'uan-faculdade-economia',
-        orgType: 'university',
-        planTier: 'institutional',
-        maxSeats: 250,
-        pilotExpiresAt: null,
-        enabledModules: { join_code: true, vouchers: true, thesis_audit: true },
-        pilotLimits: { ...DEFAULT_PILOT_LIMITS },
-        isActive: true,
-        createdAt: isoOffsetDays(-30),
-        updatedAt: isoOffsetDays(-1),
-      },
-    ],
-    departments: [
-      { id: DEPT_FIN_ID, organizationId: TW_TWINS_ORG_ID, name: 'Finanças', slug: 'financas', managerUserId: 'usr_tw_mgr_fin', joinCode: null, joinCodeActive: true, isActive: true },
-      { id: DEPT_RH_ID, organizationId: TW_TWINS_ORG_ID, name: 'RH', slug: 'rh', managerUserId: 'usr_tw_mgr_rh', joinCode: null, joinCodeActive: true, isActive: true },
-      { id: DEPT_COM_ID, organizationId: TW_TWINS_ORG_ID, name: 'Comercial', slug: 'comercial', managerUserId: 'usr_tw_mgr_com', joinCode: null, joinCodeActive: true, isActive: true },
-      { id: DEPT_ENG_ID, organizationId: ISK_ORG_ID, name: 'Engenharia Informática', slug: 'engenharia-informatica', managerUserId: 'usr_tw_admin', joinCode: 'ISK-ENG-2027', joinCodeActive: true, isActive: true },
-      { id: DEPT_UAN_FIN_ID, organizationId: UAN_FEC_ORG_ID, name: 'Licenciatura em Finanças e Contabilidade', slug: 'licenciatura-financas-contabilidade', managerUserId: 'usr_uan_coord', joinCode: 'UAN-FIN-2027', joinCodeActive: true, isActive: true },
-    ],
-    members: [
-      { id: '33333333-3333-4333-8333-333333333301', organizationId: TW_TWINS_ORG_ID, departmentId: null, userId: 'usr_tw_admin', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-45) },
-      { id: '33333333-3333-4333-8333-333333333302', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, userId: 'usr_tw_mgr_fin', role: 'dept_manager', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-40) },
-      { id: '33333333-3333-4333-8333-333333333303', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, userId: 'usr_tw_sup_fin', role: 'dept_supervisor', supervisorId: 'usr_tw_mgr_fin', isActive: true, joinedAt: isoOffsetDays(-35) },
-      { id: '33333333-3333-4333-8333-333333333304', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, userId: 'usr_tw_mem_1', role: 'member', supervisorId: 'usr_tw_sup_fin', isActive: true, joinedAt: isoOffsetDays(-25) },
-      { id: '33333333-3333-4333-8333-333333333305', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, userId: 'usr_tw_mem_2', role: 'member', supervisorId: 'usr_tw_sup_fin', isActive: true, joinedAt: isoOffsetDays(-24) },
-      { id: '33333333-3333-4333-8333-333333333306', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, userId: 'usr_tw_mem_3', role: 'member', supervisorId: 'usr_tw_sup_fin', isActive: true, joinedAt: isoOffsetDays(-22) },
-      { id: '33333333-3333-4333-8333-333333333307', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, userId: 'usr_tw_mem_4', role: 'member', supervisorId: 'usr_tw_mgr_fin', isActive: true, joinedAt: isoOffsetDays(-20) },
-      { id: '33333333-3333-4333-8333-333333333308', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, userId: 'usr_tw_mgr_rh', role: 'dept_manager', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-38) },
-      { id: '33333333-3333-4333-8333-333333333309', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, userId: 'usr_tw_mem_5', role: 'member', supervisorId: 'usr_tw_mgr_rh', isActive: true, joinedAt: isoOffsetDays(-19) },
-      { id: '33333333-3333-4333-8333-333333333310', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, userId: 'usr_tw_mem_6', role: 'member', supervisorId: 'usr_tw_mgr_rh', isActive: true, joinedAt: isoOffsetDays(-18) },
-      { id: '33333333-3333-4333-8333-333333333311', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, userId: 'usr_tw_mgr_com', role: 'dept_manager', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-36) },
-      { id: '33333333-3333-4333-8333-333333333312', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, userId: 'usr_tw_mem_7', role: 'member', supervisorId: 'usr_tw_mgr_com', isActive: true, joinedAt: isoOffsetDays(-17) },
-      { id: '33333333-3333-4333-8333-333333333313', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, userId: 'usr_tw_mem_8', role: 'member', supervisorId: 'usr_tw_mgr_com', isActive: true, joinedAt: isoOffsetDays(-16) },
-      { id: '33333333-3333-4333-8333-333333333399', organizationId: ISK_ORG_ID, departmentId: null, userId: 'usr_tw_admin', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-30) },
-      // UAN — Faculdade de Economia members (including multi-org access for pilot admin)
-      { id: '33333333-3333-4333-8333-333333333400', organizationId: UAN_FEC_ORG_ID, departmentId: null, userId: 'usr_tw_admin', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-28) },
-      { id: '33333333-3333-4333-8333-333333333401', organizationId: UAN_FEC_ORG_ID, departmentId: null, userId: 'usr_uan_reitor', role: 'org_admin', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-28) },
-      { id: '33333333-3333-4333-8333-333333333402', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_coord', role: 'dept_manager', supervisorId: null, isActive: true, joinedAt: isoOffsetDays(-26) },
-      { id: '33333333-3333-4333-8333-333333333403', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_orientador', role: 'dept_supervisor', supervisorId: 'usr_uan_coord', isActive: true, joinedAt: isoOffsetDays(-25) },
-      { id: '33333333-3333-4333-8333-333333333404', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_est_1', role: 'member', supervisorId: 'usr_uan_orientador', isActive: true, joinedAt: isoOffsetDays(-20) },
-      { id: '33333333-3333-4333-8333-333333333405', organizationId: UAN_FEC_ORG_ID, departmentId: DEPT_UAN_FIN_ID, userId: 'usr_uan_est_2', role: 'member', supervisorId: 'usr_uan_orientador', isActive: true, joinedAt: isoOffsetDays(-19) },
-    ],
-    officialDocuments: [
-      {
-        id: 'doc_tw_fin_01',
-        title: 'Manual de Fecho Contabilístico e Conciliação Bancária',
-        originalFilename: 'manual-fecho-contabilistico-v2.1.pdf',
-        versionLabel: 'v2.1',
-        discipline: 'Finanças',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_FIN_ID,
-        isOfficial: true,
-        createdAt: isoOffsetDays(-12),
-        updatedAt: isoOffsetDays(-10),
-      },
-      {
-        id: 'doc_tw_fin_00',
-        title: 'Manual de Fecho Contabilístico e Conciliação Bancária',
-        originalFilename: 'manual-fecho-contabilistico-v1.0.pdf',
-        versionLabel: 'v1.0',
-        discipline: 'Finanças',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_FIN_ID,
-        isOfficial: false,
-        createdAt: isoOffsetDays(-65),
-        updatedAt: isoOffsetDays(-12),
-      },
-      {
-        id: 'doc_tw_fin_02',
-        title: 'Política de Controlo Interno e Auditoria Fiscal (AGT)',
-        originalFilename: 'politica-controlo-interno-agt-v1.4.pdf',
-        versionLabel: 'v1.4',
-        discipline: 'Finanças',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_FIN_ID,
-        isOfficial: true,
-        createdAt: isoOffsetDays(-15),
-        updatedAt: isoOffsetDays(-8),
-      },
-      {
-        id: 'doc_tw_rh_01',
-        title: 'Código de Conduta, Ética e Lei Geral do Trabalho',
-        originalFilename: 'codigo-conduta-lgt-v3.0.pdf',
-        versionLabel: 'v3.0',
-        discipline: 'RH',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_RH_ID,
-        isOfficial: true,
-        createdAt: isoOffsetDays(-20),
-        updatedAt: isoOffsetDays(-14),
-      },
-      {
-        id: 'doc_tw_com_01',
-        title: 'Playbook Comercial B2B e Gestão de Propostas',
-        originalFilename: 'playbook-comercial-b2b-v1.2.pdf',
-        versionLabel: 'v1.2',
-        discipline: 'Comercial',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_COM_ID,
-        isOfficial: true,
-        createdAt: isoOffsetDays(-14),
-        updatedAt: isoOffsetDays(-6),
-      },
-      {
-        id: 'doc_isk_eng_01',
-        title: 'Guia Curricular de Algoritmos e Estruturas de Dados',
-        originalFilename: 'guia-algoritmos-ed-v1.0.pdf',
-        versionLabel: 'v1.0',
-        discipline: 'Engenharia Informática',
-        organizationId: ISK_ORG_ID,
-        departmentId: DEPT_ENG_ID,
-        isOfficial: true,
-        createdAt: isoOffsetDays(-10),
-        updatedAt: isoOffsetDays(-5),
-      },
-      {
-        id: 'doc_uan_tcc_guide',
-        title: 'Normas Metodológicas de Monografia (TCC) e Citações APA/ABNT — FEC UAN',
-        originalFilename: 'normas-tcc-uan-fec-2027.pdf',
-        versionLabel: 'v2027.1',
-        discipline: 'Finanças e Contabilidade',
-        organizationId: UAN_FEC_ORG_ID,
-        departmentId: DEPT_UAN_FIN_ID,
-        isOfficial: true,
-        createdAt: isoOffsetDays(-18),
-        updatedAt: isoOffsetDays(-4),
-      },
-      {
-        id: 'doc_uan_tcc_01',
-        title: 'Impacto da Retenção do IVA no Fluxo de Caixa das PME em Luanda (2023–2026)',
-        originalFilename: 'monografia-beatriz-kambamba-iva-pme.pdf',
-        versionLabel: 'v1.2',
-        discipline: 'Finanças e Contabilidade',
-        organizationId: UAN_FEC_ORG_ID,
-        departmentId: DEPT_UAN_FIN_ID,
-        isOfficial: false,
-        createdAt: isoOffsetDays(-7),
-        updatedAt: isoOffsetDays(-2),
-      },
-      {
-        id: 'doc_uan_tcc_02',
-        title: 'Controlo Interno e Risco Cambial em Empresas Importadoras de Benguela',
-        originalFilename: 'monografia-tomas-luamba-risco-cambial.pdf',
-        versionLabel: 'v0.9',
-        discipline: 'Finanças e Contabilidade',
-        organizationId: UAN_FEC_ORG_ID,
-        departmentId: DEPT_UAN_FIN_ID,
-        isOfficial: false,
-        createdAt: isoOffsetDays(-6),
-        updatedAt: isoOffsetDays(-1),
-      },
-    ],
-    missions: [
-      {
-        id: '44444444-4444-4444-8444-444444444401',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_FIN_ID,
-        documentId: 'doc_tw_fin_01',
-        title: 'Certificação de Fecho Contabilístico Mensal',
-        description:
-          'Ler o manual oficial de fecho contabilístico, esclarecer dúvidas sobre conciliação bancária com o Tutor Kudu e atingir no mínimo 75% na avaliação.',
-        minScore: 75,
-        dueAt: isoOffsetDays(6),
-        createdBy: 'usr_tw_mgr_fin',
-        isActive: true,
-        createdAt: isoOffsetDays(-12),
-      },
-      {
-        id: '44444444-4444-4444-8444-444444444402',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_RH_ID,
-        documentId: 'doc_tw_rh_01',
-        title: 'Onboarding Ética & Lei Geral do Trabalho',
-        description:
-          'Estudar o Código de Conduta e os procedimentos disciplinares da LGT e alcançar 80% no simulado.',
-        minScore: 80,
-        dueAt: isoOffsetDays(4),
-        createdBy: 'usr_tw_mgr_rh',
-        isActive: true,
-        createdAt: isoOffsetDays(-10),
-      },
-      {
-        id: '44444444-4444-4444-8444-444444444403',
-        organizationId: TW_TWINS_ORG_ID,
-        departmentId: DEPT_COM_ID,
-        documentId: 'doc_tw_com_01',
-        title: 'Domínio do Playbook Comercial B2B',
-        description: null,
-        minScore: 75,
-        dueAt: isoOffsetDays(9),
-        createdBy: 'usr_tw_mgr_com',
-        isActive: true,
-        createdAt: isoOffsetDays(-9),
-      },
-    ],
-    progress: [
-      { id: '55555555-5555-4555-8555-555555555501', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_1', status: 'completed', bestScore: 88, attempts: 2, lastAccessAt: isoOffsetHours(-6), completedAt: isoOffsetDays(-1) },
-      { id: '55555555-5555-4555-8555-555555555502', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_2', status: 'overdue', bestScore: 58, attempts: 3, lastAccessAt: isoOffsetDays(-7), completedAt: null },
-      { id: '55555555-5555-4555-8555-555555555503', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_3', status: 'in_progress', bestScore: 68, attempts: 1, lastAccessAt: isoOffsetDays(-1), completedAt: null },
-      { id: '55555555-5555-4555-8555-555555555504', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_4', status: 'completed', bestScore: 82, attempts: 1, lastAccessAt: isoOffsetHours(-12), completedAt: isoOffsetDays(-2) },
-      { id: '55555555-5555-4555-8555-555555555505', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, missionId: '44444444-4444-4444-8444-444444444402', userId: 'usr_tw_mem_5', status: 'completed', bestScore: 91, attempts: 1, lastAccessAt: isoOffsetHours(-4), completedAt: isoOffsetDays(-1) },
-      { id: '55555555-5555-4555-8555-555555555506', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, missionId: '44444444-4444-4444-8444-444444444402', userId: 'usr_tw_mem_6', status: 'overdue', bestScore: 52, attempts: 2, lastAccessAt: isoOffsetDays(-6), completedAt: null },
-      { id: '55555555-5555-4555-8555-555555555507', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, missionId: '44444444-4444-4444-8444-444444444403', userId: 'usr_tw_mem_7', status: 'completed', bestScore: 84, attempts: 1, lastAccessAt: isoOffsetHours(-8), completedAt: isoOffsetDays(-1) },
-      { id: '55555555-5555-4555-8555-555555555508', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, missionId: '44444444-4444-4444-8444-444444444403', userId: 'usr_tw_mem_8', status: 'in_progress', bestScore: 71, attempts: 1, lastAccessAt: isoOffsetDays(-2), completedAt: null },
-    ],
-    events: [
-      { id: '66666666-6666-4666-8666-666666666601', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_2', topic: 'Conciliação Bancária & Diferenças Cambiais', eventType: 'quiz_error', createdAt: isoOffsetDays(-7) },
-      { id: '66666666-6666-4666-8666-666666666602', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_2', topic: 'Conciliação Bancária & Diferenças Cambiais', eventType: 'quiz_error', createdAt: isoOffsetDays(-7) },
-      { id: '66666666-6666-4666-8666-666666666603', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_3', topic: 'Conciliação Bancária & Diferenças Cambiais', eventType: 'quiz_error', createdAt: isoOffsetDays(-2) },
-      { id: '66666666-6666-4666-8666-666666666604', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_1', topic: 'Conciliação Bancária & Diferenças Cambiais', eventType: 'quiz_error', createdAt: isoOffsetDays(-3) },
-      { id: '66666666-6666-4666-8666-666666666605', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_2', topic: 'Retenção na Fonte & Apuramento de IVA (AGT)', eventType: 'quiz_error', createdAt: isoOffsetDays(-8) },
-      { id: '66666666-6666-4666-8666-666666666606', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_3', topic: 'Retenção na Fonte & Apuramento de IVA (AGT)', eventType: 'quiz_error', createdAt: isoOffsetDays(-1) },
-      { id: '66666666-6666-4666-8666-666666666607', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_4', topic: 'Retenção na Fonte & Apuramento de IVA (AGT)', eventType: 'quiz_error', createdAt: isoOffsetDays(-2) },
-      { id: '66666666-6666-4666-8666-666666666608', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_2', topic: 'Mapa de Amortizações e Imobilizado', eventType: 'quiz_error', createdAt: isoOffsetDays(-7) },
-      { id: '66666666-6666-4666-8666-666666666609', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_3', topic: 'Mapa de Amortizações e Imobilizado', eventType: 'quiz_error', createdAt: isoOffsetDays(-2) },
-      { id: '66666666-6666-4666-8666-666666666610', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, missionId: '44444444-4444-4444-8444-444444444402', userId: 'usr_tw_mem_6', topic: 'Procedimentos Disciplinares na LGT', eventType: 'quiz_error', createdAt: isoOffsetDays(-6) },
-      { id: '66666666-6666-4666-8666-666666666611', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, missionId: '44444444-4444-4444-8444-444444444402', userId: 'usr_tw_mem_6', topic: 'Procedimentos Disciplinares na LGT', eventType: 'quiz_error', createdAt: isoOffsetDays(-6) },
-      { id: '66666666-6666-4666-8666-666666666612', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, missionId: '44444444-4444-4444-8444-444444444403', userId: 'usr_tw_mem_8', topic: 'Política de Descontos e Margem Mínima B2B', eventType: 'quiz_error', createdAt: isoOffsetDays(-2) },
-      { id: '66666666-6666-4666-8666-666666666621', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_1', topic: 'Conciliação Bancária & Diferenças Cambiais', eventType: 'question', createdAt: isoOffsetDays(-1) },
-      { id: '66666666-6666-4666-8666-666666666622', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_3', topic: 'Retenção na Fonte & Apuramento de IVA (AGT)', eventType: 'question', createdAt: isoOffsetDays(-1) },
-      { id: '66666666-6666-4666-8666-666666666623', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_2', topic: 'Mapa de Amortizações e Imobilizado', eventType: 'question', createdAt: isoOffsetDays(-7) },
-      { id: '66666666-6666-4666-8666-666666666624', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_FIN_ID, missionId: '44444444-4444-4444-8444-444444444401', userId: 'usr_tw_mem_4', topic: 'Fecho Contabilístico Mensal', eventType: 'question', createdAt: isoOffsetDays(-2) },
-      { id: '66666666-6666-4666-8666-666666666625', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, missionId: '44444444-4444-4444-8444-444444444402', userId: 'usr_tw_mem_5', topic: 'Código de Conduta e Conflito de Interesses', eventType: 'question', createdAt: isoOffsetDays(-1) },
-      { id: '66666666-6666-4666-8666-666666666626', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_RH_ID, missionId: '44444444-4444-4444-8444-444444444402', userId: 'usr_tw_mem_6', topic: 'Procedimentos Disciplinares na LGT', eventType: 'question', createdAt: isoOffsetDays(-6) },
-      { id: '66666666-6666-4666-8666-666666666627', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, missionId: '44444444-4444-4444-8444-444444444403', userId: 'usr_tw_mem_7', topic: 'SLA de Propostas Empresariais', eventType: 'question', createdAt: isoOffsetDays(-1) },
-      { id: '66666666-6666-4666-8666-666666666628', organizationId: TW_TWINS_ORG_ID, departmentId: DEPT_COM_ID, missionId: '44444444-4444-4444-8444-444444444403', userId: 'usr_tw_mem_8', topic: 'Política de Descontos e Margem Mínima B2B', eventType: 'question', createdAt: isoOffsetDays(-2) },
-    ],
-    usersById,
+    organizations: [],
+    departments: [],
+    members: [],
+    missions: [],
+    progress: [],
+    events: [],
+    officialDocuments: [],
+    usersById: new Map<string, UserLite>(),
   };
 }
 
 let memoryDataset: InstitutionalDataset | null = null;
-let pilotAccountsSeededInMemory = false;
 
 function getMemoryDataset(): InstitutionalDataset {
   if (!memoryDataset) {
-    memoryDataset = createPilotMemoryDataset();
+    memoryDataset = createEmptyMemoryDataset();
   }
   return memoryDataset;
 }
 
-/**
- * Hydrates TW.TWINS demo accounts into the in-memory auth store in non-production
- * preview mode so all 4 hierarchical roles can sign in immediately without DB setup.
- */
-export function ensureInstitutionalPilotAccountsSeeded(): void {
-  if (pilotAccountsSeededInMemory) return;
-  if (process.env.NODE_ENV === 'production' && process.env.KUDULA_ENABLE_INSTITUTIONAL_DEMO !== 'true') {
-    return;
-  }
-  pilotAccountsSeededInMemory = true;
-
-  const now = new Date().toISOString();
-  for (const seed of PILOT_USERS_SEED) {
-    const existing = foundationStore.userRepo.findById(seed.id) ?? foundationStore.userRepo.findByEmail(seed.email);
-    if (!existing) {
-      const onboarding = createDefaultOnboardingState('professional');
-      onboarding.status = 'completed';
-      onboarding.currentStep = 5;
-      onboarding.completedAt = now;
-      foundationStore.userRepo.upsert({
-        id: seed.id,
-        name: seed.name,
-        email: seed.email,
-        role: seed.role,
-        profileType: 'professional',
-        institution: seed.institution ?? 'TW.TWINS',
-        courseOrFocus: seed.courseOrFocus,
-        preferences: { ...DEFAULT_USER_PREFERENCES },
-        safetyProfile: { ...DEFAULT_SAFETY_PROFILE },
-        onboarding,
-        onboardingCompleted: true,
-        onboardingStep: 5,
-        onboardingData: onboarding,
-        welcomeCardSeen: true,
-        createdAt: now,
-      });
-    }
-    if (!foundationStore.credentialRepo.findByUserId(seed.id)) {
-      foundationStore.credentialRepo.save({
-        userId: seed.id,
-        passwordHash: PILOT_DEMO_SCRYPT_HASH,
-        passwordHistory: [],
-        updatedAt: now,
-      });
-    }
-  }
-}
-
 // ----------------------------------------------------------------------------
-// Data loading helpers (PostgreSQL -> Supabase REST -> Memory Pilot fallback)
+// Data loading helpers (PostgreSQL -> Supabase REST; zero mock/demo fallbacks)
 // ----------------------------------------------------------------------------
 
 async function supabaseRestGet<T>(tableAndQuery: string): Promise<T[] | null> {
@@ -840,10 +484,12 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           enabled_modules?: unknown;
           pilot_limits?: unknown;
           is_active: boolean;
+          is_demo?: boolean | null;
+          expires_at?: string | null;
           created_at?: string | null;
           updated_at?: string | null;
         }>(
-          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, pilot_limits, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+          'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, pilot_limits, is_active, is_demo, expires_at, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
         ).catch(() =>
           dbQuery<{
             id: string;
@@ -854,11 +500,12 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
             max_seats: number;
             pilot_expires_at?: string | null;
             enabled_modules?: unknown;
+            pilot_limits?: unknown;
             is_active: boolean;
             created_at?: string | null;
             updated_at?: string | null;
           }>(
-            'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+            'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, pilot_limits, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
           ).catch(() =>
             dbQuery<{
               id: string;
@@ -867,11 +514,27 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
               org_type: OrgType;
               plan_tier: OrgPlanTier;
               max_seats: number;
+              pilot_expires_at?: string | null;
+              enabled_modules?: unknown;
               is_active: boolean;
               created_at?: string | null;
               updated_at?: string | null;
             }>(
-              'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+              'SELECT id, name, slug, org_type, plan_tier, max_seats, pilot_expires_at, enabled_modules, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+            ).catch(() =>
+              dbQuery<{
+                id: string;
+                name: string;
+                slug: string;
+                org_type: OrgType;
+                plan_tier: OrgPlanTier;
+                max_seats: number;
+                is_active: boolean;
+                created_at?: string | null;
+                updated_at?: string | null;
+              }>(
+                'SELECT id, name, slug, org_type, plan_tier, max_seats, is_active, created_at, updated_at FROM public.organizations WHERE is_active = TRUE ORDER BY created_at ASC',
+              ),
             ),
           ),
         ),
@@ -896,7 +559,7 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
             is_active: boolean;
           }>(
             'SELECT id, organization_id, name, slug, manager_user_id, is_active FROM public.departments WHERE is_active = TRUE ORDER BY name ASC',
-          ),
+          ).catch(() => ({ rows: [] })),
         ),
         dbQuery<{
           id: string;
@@ -914,13 +577,26 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           department_id: string;
           document_id: string;
           title: string;
-          description: string | null;
+          description?: string | null;
           min_score: number;
           due_at: string;
           created_by: string;
           is_active: boolean;
           created_at: string;
-        }>('SELECT id, organization_id, department_id, document_id, title, description, min_score, due_at, created_by, is_active, created_at FROM public.missions WHERE is_active = TRUE ORDER BY created_at DESC'),
+        }>('SELECT id, organization_id, department_id, document_id, title, description, min_score, due_at, created_by, is_active, created_at FROM public.missions WHERE is_active = TRUE ORDER BY created_at DESC').catch(() =>
+          dbQuery<{
+            id: string;
+            organization_id: string;
+            department_id: string;
+            document_id: string;
+            title: string;
+            min_score: number;
+            due_at: string;
+            created_by: string;
+            is_active: boolean;
+            created_at: string;
+          }>('SELECT id, organization_id, department_id, document_id, title, min_score, due_at, created_by, is_active, created_at FROM public.missions WHERE is_active = TRUE ORDER BY created_at DESC').catch(() => ({ rows: [] })),
+        ),
         dbQuery<{
           id: string;
           organization_id: string;
@@ -932,7 +608,7 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           attempts: number;
           last_access_at: string | null;
           completed_at: string | null;
-        }>('SELECT id, organization_id, department_id, mission_id, user_id, status, best_score, attempts, last_access_at, completed_at FROM public.mission_progress'),
+        }>('SELECT id, organization_id, department_id, mission_id, user_id, status, best_score, attempts, last_access_at, completed_at FROM public.mission_progress').catch(() => ({ rows: [] })),
         dbQuery<{
           id: string;
           organization_id: string;
@@ -942,7 +618,7 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           topic: string;
           event_type: 'question' | 'quiz_error';
           created_at: string;
-        }>('SELECT id, organization_id, department_id, mission_id, user_id, topic, event_type, created_at FROM public.department_learning_events ORDER BY created_at DESC LIMIT 2000'),
+        }>('SELECT id, organization_id, department_id, mission_id, user_id, topic, event_type, created_at FROM public.department_learning_events ORDER BY created_at DESC LIMIT 2000').catch(() => ({ rows: [] })),
         dbQuery<{
           id: string;
           title: string;
@@ -954,7 +630,7 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
           is_official: boolean | null;
           created_at: string;
           updated_at: string;
-        }>('SELECT id, title, original_filename, version_label, discipline, organization_id, department_id, is_official, created_at, updated_at FROM public.documents WHERE organization_id IS NOT NULL ORDER BY updated_at DESC LIMIT 500'),
+        }>('SELECT id, title, original_filename, version_label, discipline, organization_id, department_id, is_official, created_at, updated_at FROM public.documents WHERE organization_id IS NOT NULL ORDER BY updated_at DESC LIMIT 500').catch(() => ({ rows: [] })),
         dbQuery<{ id: string; name: string; email: string }>(
           'SELECT id, name, email FROM public.users',
         ),
@@ -983,6 +659,9 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
         ),
         pilotLimits: normalizePilotLimits('pilot_limits' in r ? r.pilot_limits : undefined),
         isActive: Boolean(r.is_active),
+        isDemo: 'is_demo' in r && typeof r.is_demo === 'boolean' ? r.is_demo : undefined,
+        expiresAt:
+          'expires_at' in r && r.expires_at ? new Date(r.expires_at).toISOString() : null,
         createdAt: r.created_at ? new Date(r.created_at).toISOString() : undefined,
         updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined,
       })),
@@ -992,8 +671,14 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
         name: r.name,
         slug: r.slug,
         managerUserId: r.manager_user_id,
-        joinCode: 'join_code' in r && typeof r.join_code === 'string' && r.join_code.trim() ? r.join_code.trim().toUpperCase() : null,
-        joinCodeActive: 'join_code_active' in r && typeof r.join_code_active === 'boolean' ? r.join_code_active : true,
+        joinCode:
+          'join_code' in r && typeof r.join_code === 'string' && r.join_code.trim()
+            ? r.join_code.trim().toUpperCase()
+            : null,
+        joinCodeActive:
+          'join_code_active' in r && typeof r.join_code_active === 'boolean'
+            ? r.join_code_active
+            : true,
         isActive: Boolean(r.is_active),
       })),
       members: memRes.rows.map((r) => ({
@@ -1012,7 +697,7 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
         departmentId: r.department_id,
         documentId: r.document_id,
         title: r.title,
-        description: r.description ?? null,
+        description: 'description' in r ? (r.description ?? null) : null,
         minScore: Number(r.min_score),
         dueAt: new Date(r.due_at).toISOString(),
         createdBy: r.created_by,
@@ -1055,7 +740,8 @@ async function loadDatasetFromPostgres(): Promise<InstitutionalDataset | null> {
       })),
       usersById,
     };
-  } catch {
+  } catch (err) {
+    console.error('[institutionalService] loadDatasetFromPostgres failed:', err);
     return null;
   }
 }
@@ -1077,7 +763,11 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
     supabaseRestGet<Record<string, unknown>>('users?select=id,name,email'),
   ]);
 
-  if (!orgs || !depts || !members || !missions || !progress || !events) {
+  if (!orgs || !members) {
+    console.error('[institutionalService] loadDatasetFromSupabaseRest failed to read core tables', {
+      hasOrgs: Boolean(orgs),
+      hasMembers: Boolean(members),
+    });
     return null;
   }
 
@@ -1107,11 +797,16 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
         enabledModules: normalizeEnabledModules(r.enabled_modules, orgType),
         pilotLimits: normalizePilotLimits(r.pilot_limits),
         isActive: Boolean(r.is_active ?? true),
+        isDemo: typeof r.is_demo === 'boolean' ? r.is_demo : undefined,
+        expiresAt:
+          typeof r.expires_at === 'string' && r.expires_at.trim()
+            ? new Date(r.expires_at).toISOString()
+            : null,
         createdAt: typeof r.created_at === 'string' ? r.created_at : undefined,
         updatedAt: typeof r.updated_at === 'string' ? r.updated_at : undefined,
       };
     }),
-    departments: depts.map((r) => ({
+    departments: (depts ?? []).map((r) => ({
       id: String(r.id),
       organizationId: String(r.organization_id),
       name: String(r.name),
@@ -1131,7 +826,7 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
       isActive: Boolean(r.is_active ?? true),
       joinedAt: String(r.joined_at ?? new Date().toISOString()),
     })),
-    missions: missions.map((r) => ({
+    missions: (missions ?? []).map((r) => ({
       id: String(r.id),
       organizationId: String(r.organization_id),
       departmentId: String(r.department_id),
@@ -1144,7 +839,7 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
       isActive: Boolean(r.is_active ?? true),
       createdAt: String(r.created_at ?? new Date().toISOString()),
     })),
-    progress: progress.map((r) => ({
+    progress: (progress ?? []).map((r) => ({
       id: String(r.id),
       organizationId: String(r.organization_id),
       departmentId: String(r.department_id),
@@ -1156,7 +851,7 @@ async function loadDatasetFromSupabaseRest(): Promise<InstitutionalDataset | nul
       lastAccessAt: r.last_access_at ? String(r.last_access_at) : null,
       completedAt: r.completed_at ? String(r.completed_at) : null,
     })),
-    events: events.map((r) => ({
+    events: (events ?? []).map((r) => ({
       id: String(r.id),
       organizationId: String(r.organization_id),
       departmentId: String(r.department_id),
@@ -1186,15 +881,26 @@ async function resolveDataset(): Promise<{
   dataset: InstitutionalDataset;
   source: 'postgres' | 'supabase_rest' | 'memory';
 }> {
-  const fromPg = await loadDatasetFromPostgres();
-  if (fromPg && fromPg.organizations.length > 0) {
-    return { dataset: fromPg, source: 'postgres' };
+  if (isDatabaseReady()) {
+    const fromPg = await loadDatasetFromPostgres();
+    if (fromPg) {
+      return { dataset: fromPg, source: 'postgres' };
+    }
   }
-  const fromSupabase = await loadDatasetFromSupabaseRest();
-  if (fromSupabase && fromSupabase.organizations.length > 0) {
-    return { dataset: fromSupabase, source: 'supabase_rest' };
+  if (getSupabaseServiceConfig() !== null) {
+    const fromSupabase = await loadDatasetFromSupabaseRest();
+    if (fromSupabase) {
+      return { dataset: fromSupabase, source: 'supabase_rest' };
+    }
+    throw new ApiProblemError({
+      status: 503,
+      code: 'INSTITUTIONAL_DATA_UNAVAILABLE',
+      title: 'Não foi possível ler os dados institucionais no Supabase',
+      detail:
+        'A ligação às tabelas public.organizations / public.organization_members falhou temporariamente. Clique em Actualizar para tentar novamente.',
+    });
   }
-  ensureInstitutionalPilotAccountsSeeded();
+  // Pure offline / automated test mode (starts completely empty — zero mock/demo data)
   return { dataset: getMemoryDataset(), source: 'memory' };
 }
 
@@ -1311,11 +1017,30 @@ export function assertPilotNotExpired(
   }
 }
 
+function isRealActiveOrganization(org: OrgRecord): boolean {
+  if (!org.isActive) return false;
+  return !isDemoOrTestOrganization({
+    id: org.id,
+    name: org.name,
+    slug: org.slug,
+    isDemo: org.isDemo,
+  });
+}
+
 function getEffectiveMembershipsForUser(
   dataset: InstitutionalDataset,
   user: UserProfile,
+  explicitRequestedOrgId?: string,
 ): InstitutionalMembership[] {
-  const orgById = new Map(dataset.organizations.map((o) => [o.id, o]));
+  // Strictly expose ONLY real active organizations (`is_demo = false`) in /institucional.
+  // Demo organizations are only visible if a global admin explicitly enters one via Admin Support Mode.
+  const visibleOrganizations = dataset.organizations.filter((org) => {
+    if (!org.isActive) return false;
+    if (isRealActiveOrganization(org)) return true;
+    return Boolean(user.role === 'admin' && explicitRequestedOrgId && org.id === explicitRequestedOrgId);
+  });
+
+  const orgById = new Map(visibleOrganizations.map((o) => [o.id, o]));
   const deptById = new Map(dataset.departments.map((d) => [d.id, d]));
 
   const activeSeatsByOrg = new Map<string, number>();
@@ -1329,11 +1054,11 @@ function getEffectiveMembershipsForUser(
     (m) => m.isActive && m.userId === user.id && orgById.has(m.organizationId),
   );
 
-  // Platform-level global admins always receive org_admin support access across all active
-  // organizations so "Entrar Como" (Modo Suporte Admin) works for every tenant seamlessly.
-  if (user.role === 'admin' && dataset.organizations.length > 0) {
+  // Platform-level global admins receive org_admin support access across real active organizations
+  // (plus an explicitly requested org when entering Admin Support Mode from /admin).
+  if (user.role === 'admin' && visibleOrganizations.length > 0) {
     const explicitByOrgId = new Map(rows.map((m) => [m.organizationId, m]));
-    return dataset.organizations.map((org) => {
+    return visibleOrganizations.map((org) => {
       const explicit = explicitByOrgId.get(org.id);
       const pilot = computePilotState(org);
       return {
@@ -1393,7 +1118,7 @@ function assertOrgMembership(
   user: UserProfile,
   organizationId: string,
 ): InstitutionalMembership {
-  const memberships = getEffectiveMembershipsForUser(dataset, user);
+  const memberships = getEffectiveMembershipsForUser(dataset, user, organizationId);
   const found = memberships.find((m) => m.organizationId === organizationId && m.isActive);
   if (!found) {
     throw new ApiProblemError({
@@ -1460,7 +1185,7 @@ export async function getInstitutionalContextForUser(
   requestedOrgId?: string,
 ): Promise<InstitutionalContextResponse> {
   const { dataset, source } = await resolveDataset();
-  const memberships = getEffectiveMembershipsForUser(dataset, user);
+  const memberships = getEffectiveMembershipsForUser(dataset, user, requestedOrgId);
 
   if (memberships.length === 0) {
     return {

@@ -805,8 +805,6 @@ export async function loginWithPassword(input: {
   let credential: StoredCredential | undefined;
   let hydratedWorkspaces: import('../../src/types/contracts.ts').WorkspaceContext[] | undefined;
 
-  let isLocalPilotPreviewFallback = false;
-
   if (hasRemoteDb) {
     // Always query Supabase/PostgreSQL directly so Render restarts never lose accounts
     // and live role updates (e.g. promotion to 'admin') or password resets are reflected immediately.
@@ -815,16 +813,6 @@ export async function loginWithPassword(input: {
       user = live.user;
       credential = live.credential ?? undefined;
       hydratedWorkspaces = live.workspaces;
-    } else if (
-      process.env.NODE_ENV !== 'production' ||
-      process.env.KUDULA_ENABLE_INSTITUTIONAL_DEMO === 'true'
-    ) {
-      const localCandidate = foundationStore.userRepo.findByIdentifier(input.identifier);
-      if (localCandidate && localCandidate.id.startsWith('usr_tw_')) {
-        user = localCandidate;
-        credential = foundationStore.credentialRepo.findByUserId(localCandidate.id);
-        isLocalPilotPreviewFallback = true;
-      }
     }
   } else {
     // Offline / CI test mode fallback when neither Supabase nor PostgreSQL is configured
@@ -854,7 +842,7 @@ export async function loginWithPassword(input: {
     expiresAt: new Date(Date.now() + ttlMs).toISOString(),
   };
 
-  if (hasRemoteDb && !isLocalPilotPreviewFallback) {
+  if (hasRemoteDb) {
     await persistSessionToSupabaseOrPostgres(sessionRecord);
     const cachedUser = foundationStore.cacheHydratedAuthState({
       user,

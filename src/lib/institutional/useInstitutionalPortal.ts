@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import type {
   AddOrganizationMemberInput,
@@ -49,6 +49,7 @@ export interface UseInstitutionalPortalState {
   context: InstitutionalContextResponse | null;
   contextLoading: boolean;
   contextError: string | null;
+  refreshing: boolean;
 
   activeOrgId: string | null;
   activeTab: InstitutionalTabId;
@@ -110,7 +111,8 @@ export interface UseInstitutionalPortalState {
   setHeatmapMissionFilter: (missionId: string | null) => void;
   setHeatmapPeriod: (period: HeatmapPeriodFilter) => void;
   selectMission: (missionId: string) => void;
-  refreshActiveView: () => Promise<void>;
+  reloadContext: (orgId?: string) => Promise<InstitutionalContextResponse | null>;
+  refreshActiveView: () => Promise<boolean>;
   loadOfficialDocuments: (deptId?: string) => Promise<void>;
   loadAssignableMembers: (deptId: string) => Promise<void>;
   loadVouchers: () => Promise<void>;
@@ -154,6 +156,8 @@ export function useInstitutionalPortal(
   const [context, setContext] = useState<InstitutionalContextResponse | null>(null);
   const [contextLoading, setContextLoading] = useState(true);
   const [contextError, setContextError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const skipAutoHydrateRef = useRef(false);
 
   const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
   const [activeTab, setActiveTabState] = useState<InstitutionalTabId>('executive');
@@ -208,45 +212,64 @@ export function useInstitutionalPortal(
   );
   const [assignableMembersLoading, setAssignableMembersLoading] = useState(false);
 
-  const loadContext = useCallback(async (orgId?: string, preserveTab?: InstitutionalTabId) => {
-    setContextLoading(true);
-    setContextError(null);
-    try {
-      const res = await kudulaApi.getInstitutionalContext(orgId);
-      const ctx = res.data;
-      setContext(ctx);
-      const resolvedOrgId = ctx.activeMembership?.organizationId ?? null;
-      setActiveOrgId(resolvedOrgId);
-
-      const defaultDeptId =
-        ctx.activeMembership?.departmentId ?? ctx.accessibleDepartments[0]?.id ?? null;
-      setSelectedDepartmentId((prev) =>
-        prev && ctx.accessibleDepartments.some((d) => d.id === prev) ? prev : defaultDeptId,
-      );
-      setAlertDepartmentFilter(
-        ctx.canViewExecutive ? null : ctx.activeMembership?.departmentId ?? null,
-      );
-      setLibraryDepartmentFilter(
-        ctx.canViewExecutive ? null : ctx.activeMembership?.departmentId ?? null,
-      );
-      setSelectedMissionId(null);
-
-      if (preserveTab) {
-        setActiveTabState(preserveTab);
-      } else if (ctx.canViewExecutive) {
-        setActiveTabState('executive');
-      } else {
-        setActiveTabState('department');
+  const loadContext = useCallback(
+    async (
+      orgId?: string,
+      preserveTab?: InstitutionalTabId,
+      options?: { silent?: boolean },
+    ): Promise<InstitutionalContextResponse | null> => {
+      if (!options?.silent) {
+        setContextLoading(true);
       }
-    } catch (err) {
-      setContextError(
-        extractErrorMessage(err, 'Não foi possível carregar o contexto institucional.'),
-      );
-      setContext(null);
-    } finally {
-      setContextLoading(false);
-    }
-  }, []);
+      setContextError(null);
+      try {
+        const res = await kudulaApi.getInstitutionalContext(orgId);
+        const ctx = res.data;
+        setContext(ctx);
+        const resolvedOrgId = ctx.activeMembership?.organizationId ?? null;
+        setActiveOrgId(resolvedOrgId);
+
+        const defaultDeptId =
+          ctx.activeMembership?.departmentId ?? ctx.accessibleDepartments[0]?.id ?? null;
+        setSelectedDepartmentId((prev) =>
+          prev && ctx.accessibleDepartments.some((d) => d.id === prev) ? prev : defaultDeptId,
+        );
+        setAlertDepartmentFilter((prev) => {
+          if (!ctx.canViewExecutive) return ctx.activeMembership?.departmentId ?? null;
+          return prev && ctx.accessibleDepartments.some((d) => d.id === prev) ? prev : null;
+        });
+        setLibraryDepartmentFilter((prev) => {
+          if (!ctx.canViewExecutive) return ctx.activeMembership?.departmentId ?? null;
+          return prev && ctx.accessibleDepartments.some((d) => d.id === prev) ? prev : null;
+        });
+        if (!preserveTab) {
+          setSelectedMissionId(null);
+        }
+
+        if (preserveTab) {
+          setActiveTabState(preserveTab);
+        } else if (ctx.canViewExecutive) {
+          setActiveTabState('executive');
+        } else {
+          setActiveTabState('department');
+        }
+        return ctx;
+      } catch (err) {
+        setContextError(
+          extractErrorMessage(err, 'Não foi possível carregar o contexto institucional.'),
+        );
+        if (!options?.silent) {
+          setContext(null);
+        }
+        return null;
+      } finally {
+        if (!options?.silent) {
+          setContextLoading(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!enabled) {
@@ -454,6 +477,10 @@ export function useInstitutionalPortal(
   // Hydrate active screen automatically whenever context / tab / org / dept changes
   useEffect(() => {
     if (!enabled || !activeOrgId || !context?.activeMembership) return;
+    if (skipAutoHydrateRef.current) {
+      skipAutoHydrateRef.current = false;
+      return;
+    }
 
     if (context.activeMembership.role === 'member') {
       if (activeTab === 'thesis' && context.canViewThesisAudits) {
@@ -555,48 +582,97 @@ export function useInstitutionalPortal(
     setSelectedMissionId(missionId);
   }, []);
 
-  const refreshActiveView = useCallback(async () => {
-    if (!activeOrgId || !context?.activeMembership) return;
-    if (context.activeMembership.role === 'member') {
-      if (activeTab === 'thesis' && context.canViewThesisAudits) {
-        await fetchThesisAudits(activeOrgId);
-      } else {
-        await fetchMemberMissions(activeOrgId);
-      }
-      return;
-    }
-    if (activeTab === 'executive' && context.canViewExecutive) {
-      await fetchExecutive(activeOrgId);
-    } else if (activeTab === 'department' && selectedDepartmentId) {
-      await fetchDepartment(activeOrgId, selectedDepartmentId, selectedMissionId);
-    } else if (activeTab === 'alerts' && context.canViewAlerts) {
-      await fetchAlerts(
-        activeOrgId,
-        context.canViewExecutive ? alertDepartmentFilter : context.activeMembership.departmentId,
-      );
-    } else if (activeTab === 'team' && context.canManageTeam) {
-      await Promise.allSettled([
-        fetchTeam(activeOrgId),
-        context.canManageVouchers ? fetchVouchers(activeOrgId) : Promise.resolve(),
-      ]);
-    } else if (activeTab === 'library' && context.canManageLibrary) {
-      await fetchLibrary(
-        activeOrgId,
-        context.canViewExecutive ? libraryDepartmentFilter : context.activeMembership.departmentId,
-      );
-    } else if (activeTab === 'heatmap' && context.canViewHeatmap) {
-      await fetchHeatmap(activeOrgId, {
-        deptId: context.canViewExecutive
-          ? heatmapDepartmentFilter
-          : context.activeMembership.departmentId,
-        missionId: heatmapMissionFilter,
-        period: heatmapPeriod,
+  const reloadContext = useCallback(
+    async (orgId?: string): Promise<InstitutionalContextResponse | null> => {
+      return loadContext(orgId);
+    },
+    [loadContext],
+  );
+
+  const refreshActiveView = useCallback(async (): Promise<boolean> => {
+    setRefreshing(true);
+    try {
+      const hadContext = Boolean(context?.activeMembership);
+      const targetOrgId = activeOrgId ?? initialOrgId ?? undefined;
+      skipAutoHydrateRef.current = true;
+      const freshCtx = await loadContext(targetOrgId, hadContext ? activeTab : undefined, {
+        silent: hadContext,
       });
-    } else if (activeTab === 'thesis' && context.canViewThesisAudits) {
-      await fetchThesisAudits(activeOrgId);
+
+      if (!freshCtx) {
+        skipAutoHydrateRef.current = false;
+        return false;
+      }
+
+      const resolvedOrgId = freshCtx.activeMembership?.organizationId ?? null;
+      if (!resolvedOrgId || !freshCtx.activeMembership) {
+        skipAutoHydrateRef.current = false;
+        return true;
+      }
+
+      const resolvedTab: InstitutionalTabId = hadContext
+        ? activeTab
+        : freshCtx.canViewExecutive
+          ? 'executive'
+          : 'department';
+      const resolvedDeptId =
+        selectedDepartmentId &&
+        freshCtx.accessibleDepartments.some((d) => d.id === selectedDepartmentId)
+          ? selectedDepartmentId
+          : freshCtx.activeMembership.departmentId ??
+            freshCtx.accessibleDepartments[0]?.id ??
+            null;
+
+      if (freshCtx.activeMembership.role === 'member') {
+        if (resolvedTab === 'thesis' && freshCtx.canViewThesisAudits) {
+          await fetchThesisAudits(resolvedOrgId);
+        } else {
+          await fetchMemberMissions(resolvedOrgId);
+        }
+        return true;
+      }
+
+      if (resolvedTab === 'executive' && freshCtx.canViewExecutive) {
+        await fetchExecutive(resolvedOrgId);
+      } else if (resolvedTab === 'department' && resolvedDeptId) {
+        await fetchDepartment(resolvedOrgId, resolvedDeptId, selectedMissionId);
+      } else if (resolvedTab === 'alerts' && freshCtx.canViewAlerts) {
+        await fetchAlerts(
+          resolvedOrgId,
+          freshCtx.canViewExecutive
+            ? alertDepartmentFilter
+            : freshCtx.activeMembership.departmentId,
+        );
+      } else if (resolvedTab === 'team' && freshCtx.canManageTeam) {
+        await Promise.allSettled([
+          fetchTeam(resolvedOrgId),
+          freshCtx.canManageVouchers ? fetchVouchers(resolvedOrgId) : Promise.resolve(),
+        ]);
+      } else if (resolvedTab === 'library' && freshCtx.canManageLibrary) {
+        await fetchLibrary(
+          resolvedOrgId,
+          freshCtx.canViewExecutive
+            ? libraryDepartmentFilter
+            : freshCtx.activeMembership.departmentId,
+        );
+      } else if (resolvedTab === 'heatmap' && freshCtx.canViewHeatmap) {
+        await fetchHeatmap(resolvedOrgId, {
+          deptId: freshCtx.canViewExecutive
+            ? heatmapDepartmentFilter
+            : freshCtx.activeMembership.departmentId,
+          missionId: heatmapMissionFilter,
+          period: heatmapPeriod,
+        });
+      } else if (resolvedTab === 'thesis' && freshCtx.canViewThesisAudits) {
+        await fetchThesisAudits(resolvedOrgId);
+      }
+      return true;
+    } finally {
+      setRefreshing(false);
     }
   }, [
     activeOrgId,
+    initialOrgId,
     context,
     activeTab,
     selectedDepartmentId,
@@ -606,6 +682,7 @@ export function useInstitutionalPortal(
     heatmapMissionFilter,
     heatmapPeriod,
     selectedMissionId,
+    loadContext,
     fetchExecutive,
     fetchDepartment,
     fetchAlerts,
@@ -796,6 +873,7 @@ export function useInstitutionalPortal(
     context,
     contextLoading,
     contextError,
+    refreshing,
     activeOrgId,
     activeTab,
     selectedDepartmentId,
@@ -845,6 +923,7 @@ export function useInstitutionalPortal(
     setHeatmapMissionFilter,
     setHeatmapPeriod,
     selectMission,
+    reloadContext,
     refreshActiveView,
     loadOfficialDocuments,
     loadAssignableMembers,

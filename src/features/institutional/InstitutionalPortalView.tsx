@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Grid3X3,
   LayoutGrid,
+  Loader2,
   Lock,
   Mail,
   MessageCircle,
@@ -19,7 +20,9 @@ import {
   ShieldCheck,
   UserCog,
   Users,
+  X,
 } from 'lucide-react';
+import { kudulaApi, KudulaApiError } from '@/src/lib/api/client';
 import {
   buildCommercialMailtoUrl,
   buildCommercialWhatsAppUrl,
@@ -44,6 +47,8 @@ import type {
   CreateDepartmentInput,
   CreateMissionInput,
   CreateVouchersInput,
+  OrgPlanTier,
+  OrgType,
   SubmitPreDefenseAnswersInput,
   SubmitThesisAuditInput,
   UpdateDepartmentJoinCodeInput,
@@ -77,9 +82,89 @@ export function InstitutionalPortalView() {
     pushToast,
     adminSupportOrg,
     exitAdminSupportMode,
+    refreshInstitutionalAccess,
   } = useApp();
   const portal = useInstitutionalPortal(isAuthenticated, adminSupportOrg?.id ?? null);
   const [missionModalOpen, setMissionModalOpen] = useState(false);
+
+  // "+ Nova Organização" modal state for clean empty state (global admins)
+  const [newOrgModalOpen, setNewOrgModalOpen] = useState(false);
+  const [newOrgName, setNewOrgName] = useState('');
+  const [newOrgType, setNewOrgType] = useState<OrgType>('corporate');
+  const [newOrgPlan, setNewOrgPlan] = useState<OrgPlanTier>('pilot');
+  const [newOrgMaxSeats, setNewOrgMaxSeats] = useState('30');
+  const [newOrgAdminEmail, setNewOrgAdminEmail] = useState('');
+  const [newOrgSubmitting, setNewOrgSubmitting] = useState(false);
+  const [newOrgError, setNewOrgError] = useState<string | null>(null);
+
+  const handleRefresh = async () => {
+    const ok = await portal.refreshActiveView();
+    void refreshInstitutionalAccess().catch(() => undefined);
+    if (ok) {
+      pushToast({
+        tone: 'success',
+        title: 'Dados actualizados',
+        description: 'Painel institucional sincronizado com os dados mais recentes do Supabase.',
+      });
+    } else {
+      pushToast({
+        tone: 'error',
+        title: 'Falha ao actualizar',
+        description: 'Não foi possível recarregar os dados do Supabase. Tente novamente.',
+      });
+    }
+  };
+
+  const handleCreateOrganization = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = newOrgName.trim();
+    if (trimmedName.length < 2) {
+      setNewOrgError('Indique um nome válido para a organização (mínimo 2 caracteres).');
+      return;
+    }
+    const parsedSeats = Number(newOrgMaxSeats);
+    if (!Number.isFinite(parsedSeats) || parsedSeats < 1) {
+      setNewOrgError('Indique um número de lugares válido.');
+      return;
+    }
+    const resolvedAdminEmail = (newOrgAdminEmail.trim() || user?.email || '').trim();
+    if (!resolvedAdminEmail || !resolvedAdminEmail.includes('@')) {
+      setNewOrgError('Indique um e-mail válido para o administrador inicial da organização.');
+      return;
+    }
+    setNewOrgSubmitting(true);
+    setNewOrgError(null);
+    try {
+      const res = await kudulaApi.createAdminOrganization({
+        name: trimmedName,
+        orgType: newOrgType,
+        planTier: newOrgPlan,
+        maxSeats: Math.round(parsedSeats),
+        adminEmail: resolvedAdminEmail,
+        adminName: !newOrgAdminEmail.trim() ? user?.name : undefined,
+      });
+      setNewOrgModalOpen(false);
+      setNewOrgName('');
+      setNewOrgAdminEmail('');
+      await refreshInstitutionalAccess().catch(() => undefined);
+      await portal.reloadContext(res.data.organization.id);
+      pushToast({
+        tone: 'success',
+        title: 'Organização criada no Supabase',
+        description: `"${res.data.organization.name}" está pronta. Pode agora criar departamentos e adicionar membros.`,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof KudulaApiError
+          ? err.problem.detail || err.problem.title
+          : err instanceof Error
+            ? err.message
+            : 'Não foi possível criar a organização.';
+      setNewOrgError(msg);
+    } finally {
+      setNewOrgSubmitting(false);
+    }
+  };
 
   const activeMembership = portal.context?.activeMembership ?? null;
   const orgType = activeMembership?.orgType ?? 'corporate';
@@ -262,11 +347,12 @@ export function InstitutionalPortalView() {
             </button>
             <button
               type="button"
-              onClick={() => void portal.refreshActiveView()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] cursor-pointer"
+              disabled={portal.refreshing}
+              onClick={() => void handleRefresh()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-3.5 text-xs font-semibold text-[var(--color-action-text)] disabled:opacity-60 cursor-pointer"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>Tentar novamente</span>
+              <RefreshCw className={`h-3.5 w-3.5 ${portal.refreshing ? 'animate-spin' : ''}`} />
+              <span>{portal.refreshing ? 'A actualizar...' : 'Tentar novamente'}</span>
             </button>
           </div>
         </div>
@@ -274,28 +360,194 @@ export function InstitutionalPortalView() {
     );
   }
 
-  // User has no active institutional membership
+  // User has no active real institutional organization (`is_demo = false`)
   if (!activeMembership || !portal.context || portal.context.memberships.length === 0) {
+    const canCreateOrg = user?.role === 'admin';
     return (
       <div className="mx-auto max-w-2xl py-10">
         <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] p-8 text-center">
-          <Building2 className="mx-auto h-8 w-8 text-[var(--color-text-muted)]" />
+          <Building2 className="mx-auto h-9 w-9 text-[var(--color-text-muted)]" />
           <h2 className="mt-3 text-base font-semibold text-[var(--color-text-primary)]">
-            Sem organização institucional associada
+            Nenhuma organização real associada
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-text-secondary)]">
-            Esta conta não possui vínculo activo numa organização do Painel Institucional. O seu
-            acesso individual na Kudula Learning Studio continua disponível normalmente.
+            {canCreateOrg
+              ? 'Ainda não existe nenhuma organização real (não-demo) activa seleccionada para esta conta no Supabase. Crie uma nova organização ou actualize os dados.'
+              : 'Esta conta não possui vínculo activo numa organização real do Painel Institucional. Peça ao administrador da sua organização para o adicionar ou volte ao espaço pessoal.'}
           </p>
-          <button
-            type="button"
-            onClick={() => navigate('home')}
-            className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Voltar ao espaço pessoal</span>
-          </button>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            {canCreateOrg && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewOrgError(null);
+                  setNewOrgModalOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 transition-opacity cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>+ Nova Organização</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={portal.refreshing}
+              onClick={() => void handleRefresh()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-canvas)] px-3.5 text-xs font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)] disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${portal.refreshing ? 'animate-spin' : ''}`} />
+              <span>{portal.refreshing ? 'A actualizar...' : 'Actualizar'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('home')}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Voltar ao espaço pessoal</span>
+            </button>
+          </div>
         </div>
+
+        {/* + Nova Organização Modal */}
+        {newOrgModalOpen && canCreateOrg && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="new-org-modal-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          >
+            <div className="w-full max-w-md rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-surface)] shadow-xl">
+              <div className="flex items-center justify-between border-b border-[var(--color-border-default)] px-5 py-3.5">
+                <div>
+                  <h3
+                    id="new-org-modal-title"
+                    className="text-sm font-semibold text-[var(--color-text-primary)]"
+                  >
+                    + Nova Organização
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[var(--color-text-muted)]">
+                    Registo guardado directamente em public.organizations no Supabase.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNewOrgModalOpen(false)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                  aria-label="Fechar modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateOrganization} className="space-y-4 p-5">
+                {newOrgError && (
+                  <div className="rounded-lg border border-[var(--color-status-error)]/30 bg-[var(--color-status-error)]/10 px-3 py-2 text-xs text-[var(--color-status-error)]">
+                    {newOrgError}
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                    Nome da Organização
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={newOrgName}
+                    onChange={(e) => setNewOrgName(e.target.value)}
+                    placeholder="Ex.: NULONGI LDA"
+                    className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                      Tipo
+                    </label>
+                    <select
+                      value={newOrgType}
+                      onChange={(e) => setNewOrgType(e.target.value as OrgType)}
+                      className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    >
+                      <option value="corporate">Empresa / Corporativo</option>
+                      <option value="university">Universidade / Ensino Superior</option>
+                      <option value="academy">Academia / Centro de Formação</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                      Plano
+                    </label>
+                    <select
+                      value={newOrgPlan}
+                      onChange={(e) => setNewOrgPlan(e.target.value as OrgPlanTier)}
+                      className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-2.5 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    >
+                      <option value="pilot">Piloto (30 dias)</option>
+                      <option value="institutional">Institucional</option>
+                      <option value="corporate">Corporativo</option>
+                      <option value="enterprise">Enterprise</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                      Lugares contratados
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      required
+                      value={newOrgMaxSeats}
+                      onChange={(e) => setNewOrgMaxSeats(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                      E-mail do Director / Admin (opcional)
+                    </label>
+                    <input
+                      type="email"
+                      value={newOrgAdminEmail}
+                      onChange={(e) => setNewOrgAdminEmail(e.target.value)}
+                      placeholder={user?.email || 'director@empresa.ao'}
+                      className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3 text-xs text-[var(--color-text-primary)] focus:border-[var(--color-action-primary)] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-[var(--color-border-default)] pt-4">
+                  <button
+                    type="button"
+                    disabled={newOrgSubmitting}
+                    onClick={() => setNewOrgModalOpen(false)}
+                    className="h-9 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] px-3.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={newOrgSubmitting}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--color-action-primary)] px-4 text-xs font-semibold text-[var(--color-action-text)] hover:opacity-95 disabled:opacity-60 cursor-pointer"
+                  >
+                    {newOrgSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{newOrgSubmitting ? 'A criar...' : 'Criar Organização'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -465,11 +717,13 @@ export function InstitutionalPortalView() {
 
             <button
               type="button"
-              onClick={() => void portal.refreshActiveView()}
+              disabled={portal.refreshing}
+              onClick={() => void handleRefresh()}
               title="Actualizar dados"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0"
+              aria-label="Actualizar dados"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-canvas)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] disabled:opacity-60 cursor-pointer shrink-0"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className={`h-3.5 w-3.5 ${portal.refreshing ? 'animate-spin' : ''}`} />
             </button>
 
             {portal.context.canManageMissions && (
@@ -805,7 +1059,10 @@ export function InstitutionalPortalView() {
               loading={portal.executiveLoading}
               error={portal.executiveError}
               onOpenDepartment={portal.openDepartment}
-              onRetry={() => void portal.refreshActiveView()}
+              onManageTeam={
+                portal.context.canManageTeam ? () => portal.setActiveTab('team') : undefined
+              }
+              onRetry={() => void handleRefresh()}
             />
           )}
 
